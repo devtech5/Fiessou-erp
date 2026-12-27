@@ -78,7 +78,7 @@ function Fiche({ plat, fermer }: { plat: Plat | null; fermer: () => void }) {
   const [image, definirImage] = useState<string | null>(null);
   const [rubrique, definirRubrique] = useState(plat?.rubrique ?? "Plats");
   const { enCours, erreur, lancer } = useAction();
-  useEffect(() => scrollTo(0, 0), []);
+  useEffect(() => void scrollTo(0, 0), []);
 
   const enregistrer = (f: FormData, retire: boolean) =>
     lancer(async () => {

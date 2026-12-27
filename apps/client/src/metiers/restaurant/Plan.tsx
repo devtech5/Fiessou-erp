@@ -134,8 +134,9 @@ function Dessin({ tables, occupees, refaire }: { tables: TableSalle[]; occupees:
       bouton.removeEventListener("pointermove", bouger);
       bouton.removeEventListener("pointerup", lacher);
       bouton.removeEventListener("pointercancel", lacher);
-      definirChoisie(t.id);
       const bouge = derniere.x !== t.x || derniere.y !== t.y;
+      // Glisser déplace, toucher ouvre les réglages.
+      definirChoisie((avant) => (bouge && avant !== t.id ? null : t.id));
       void lancer(async () => {
         if (bouge) await enregistrer([derniere]);
         definirTiree(null);
@@ -179,6 +180,19 @@ function Dessin({ tables, occupees, refaire }: { tables: TableSalle[]; occupees:
       </div>
       <Onglets noms={salles} actif={salle} choisir={definirSalle} titre="Salles" />
       <Erreur texte={erreur} />
+      <div className="salle edition" ref={sol} style={{ aspectRatio: `1000 / ${hauteur}` }}>
+        {ici.map((t) => (
+          <TableVue
+            key={t.id}
+            table={t}
+            hauteur={hauteur}
+            aria-pressed={t.id === choisie}
+            onPointerDown={tirer(t)}
+            onKeyDown={auClavier(t)}
+            onClick={(e) => e.detail === 0 && definirChoisie(t.id)}
+          />
+        ))}
+      </div>
       {table && (
         <Reglage
           key={table.id}
@@ -189,19 +203,6 @@ function Dessin({ tables, occupees, refaire }: { tables: TableSalle[]; occupees:
           fermer={() => definirChoisie(null)}
         />
       )}
-      <div className="salle edition" ref={sol} style={{ aspectRatio: `1000 / ${hauteur}` }}>
-        {ici.map((t) => (
-          <TableVue
-            key={t.id}
-            table={t}
-            hauteur={hauteur}
-            aria-pressed={t.id === choisie}
-            onPointerDown={tirer(t)}
-            onKeyDown={auClavier(t)}
-            onClick={() => definirChoisie(t.id)}
-          />
-        ))}
-      </div>
       <div className="rang">
         <button className="bouton creux pousse" onClick={ajouter}>
           Ajouter une table
@@ -228,7 +229,7 @@ function Reglage({
   fermer: () => void;
 }) {
   return (
-    <section className="carte pile">
+    <section className="carte pile reglage">
       <div className="entre">
         <h2>Table {table.nom}</h2>
         <button className="lien" onClick={fermer}>
