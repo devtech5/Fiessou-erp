@@ -8,6 +8,8 @@ import { useRythmeCuisine } from "./rythme.ts";
 import { Onglets } from "./TableVue.tsx";
 
 const TOUT = "Tout";
+/** Minutes d'attente avant qu'un bon passe en retard, repris de Fiessou v2 : une boisson attend moins qu'un plat. */
+const RETARD: Record<Poste, number> = { cuisine: 20, bar: 10 };
 
 /** Les bons à préparer, du plus ancien au plus récent. À laisser ouvert sur une tablette. */
 export function Cuisine({ etat }: PropsEcran) {
@@ -45,7 +47,7 @@ export function Cuisine({ etat }: PropsEcran) {
         {aFaire.map(([bonId, ls]) => {
           const minutes = Math.max(0, Math.floor((maintenant - ls[0]!.le) / 60_000));
           return (
-            <section key={bonId} className={`bon prepare ${minutes >= 20 ? "tard" : ""}`}>
+            <section key={bonId} className={`bon prepare ${minutes >= RETARD[ls[0]!.poste] ? "tard" : ""}`}>
               <div className="entre">
                 <h2>{pour(ls[0]!)}</h2>
                 <span>{minutes === 0 ? "À l’instant" : `${minutes} min`}</span>
