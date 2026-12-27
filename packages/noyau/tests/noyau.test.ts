@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  accesPour,
   bilan,
   billetsPour,
   comparerVariantes,
   Depot,
+  modulesPour,
   normaliserTelephone,
   nouvelId,
   partPour,
@@ -135,6 +137,19 @@ describe("pointures et tailles", () => {
     const bonne = { type: "depense", corps: { montant: 100, motif: "x" } } as const;
     await expect(depot.ajouterTout([bonne, { type: "depense", corps: { montant: -1, motif: "x" } }])).rejects.toThrow();
     expect((await depot.etat(0)).attente).toBe(0);
+  });
+});
+
+describe("module Entreprise", () => {
+  const cles = (e: Partial<Entreprise>) => modulesPour({ ...entreprise, ...e }).map((m) => m.cle);
+  it("ne montre sa complexité qu'à ceux qui en ont besoin", () => {
+    expect(cles({ metier: "boutique", taille: "equipe" })).not.toContain("demandes");
+    expect(cles({ metier: "bureau", taille: "solo" })).not.toContain("demandes");
+    expect(cles({ metier: "bureau", taille: "equipe" })).toContain("demandes");
+    expect(cles({ metier: "bureau", taille: "equipe" })).not.toContain("visiteurs");
+    expect(cles({ metier: "bureau", taille: "entreprise" })).toContain("visiteurs");
+    expect(cles({ metier: "bureau", taille: "entreprise", role: "employe" })).toEqual(["demandes", "parametres"]);
+    expect(accesPour({ metier: "boutique", taille: "equipe" })).toEqual(["vendeur", "gerant"]);
   });
 });
 

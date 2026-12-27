@@ -2,6 +2,7 @@ import { bilan, formaterF, modulesPour, type Moyen } from "@fiessou/noyau";
 
 import { noter } from "../magasin.ts";
 import { entier, Erreur, heure, useAction, type PropsEcran } from "../outils.tsx";
+import { resumesEntreprise } from "../metiers/entreprise/Accueil.tsx";
 import { resumesRestaurant } from "../metiers/restaurant/resumes.ts";
 import { Moyens } from "./Clients.tsx";
 
@@ -79,6 +80,7 @@ function resumes({ etat, vue }: PropsEcran): Record<string, string> {
   const articles = new Set(etat.articles.map((a) => a.modeleId ?? a.id)).size;
   return {
     // Les métiers donnent leurs propres chiffres.
+    ...(etat.bureau ? resumesEntreprise(etat.bureau) : {}),
     ...(etat.restaurant ? resumesRestaurant(etat.restaurant) : {}),
     vendre: "Vente directe",
     clients:

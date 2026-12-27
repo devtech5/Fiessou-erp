@@ -9,6 +9,7 @@
     "start": "node dist/index.js",
     "types": "tsc -p .",
     "test": "vitest run",
+    "exemple": "tsx src/exemple.ts",
     "db:generer": "drizzle-kit generate"
   },
   "dependencies": {

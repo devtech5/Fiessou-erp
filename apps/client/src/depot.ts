@@ -17,6 +17,7 @@ export type DepotDistant = Pick<
   | "nommer"
   | "journal"
   | "photo"
+  | "avance"
 >;
 
 export interface Stockage {

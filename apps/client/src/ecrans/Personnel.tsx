@@ -1,11 +1,26 @@
 import { useEffect, useState } from "react";
 
-import { ACCES, formaterF, nouvelId, type Acces, type Compte, type Ecriture, type Moyen, type Personne } from "@fiessou/noyau";
+import {
+  ACCES,
+  accesPour,
+  formaterF,
+  grandeEntreprise,
+  MOYENS,
+  nouvelId,
+  type Acces,
+  type Compte,
+  type Entreprise,
+  type Moyen,
+  type Personne,
+} from "@fiessou/noyau";
 
 import { api } from "../api.ts";
-import { payerPersonne, recevoirCompte, versementsDuMois, type Vue } from "../magasin.ts";
+import { payerPersonne, recevoirCompte, salaireDuMois, type Vue } from "../magasin.ts";
 import { entier, Erreur, useAction } from "../outils.tsx";
 import { lireTelephone, Moyens } from "./Clients.tsx";
+
+const TOUS_MOYENS = Object.keys(MOYENS) as Moyen[];
+const SERVICES = ["Direction", "Comptabilité", "Commercial", "Technique", "Transport", "Accueil et sécurité"];
 
 /** Commun à toutes les activités : on choisit une personne déjà connue au lieu de la ressaisir. */
 export function Personnel({ vue }: { vue: Vue }) {
@@ -47,6 +62,8 @@ export function Personnel({ vue }: { vue: Vue }) {
       </>
     );
   }
+  const ici = compte.entreprises.find((e) => e.id === vue.courante);
+  const groupes = parService(compte.personnel, ici);
   return (
     <>
       <div className="serre">
@@ -62,47 +79,69 @@ export function Personnel({ vue }: { vue: Vue }) {
       >
         Ajouter une personne
       </button>
-      {compte.personnel.length > 0 && (
-        <ul className="liste">
-          {compte.personnel.map((p) => (
-            <li key={p.id}>
-              <div className="pousse">
-                {p.nom}
-                {p.affectations.map((a) => (
-                  <p key={a.entrepriseId} className="doux">
-                    {a.poste}, {nomDe(a.entrepriseId)}
-                    {p.affectations.length > 1 && a.entrepriseId === p.payeePar && " (paie le salaire)"}
-                  </p>
-                ))}
-              </div>
-              <button
-                className="bouton creux"
-                aria-label={`Ouvrir ${p.nom}`}
-                onClick={() => {
-                  definirModifie(false);
-                  definirChoix(p.id);
-                }}
-              >
-                Ouvrir
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {groupes.map(([service, personnes]) => (
+        <section key={service} className="pile">
+          {service && (
+            <h2>
+              {service} <span className="doux">({personnes.length})</span>
+            </h2>
+          )}
+          <ul className="liste">
+            {personnes.map((p) => (
+              <li key={p.id}>
+                <div className="pousse">
+                  {p.nom}
+                  {p.affectations.map((a) => (
+                    <p key={a.entrepriseId} className="doux">
+                      {a.poste}, {nomDe(a.entrepriseId)}
+                      {p.affectations.length > 1 && a.entrepriseId === p.payeePar && " (paie le salaire)"}
+                    </p>
+                  ))}
+                </div>
+                <button
+                  className="bouton creux"
+                  aria-label={`Ouvrir ${p.nom}`}
+                  onClick={() => {
+                    definirModifie(false);
+                    definirChoix(p.id);
+                  }}
+                >
+                  Ouvrir
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </>
   );
 }
 
+/** Une grande entreprise range son personnel par service. Ailleurs, une seule liste sans titre. */
+function parService(personnel: Personne[], ici: Entreprise | undefined): [string, Personne[]][] {
+  if (personnel.length === 0) return [];
+  if (!ici || !grandeEntreprise(ici)) return [["", personnel]];
+  const groupes = new Map<string, Personne[]>();
+  for (const p of personnel) {
+    const place = p.affectations.find((a) => a.entrepriseId === ici.id);
+    const service = place ? (place.service ?? "Sans service") : "Autres activités";
+    groupes.set(service, [...(groupes.get(service) ?? []), p]);
+  }
+  const derniers = ["Sans service", "Autres activités"];
+  return [...groupes].sort(([a], [b]) => derniers.indexOf(a) - derniers.indexOf(b) || a.localeCompare(b, "fr"));
+}
+
 /** Le versement devient une dépense « Salaire » dans la comptabilité de l'activité qui paie. */
 function Salaire({ personne, payeur }: { personne: Personne; payeur: string }) {
-  const [versements, definirVersements] = useState<Ecriture[] | null>(null);
+  const [mois, definirMois] = useState<{ verse: number; retenu: number; reste: number } | null>(null);
   const [ouvert, definirOuvert] = useState(false);
   const { enCours, erreur, lancer } = useAction();
-  const charger = async () => definirVersements(await versementsDuMois(personne));
+  const charger = async () => definirMois(await salaireDuMois(personne));
   useEffect(() => void charger(), [personne]);
-  if (!versements) return null;
-  const verse = versements.reduce((s, v) => s + v.montant, 0);
-  const reste = personne.salaire === null ? null : Math.max(0, personne.salaire - verse);
+  if (!mois) return null;
+  const { verse, retenu, reste: avance } = mois;
+  const reste = personne.salaire === null ? null : Math.max(0, personne.salaire - verse - retenu);
+  const aRetenir = Math.min(avance, reste ?? avance);
   return (
     <section className="pile">
       <div className="serre">
@@ -110,8 +149,10 @@ function Salaire({ personne, payeur }: { personne: Personne; payeur: string }) {
         <p>
           {personne.salaire !== null && `${formaterF(personne.salaire)} par mois. `}
           {verse > 0 ? `Déjà versé ce mois-ci : ${formaterF(verse)}.` : "Rien de versé ce mois-ci."}
-          {reste !== null && verse > 0 && reste > 0 && ` Reste ${formaterF(reste)}.`}
+          {retenu > 0 && ` Retenu pour une avance : ${formaterF(retenu)}.`}
+          {reste !== null && verse + retenu > 0 && reste > 0 && ` Reste ${formaterF(reste)}.`}
         </p>
+        {avance > 0 && <p>Avance encore due : {formaterF(avance)}.</p>}
       </div>
       {ouvert ? (
         <form
@@ -121,20 +162,34 @@ function Salaire({ personne, payeur }: { personne: Personne; payeur: string }) {
             const f = new FormData(e.currentTarget);
             const moyen = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") as Moyen;
             void lancer(async () => {
-              const montant = entier(f.get("montant"));
-              if (montant === 0) throw new Error("Tapez le montant versé.");
-              await payerPersonne(personne, montant, moyen);
+              const [montant, retenue] = [entier(f.get("montant")), entier(f.get("retenue"))];
+              if (montant + retenue === 0) throw new Error("Tapez le montant versé.");
+              if (retenue > avance) throw new Error(`L’avance encore due est de ${formaterF(avance)}.`);
+              await payerPersonne(personne, montant, moyen, retenue);
               await charger();
               definirOuvert(false);
             });
           }}
         >
+          {avance > 0 && (
+            <label className="champ">
+              Avance à retenir en F
+              <input name="retenue" inputMode="numeric" autoComplete="off" defaultValue={aRetenir} />
+            </label>
+          )}
           <label className="champ">
             Montant versé en F
-            <input className="montant" name="montant" inputMode="numeric" autoComplete="off" required defaultValue={reste || undefined} />
+            <input
+              className="montant"
+              name="montant"
+              inputMode="numeric"
+              autoComplete="off"
+              required
+              defaultValue={reste === null ? undefined : reste - aRetenir}
+            />
           </label>
           <Erreur texte={erreur} />
-          <Moyens occupe={enCours} />
+          <Moyens occupe={enCours} choix={TOUS_MOYENS} />
           <button type="button" className="lien" onClick={() => definirOuvert(false)}>
             Annuler
           </button>
@@ -229,9 +284,21 @@ function Fiche({
                     onChange={(e) => definirPostes({ ...postes, [a.id]: { ...postes[a.id]!, poste: e.target.value } })}
                   />
                 </label>
+                {grandeEntreprise(a) && (
+                  <label className="champ">
+                    <span className="doux">Son service (facultatif)</span>
+                    <input
+                      list="services"
+                      maxLength={80}
+                      placeholder="Comptabilité, transport…"
+                      value={postes[a.id]!.service ?? ""}
+                      onChange={(e) => definirPostes({ ...postes, [a.id]: { ...postes[a.id]!, service: e.target.value } })}
+                    />
+                  </label>
+                )}
                 <fieldset>
                   <legend className="doux">Peut-elle ouvrir l’application ?</legend>
-                  {([null, "vendeur", "gerant"] as const).map((acces) => (
+                  {[null, ...accesPour(a)].map((acces) => (
                     <label key={acces ?? "non"} className="option">
                       <input
                         type="radio"
@@ -251,6 +318,11 @@ function Fiche({
           </div>
         ))}
       </fieldset>
+      <datalist id="services">
+        {[...new Set([...SERVICES, ...siennes.flatMap((e) => e.equipe.flatMap((c) => c.service ?? []))])].map((s) => (
+          <option key={s} value={s} />
+        ))}
+      </datalist>
       {choisies.length > 1 && (
         <fieldset>
           <legend>
