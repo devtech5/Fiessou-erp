@@ -4,6 +4,7 @@ import {
   FICHIER_MAX,
   MOTIF_AVANCE,
   nouvelId,
+  refusLicence,
   synchroniser,
   typeDeFichier,
   type Compte,
@@ -224,6 +225,7 @@ async function uneSynchro() {
     const retour = vue.enLigne === false;
     noterVu();
     changer({ enLigne: true, erreur: null, ...(retour ? { retour } : {}) });
+    await activerCodeGarde();
     if (retour) setTimeout(() => changer({ retour: false }), 5000);
   } catch (erreur) {
     if (erreur instanceof HorsLigne) changer({ enLigne: false, retour: false });
@@ -237,8 +239,38 @@ async function uneSynchro() {
   }
 }
 
+/** Licence finie : on lit tout, on n'enregistre plus. Le serveur le vérifie de nouveau. */
+function exigerLicence(id = vue.courante) {
+  const e = id === vue.courante ? vue.etat?.entreprise : vue.compte?.entreprises.find((x) => x.id === id);
+  const raison = e && refusLicence(e, Date.now());
+  if (raison) throw new Error(raison);
+}
+
+/** Un code tapé sans Internet attend ici, puis s'active au retour du réseau. */
+const CODE = "fiessou-code-licence";
+export const codeGarde = () => localStorage.getItem(CODE);
+export const garderCode = (code: string | null) => (code ? localStorage.setItem(CODE, code) : localStorage.removeItem(CODE));
+
+export async function activerLicence(code: string) {
+  const { compte } = await api.licence.activer(code);
+  garderCode(null);
+  await recevoirCompte(compte);
+}
+async function activerCodeGarde() {
+  const code = codeGarde();
+  if (!code) return;
+  try {
+    await activerLicence(code);
+  } catch (e) {
+    if (e instanceof HorsLigne || e instanceof SessionFinie || estBloquee(e)) return;
+    garderCode(null);
+    changer({ erreur: `Votre code de licence n’a pas été accepté. ${(e as Error).message}` });
+  }
+}
+
 /** Garde l'opération sur l'appareil, puis tente l'envoi sans faire attendre. */
 export async function noter<T extends TypeOperation>(type: T, corps: Corps<T>, options?: { forcer?: boolean }): Promise<string> {
+  exigerLicence();
   const id = await depotCourant().ajouter(type, corps, options);
   await rafraichir();
   void synchroMaintenant();
@@ -246,6 +278,7 @@ export async function noter<T extends TypeOperation>(type: T, corps: Corps<T>, o
 }
 
 export async function noterTout(operations: Parameters<DepotDistant["ajouterTout"]>[0]) {
+  exigerLicence();
   await depotCourant().ajouterTout(operations);
   await rafraichir();
   void synchroMaintenant();
@@ -256,6 +289,7 @@ export async function deposerFichier(fichier: File): Promise<Fichier> {
   if (!typeDeFichier(fichier.name)) throw new Error("Ce format n’est pas accepté. Envoyez un PDF, une image, un document ou un tableur.");
   if (fichier.size > FICHIER_MAX) throw new Error("Ce fichier dépasse 10 Mo.");
   if (fichier.size === 0) throw new Error("Ce fichier est vide.");
+  exigerLicence();
   try {
     return await api.deposer(vue.courante!, nouvelId(), fichier);
   } catch (e) {
@@ -276,6 +310,7 @@ export async function payerPersonne(p: Personne, montant: number, moyen: Moyen, 
   const operations: Parameters<DepotDistant["ajouterTout"]>[0] = [];
   if (montant > 0) operations.push({ type: "depense", corps: { montant, motif: "Salaire", moyen, personne } });
   if (retenue > 0) operations.push({ type: "avance.retenue", corps: { personne, montant: retenue } });
+  exigerLicence(p.payeePar);
   await stockage.depot(p.payeePar).ajouterTout(operations);
   await rafraichir();
   void synchroMaintenant();

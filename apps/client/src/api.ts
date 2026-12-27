@@ -1,6 +1,6 @@
 import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON } from "@simplewebauthn/browser";
 
-import type { Compte, Enseigne, Envoi, Fichier, Metier, Personne, Reglages, Reponse, Securite, Taille } from "@fiessou/noyau";
+import type { Administration, Compte, Enseigne, Envoi, Fichier, MaLicence, Metier, NouvelleCommande, Offre, Personne, Reglages, Reponse, Securite, Taille } from "@fiessou/noyau";
 
 /** Vide sur le web : même adresse que la page. Les versions installées donneront l'adresse du serveur. */
 const SERVEUR: string = import.meta.env.VITE_SERVEUR ?? "";
@@ -136,6 +136,18 @@ export const api = {
     codePerte: () => appeler("/securite/perte/code", {}),
     demanderPerte: (code: string) => appeler<Securite>("/securite/perte", { code }),
     finirPerte: (code: string) => appeler<Securite>("/securite/perte/finir", { code }),
+  },
+  licence: {
+    lire: (id: string) => appeler<MaLicence>(`/entreprises/${id}/licence`),
+    commander: (id: string, commande: NouvelleCommande) => appeler<MaLicence>(`/entreprises/${id}/licence/commandes`, commande),
+    annuler: (id: string, commande: string) => appeler<MaLicence>(`/entreprises/${id}/licence/commandes/${commande}/annuler`, {}),
+    payerEssai: (id: string, commande: string) => appeler<MaLicence>(`/entreprises/${id}/licence/commandes/${commande}/payer-essai`, {}),
+    activer: (code: string) => appeler<{ entrepriseId: string; compte: Compte }>("/licences/activer", { code }),
+  },
+  administration: {
+    lire: () => appeler<Administration>("/administration/licences"),
+    offre: (offre: Offre) => appeler<Administration>("/administration/offre", offre, "PUT"),
+    commande: (id: string, geste: "valider" | "annuler") => appeler<Administration>(`/administration/commandes/${id}/${geste}`, {}),
   },
   inviter: async (personne: string) => (await appeler<{ jeton: string }>(`/personnel/${personne}/invitation`, {})).jeton,
   deciderAppareil: (id: string, accepter: boolean) => appeler<Compte>(`/appareils/${id}`, { accepter }),

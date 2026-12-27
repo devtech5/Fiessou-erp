@@ -171,6 +171,34 @@ function Preuve({ securite: s, fini, connexion = false }: { securite: Securite; 
   );
 }
 
+/** Demande une preuve seulement quand le serveur en veut une, puis reprend l'action. */
+export function usePreuve() {
+  const [attente, definir] = useState<{ securite: Securite; action: () => Promise<unknown> } | null>(null);
+  const tenter = async (action: () => Promise<unknown>) => {
+    try {
+      await action();
+    } catch (e) {
+      if (!(e instanceof Refus && e.code === "PREUVE")) throw e;
+      definir({ securite: await api.securite.lire(), action });
+    }
+  };
+  const preuve = attente && (
+    <>
+      <Preuve
+        securite={attente.securite}
+        fini={async () => {
+          await attente.action();
+          definir(null);
+        }}
+      />
+      <button className="lien" onClick={() => definir(null)}>
+        Annuler
+      </button>
+    </>
+  );
+  return { tenter, preuve };
+}
+
 const ChampSecours = ({ titre = "Code à 8 chiffres" }: { titre?: string }) => (
   <label className="champ">
     {titre}

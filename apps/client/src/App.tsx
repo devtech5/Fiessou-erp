@@ -6,6 +6,7 @@ import { DEMO } from "./demo.ts";
 import { Acces } from "./ecrans/Acces.tsx";
 import { Activites } from "./ecrans/Activites.tsx";
 import { Articles } from "./ecrans/Articles.tsx";
+import { Administration } from "./ecrans/Administration.tsx";
 import { Clients } from "./ecrans/Clients.tsx";
 import { Comptes } from "./ecrans/Comptes.tsx";
 import { ChangerDePersonnage, Demo } from "./ecrans/Demo.tsx";
@@ -13,6 +14,7 @@ import { Embleme, MaMarque, Signature } from "./ecrans/Enseigne.tsx";
 import { Definition } from "./ecrans/Modules.tsx";
 import { Depense, Jour } from "./ecrans/Jour.tsx";
 import { Activite, MonCompte, Parametres, Synchro } from "./ecrans/Parametres.tsx";
+import { BandeauLicence, Licence } from "./ecrans/Licence.tsx";
 import { Personnel } from "./ecrans/Personnel.tsx";
 import { Proteger, Rappel, SecuriteDuCompte } from "./ecrans/Protection.tsx";
 import { BoutonsTicket } from "./ecrans/Ticket.tsx";
@@ -39,6 +41,7 @@ const ECRANS: Ecrans = {
   synchro: { ecran: Synchro, roles: TOUS, module: "parametres" },
   compte: { ecran: MonCompte, roles: TOUS, module: "parametres" },
   securite: { ecran: SecuriteDuCompte, roles: TOUS, module: "parametres" },
+  licence: { ecran: Licence, roles: PATRON, module: "parametres" },
   // Les écrans de chaque métier.
   ...ECRANS_ENTREPRISE,
   ...ECRANS_RESTAURANT,
@@ -102,6 +105,12 @@ export function App() {
       </Cadre>
     );
   }
+  if (compte.admin && ecran === "administration")
+    return (
+      <Cadre vue={vue} titre={compte.nom}>
+        <Administration />
+      </Cadre>
+    );
   if (!vue.courante && ecran === "securite")
     return (
       <Cadre vue={vue} titre={compte.nom}>
@@ -147,7 +156,7 @@ export function App() {
       actif={choisi ? (choisi.module ?? cle) : ""}
       attente={etat.attente}
     >
-      {vue.sessionFinie && !["parametres", "synchro", "compte", "securite"].includes(ecran) && (
+      {vue.sessionFinie && !["parametres", "synchro", "compte", "securite", "licence"].includes(ecran) && (
         <p className="message">
           Vos ventes sont gardées ici. <a href="#synchro">Connectez-vous de nouveau pour les envoyer</a>
         </p>
@@ -160,7 +169,8 @@ export function App() {
           </button>
         </div>
       )}
-      {orange && cle !== "securite" && <Rappel />}
+      {orange && cle !== "securite" && cle !== "licence" && <Rappel />}
+      {cle !== "licence" && <BandeauLicence entreprise={etat.entreprise} accueil={!choisi} />}
       {!!compte.appareilsEnAttente?.length && cle !== "personnel" && (
         <p className="message">
           <a href="#personnel">

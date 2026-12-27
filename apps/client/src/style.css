@@ -54,6 +54,10 @@ input[type="radio"], input[type="checkbox"] { flex: none; width: 22px; min-heigh
 .rappel .jauge { padding-inline: 0; }
 .secours { margin: 0; padding: 0 0 0 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 34px; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cle-manuelle { font-size: 18px; font-weight: 600; overflow-wrap: anywhere; user-select: all; }
+.code-licence { font-size: clamp(17px, 5.2vw, 24px); font-weight: 700; user-select: all; overflow-wrap: anywhere; }
+.option.carte { padding: 12px 16px; }
+.option.carte:has(input:checked) { border-color: var(--action); background: var(--teinte); }
+.option.carte > strong:last-child { text-align: right; }
 .choix .plein-largeur { width: 100%; }
 .choix { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
 .choix.un { grid-template-columns: 1fr; }

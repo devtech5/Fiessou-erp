@@ -36,6 +36,12 @@ entreprise inventée et affiche ses accès. Arrêtez le serveur avant.
 - Sans son téléphone, on entre avec le mot de passe et un code de secours, ou avec l'e-mail et le mot de passe après 48 heures. Un changement de numéro attend 48 heures et s'annule. Le service client ne peut rien contourner.
 - Un geste sensible demande une preuve récente (`exigerPreuve`) : le serveur répond `PREUVE`, et l'écran redemande une clé.
 - L'empreinte est liée à l'adresse du site (`ADRESSE_PUBLIQUE`) : changer de domaine oblige à les enregistrer de nouveau. Changer `AUTH_SECRET` rend illisibles les applications de codes déjà reliées.
+- Une licence ouvre une seule activité. Règles et calculs : `packages/noyau/src/licence.ts` ; achats et activation : `apps/serveur/src/licences.ts`. Les périodes payées se suivent sans trou, et la formule de l'activité vient de la période en cours.
+- Sans licence, ou sept jours après sa fin, on lit tout mais on n'enregistre plus. Le serveur reçoit encore, pendant trente jours, ce qui a été fait hors ligne avant la fin.
+- Un code de licence est un bon à échanger : une fois, dans le compte qui l'a acheté. Son dernier signe attrape les fautes de frappe, il ne protège de rien.
+- Les prix sont une ligne de la table `offre`, modifiée dans l'écran Administration. `OFFRE_DE_DEPART` ne sert que tant qu'elle est vide.
+- `ADMINISTRATEURS` : les e-mails, séparés par des virgules, qui valident les espèces et les virements et changent les prix. Leur compte doit être vert. Aucune adresse ne s'écrit dans le code.
+- Le mobile money n'est pas relié : `paiementEssai` simule un paiement reçu, jamais en production. Le futur prestataire appellera `licences.encaisser`, qui supporte une confirmation reçue deux fois.
 - `exemple: true` ouvre toutes ces portes, pour la démonstration et les tests des métiers. Jamais ailleurs.
 - Chaque pointure ou taille est un article à part entière, avec son stock, relié à un modèle.
 - Un ticket porte le numéro de sa caisse puis son compteur (`03-000042`) : deux caisses hors ligne ne se croisent jamais. Il ne remplace pas la facture normalisée (FNE) ni le reçu normalisé (RNE).

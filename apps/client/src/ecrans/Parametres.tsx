@@ -32,6 +32,14 @@ export function Parametres({ etat, vue }: PropsEcran) {
             </a>
           </li>
         )}
+        {patron && etat.entreprise!.licence && (
+          <li>
+            <a href="#licence">
+              Licence
+              <span className="doux bloc">Formule, utilisateurs, prolongation, code</span>
+            </a>
+          </li>
+        )}
         <li>
           <a href="#synchro">
             Synchronisation et appareils
@@ -67,6 +75,8 @@ export function Activite({ etat }: PropsEcran) {
   const { enCours, erreur, lancer } = useAction();
   const [garde, definirGarde] = useState(false);
   const e = etat.entreprise!;
+  /** La formule achetée décide de la taille. */
+  const sousLicence = !!e.licence && e.licence.jusqua !== null;
   return (
     <>
       <form
@@ -82,7 +92,7 @@ export function Activite({ etat }: PropsEcran) {
               telephone: texte("telephone"),
               adresse: texte("adresse"),
               metier: texte("metier") as Metier,
-              taille: texte("taille") as Taille,
+              ...(!sousLicence && { taille: texte("taille") as Taille }),
               depassement: f.get("depassement") === "avertir" ? "avertir" : "bloquer",
             });
             definirGarde(true);
@@ -103,12 +113,18 @@ export function Activite({ etat }: PropsEcran) {
           <input name="adresse" maxLength={160} placeholder="Yopougon, face à la pharmacie" defaultValue={e.adresse ?? ""} />
         </label>
         <Choix titre="Que fait-elle ?" nom="metier" options={Object.entries(METIERS)} choisi={e.metier} />
-        <Choix
-          titre="Combien êtes-vous ?"
-          nom="taille"
-          options={Object.entries(TAILLES).map(([k, t]) => [k, t.question])}
-          choisi={e.taille}
-        />
+        {sousLicence ? (
+          <p>
+            Formule {TAILLES[e.taille].nom}. <a href="#licence">Changer dans Licence</a>
+          </p>
+        ) : (
+          <Choix
+            titre="Combien êtes-vous ?"
+            nom="taille"
+            options={Object.entries(TAILLES).map(([k, t]) => [k, t.question])}
+            choisi={e.taille}
+          />
+        )}
         <Choix
           titre="Quand une caisse a fini sa part du stock"
           nom="depassement"
