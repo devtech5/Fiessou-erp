@@ -12,6 +12,7 @@
   "dependencies": {
     "@fiessou/noyau": "workspace:*",
     "@fontsource-variable/lexend": "^6.0.0",
+    "@simplewebauthn/browser": "^14.2.0",
     "@sqlite.org/sqlite-wasm": "3.55.0-build1",
     "better-auth": "^1.7.32",
     "react": "^19.3.1",

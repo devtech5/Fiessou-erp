@@ -4,6 +4,7 @@ import {
   FICHIER_MAX,
   MOTIF_AVANCE,
   nouvelId,
+  refusLicence,
   synchroniser,
   typeDeFichier,
   type Compte,
@@ -14,10 +15,12 @@ import {
   type Moyen,
   type Personne,
   type Reglages,
+  type Securite,
   type TypeOperation,
 } from "@fiessou/noyau";
 
-import { AccesRetire, api, HorsLigne, SessionFinie } from "./api.ts";
+import { AccesRetire, api, HorsLigne, Refus, SessionFinie } from "./api.ts";
+import { DEMO } from "./demo.ts";
 import { ouvrirStockage, type DepotDistant, type Stockage } from "./depot.ts";
 import { oublierEnseigne } from "./marque.ts";
 import { aUnCode, oublierVerrou, REPOS } from "./verrou.ts";
@@ -37,6 +40,12 @@ export interface Vue {
   retour: boolean;
   enCours: boolean;
   sessionFinie: boolean;
+  /** La connexion n'est pas terminée : il manque une preuve, un accord ou un choix. */
+  securite: Securite | null;
+  /** Le serveur attend une étape de sécurité avant de recevoir la suite. Le travail continue ici. */
+  aTerminer: boolean;
+  /** Trop longtemps sans Internet, ou une horloge reculée : il faut joindre le serveur. */
+  tropLoin: boolean;
   erreur: string | null;
 }
 
@@ -56,6 +65,9 @@ let vue: Vue = {
   retour: false,
   enCours: false,
   sessionFinie: false,
+  securite: null,
+  aTerminer: false,
+  tropLoin: false,
   erreur: null,
 };
 const abonnes = new Set<() => void>();
@@ -78,12 +90,34 @@ const garder = (compte: Compte | null, courante: string | null, orphelines = vue
   if (compte) localStorage.setItem(CLE, JSON.stringify({ compte, courante, orphelines }));
   else {
     localStorage.removeItem(CLE);
+    localStorage.removeItem(VU);
     oublierVerrou();
   }
   changer({ compte, courante, orphelines });
 };
 
 const RYTHME = 15_000;
+
+/**
+ * Un téléphone volé et tenu hors ligne ne reste pas ouvert pour toujours :
+ * quinze jours sans joindre le serveur, et l'écran attend Internet.
+ */
+const HORS_LIGNE_MAX = 15 * 24 * 3600_000;
+const VU = "fiessou-vu";
+const noterVu = () => {
+  localStorage.setItem(VU, String(Date.now()));
+  if (vue.tropLoin) changer({ tropLoin: false });
+};
+function verifierVu() {
+  const vu = Number(localStorage.getItem(VU));
+  if (DEMO || !vue.compte) return;
+  if (!vu) return noterVu();
+  const ecart = Date.now() - vu;
+  const tropLoin = ecart > HORS_LIGNE_MAX || ecart < -24 * 3600_000;
+  if (tropLoin !== vue.tropLoin) changer({ tropLoin });
+}
+/** Une connexion commencée se retrouve après une fermeture : un employé attend parfois l'accord de son patron. */
+const EN_COURS = "fiessou-connexion";
 
 const debutDuJour = () => new Date().setHours(0, 0, 0, 0);
 async function rafraichir() {
@@ -117,10 +151,12 @@ export async function demarrer() {
     console.error(erreur);
     return changer({ phase: "impossible" });
   }
+  verifierVu();
+  if (!vue.compte && localStorage.getItem(EN_COURS)) await terminerEntree().catch(() => undefined);
   changer({ phase: "pret" });
   // Demande au navigateur de ne pas effacer la base pour gagner de la place.
   void navigator.storage?.persist?.();
-  if (vue.compte) void actualiserCompte().catch(() => undefined);
+  if (vue.compte) void actualiserCompte().catch(signaler);
   void synchroMaintenant();
   setInterval(() => document.visibilityState === "visible" && void synchroMaintenant(), RYTHME);
   addEventListener("online", () => void synchroMaintenant());
@@ -129,7 +165,9 @@ export async function demarrer() {
     if (document.visibilityState !== "visible") return;
     void rafraichir();
     // Un accès donné ou changé entre-temps apparaît ainsi sans rien faire.
-    if (vue.compte && !vue.sessionFinie) void actualiserCompte().catch(() => undefined);
+    if (vue.compte && !vue.sessionFinie) void actualiserCompte().catch(signaler);
+    else if (vue.securite?.blocage === "appareil") void terminerEntree().catch(() => undefined);
+    verifierVu();
     void synchroMaintenant();
   });
   surveillerRepos();
@@ -152,7 +190,7 @@ function surveillerRepos() {
 
 export const deverrouiller = () => changer({ verrouille: false });
 
-function nomAppareil() {
+export function nomAppareil() {
   const a = navigator.userAgent;
   if (/Android/.test(a)) return /Mobile/.test(a) ? "Téléphone Android" : "Tablette Android";
   if (/iPhone/.test(a)) return "iPhone";
@@ -180,17 +218,20 @@ export function synchroMaintenant(): Promise<void> {
 
 /** Envoie les ventes de TOUTES les activités, pas seulement de celle affichée. */
 async function uneSynchro() {
-  if (!vue.compte || vue.sessionFinie || vue.compte.entreprises.length === 0) return;
+  if (!vue.compte || vue.sessionFinie || vue.aTerminer || vue.compte.entreprises.length === 0) return;
   changer({ enCours: true });
   try {
     for (const { id } of vue.compte.entreprises) await synchroniser(stockage.depot(id), (envoi) => api.synchro(id, envoi));
     const retour = vue.enLigne === false;
+    noterVu();
     changer({ enLigne: true, erreur: null, ...(retour ? { retour } : {}) });
+    await activerCodeGarde();
     if (retour) setTimeout(() => changer({ retour: false }), 5000);
   } catch (erreur) {
     if (erreur instanceof HorsLigne) changer({ enLigne: false, retour: false });
     else if (erreur instanceof SessionFinie) changer({ sessionFinie: true });
     else if (erreur instanceof AccesRetire) void actualiserCompte().catch(() => undefined);
+    else if (estBloquee(erreur)) changer({ aTerminer: true });
     else changer({ erreur: (erreur as Error).message });
   } finally {
     changer({ enCours: false });
@@ -198,8 +239,38 @@ async function uneSynchro() {
   }
 }
 
+/** Licence finie : on lit tout, on n'enregistre plus. Le serveur le vérifie de nouveau. */
+function exigerLicence(id = vue.courante) {
+  const e = id === vue.courante ? vue.etat?.entreprise : vue.compte?.entreprises.find((x) => x.id === id);
+  const raison = e && refusLicence(e, Date.now());
+  if (raison) throw new Error(raison);
+}
+
+/** Un code tapé sans Internet attend ici, puis s'active au retour du réseau. */
+const CODE = "fiessou-code-licence";
+export const codeGarde = () => localStorage.getItem(CODE);
+export const garderCode = (code: string | null) => (code ? localStorage.setItem(CODE, code) : localStorage.removeItem(CODE));
+
+export async function activerLicence(code: string) {
+  const { compte } = await api.licence.activer(code);
+  garderCode(null);
+  await recevoirCompte(compte);
+}
+async function activerCodeGarde() {
+  const code = codeGarde();
+  if (!code) return;
+  try {
+    await activerLicence(code);
+  } catch (e) {
+    if (e instanceof HorsLigne || e instanceof SessionFinie || estBloquee(e)) return;
+    garderCode(null);
+    changer({ erreur: `Votre code de licence n’a pas été accepté. ${(e as Error).message}` });
+  }
+}
+
 /** Garde l'opération sur l'appareil, puis tente l'envoi sans faire attendre. */
 export async function noter<T extends TypeOperation>(type: T, corps: Corps<T>, options?: { forcer?: boolean }): Promise<string> {
+  exigerLicence();
   const id = await depotCourant().ajouter(type, corps, options);
   await rafraichir();
   void synchroMaintenant();
@@ -207,6 +278,7 @@ export async function noter<T extends TypeOperation>(type: T, corps: Corps<T>, o
 }
 
 export async function noterTout(operations: Parameters<DepotDistant["ajouterTout"]>[0]) {
+  exigerLicence();
   await depotCourant().ajouterTout(operations);
   await rafraichir();
   void synchroMaintenant();
@@ -217,6 +289,7 @@ export async function deposerFichier(fichier: File): Promise<Fichier> {
   if (!typeDeFichier(fichier.name)) throw new Error("Ce format n’est pas accepté. Envoyez un PDF, une image, un document ou un tableur.");
   if (fichier.size > FICHIER_MAX) throw new Error("Ce fichier dépasse 10 Mo.");
   if (fichier.size === 0) throw new Error("Ce fichier est vide.");
+  exigerLicence();
   try {
     return await api.deposer(vue.courante!, nouvelId(), fichier);
   } catch (e) {
@@ -237,6 +310,7 @@ export async function payerPersonne(p: Personne, montant: number, moyen: Moyen, 
   const operations: Parameters<DepotDistant["ajouterTout"]>[0] = [];
   if (montant > 0) operations.push({ type: "depense", corps: { montant, motif: "Salaire", moyen, personne } });
   if (retenue > 0) operations.push({ type: "avance.retenue", corps: { personne, montant: retenue } });
+  exigerLicence(p.payeePar);
   await stockage.depot(p.payeePar).ajouterTout(operations);
   await rafraichir();
   void synchroMaintenant();
@@ -303,7 +377,48 @@ export async function oublierOrpheline(id: string) {
 }
 
 export async function actualiserCompte() {
-  await recevoirCompte(await api.compte());
+  const compte = await api.compte();
+  noterVu();
+  await recevoirCompte(compte);
+  changer({ aTerminer: false });
+}
+const estBloquee = (e: unknown) => e instanceof Refus && e.code === "SESSION_BLOQUEE";
+const signaler = (e: unknown) => {
+  if (e instanceof SessionFinie) changer({ sessionFinie: true });
+  else if (estBloquee(e)) changer({ aTerminer: true });
+};
+
+/**
+ * Après toute connexion : demande au serveur ce qu'il manque encore. Rend vrai
+ * si le compte est ouvert ; sinon l'écran d'accès montre l'étape suivante.
+ */
+export async function terminerEntree({ appareilDeclare = false } = {}): Promise<boolean> {
+  localStorage.setItem(EN_COURS, "oui");
+  const securite = await api.securite.lire();
+  const demander = !appareilDeclare && securite.niveau === "vert" && securite.aMotDePasse && securite.appareilNouveau;
+  if (securite.blocage || demander) {
+    changer({ securite });
+    return false;
+  }
+  await actualiserCompte();
+  localStorage.removeItem(EN_COURS);
+  changer({ securite: null });
+  return true;
+}
+/** Une étape vient de se finir : la suite s'affiche, ou l'application s'ouvre. */
+export async function continuerEntree(options?: { appareilDeclare?: boolean }) {
+  if (!(await terminerEntree(options))) return;
+  // Prouver son identité remplace le code court oublié.
+  if (vue.verrouille) {
+    oublierVerrou();
+    changer({ verrouille: false });
+  }
+}
+/** Abandonne une connexion commencée. Un compte déjà ouvert ici garde son travail. */
+export async function abandonnerEntree() {
+  localStorage.removeItem(EN_COURS);
+  await api.deconnecter().catch(() => undefined);
+  changer({ securite: null, ...(vue.compte && { sessionFinie: true, aTerminer: false }) });
 }
 
 export async function ouvrirActivite(id: string | null) {
@@ -329,7 +444,7 @@ export async function quitterPersonnage() {
   for (const { depot } of depots) await depot.deconnecter(true);
   garder(null, null, []);
   oublierEnseigne();
-  changer({ etat: null, verrouille: false, sessionFinie: false, enLigne: null, retour: false });
+  changer({ etat: null, verrouille: false, sessionFinie: false, enLigne: null, retour: false, securite: null, aTerminer: false });
   location.hash = "";
 }
 
@@ -344,6 +459,6 @@ export async function quitter() {
   await api.deconnecter();
   for (const { depot } of depots) await depot.deconnecter();
   garder(null, null, []);
-  changer({ etat: null, verrouille: false, enLigne: null, retour: false });
+  changer({ etat: null, verrouille: false, enLigne: null, retour: false, securite: null, aTerminer: false });
   location.hash = "";
 }

@@ -14,6 +14,7 @@ import {
   type Entreprise,
   type Operation,
   type OperationRecue,
+  type Periode,
   type Reponse,
   type Qui,
   type TypeOperation,
@@ -25,6 +26,7 @@ import {
 import type { Base } from "./base.ts";
 import { lireEquipe, quiNeVendPas, rolesDe, type Equipier, type Place } from "./droits.ts";
 import { verifierFichier } from "./fichiers.ts";
+import type { Licences } from "./licences.ts";
 import { appareil, entreprise, operation, part, stock, user } from "./schema.ts";
 
 const PAGE = 500;
@@ -35,7 +37,7 @@ type Transaction = Parameters<Parameters<Base["transaction"]>[0]>[0];
 /** L'horloge d'un téléphone peut avancer : une opération n'est jamais datée du futur. */
 const jamaisFutur = (op: Operation, maintenant: number): Operation => ({ ...op, faiteLe: Math.min(op.faiteLe, maintenant) });
 
-export async function traiterEnvoi(base: Base, entrepriseId: string, qui: Personne, envoi: EnvoiRecu): Promise<Reponse> {
+export async function traiterEnvoi(base: Base, entrepriseId: string, qui: Personne, envoi: EnvoiRecu, licences: Licences): Promise<Reponse> {
   return base.transaction(async (tx) => {
     // Verrou : les envois d'une même entreprise passent l'un après l'autre.
     // Sans lui, un rang plus grand pourrait être visible avant un plus petit.
@@ -43,7 +45,10 @@ export async function traiterEnvoi(base: Base, entrepriseId: string, qui: Person
     if (!e) throw new Error("Entreprise introuvable");
 
     const equipe = await lireEquipe(tx, e.id);
-    const { recues, refusees, nouvelles, dernierRang } = await enregistrer(tx, e.id, e.dernierRang, qui, equipe, envoi);
+    const periodes = await licences.periodesDe(tx, e.id);
+    const { recues, refusees, nouvelles, dernierRang } = await enregistrer(tx, e.id, e.dernierRang, qui, equipe, envoi, (op) =>
+      licences.refusOperation(periodes, op.faiteLe),
+    );
     if (dernierRang !== e.dernierRang) await tx.update(entreprise).set({ dernierRang }).where(eq(entreprise.id, e.id));
     await mettreAJourStock(tx, e.id, nouvelles);
     const { parts, tour, caisse } = await repartir(tx, e.id, qui, envoi, nouvelles);
@@ -87,14 +92,22 @@ export async function traiterEnvoi(base: Base, entrepriseId: string, qui: Person
           .where(and(eq(appareil.entrepriseId, e.id), isNull(appareil.retireLe)))
           .orderBy(asc(appareil.nom))
       ).map((a) => ({ ...a, vuLe: a.vuLe.getTime() })),
-      entreprise: versEntreprise(e, qui, equipe),
+      entreprise: versEntreprise(e, qui, equipe, licences, periodes),
     };
   });
 }
 
 const versQui = (p: Place): Qui => ({ role: p.role, personneId: p.moi?.id ?? null });
 
-export const versEntreprise = (e: typeof entreprise.$inferSelect, { role, moi }: Place, equipe: Equipier[]): Entreprise => ({
+export function versEntreprise(
+  ligne: typeof entreprise.$inferSelect,
+  { role, moi }: Place,
+  equipe: Equipier[],
+  licences: Licences,
+  periodes: Periode[],
+): Entreprise {
+  const e = licences.appliquer(ligne, periodes);
+  return {
   id: e.id,
   nom: e.nom,
   metier: e.metier,
@@ -114,7 +127,9 @@ export const versEntreprise = (e: typeof entreprise.$inferSelect, { role, moi }:
         ...equipe.filter((c) => c.ouvert).map(({ id, nom, poste }) => ({ cle: id, nom, poste })),
       ]
     : [],
-});
+  licence: licences.pour(role, periodes),
+  };
+}
 
 /** Ces opérations parlent d'une personne du personnel : son nom vient de sa fiche, jamais de l'appareil. */
 const SUR_FICHE = new Set<TypeOperation>([
@@ -179,6 +194,7 @@ async function enregistrer(
   qui: Personne,
   equipe: Collegue[],
   envoi: EnvoiRecu,
+  refusLicence: (op: Operation) => string | null,
 ) {
   const recues: Reponse["recues"] = [];
   const refusees: Reponse["refusees"] = [];
@@ -214,7 +230,7 @@ async function enregistrer(
       continue;
     }
     const op = jamaisFutur(lue.data, maintenant);
-    const refus = await verifier(tx, entrepriseId, qui, equipe, op);
+    const refus = refusLicence(op) ?? (await verifier(tx, entrepriseId, qui, equipe, op));
     if (refus) {
       refusees.push({ id: op.id, raison: refus });
       continue;

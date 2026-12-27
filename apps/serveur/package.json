@@ -16,6 +16,7 @@
     "@electric-sql/pglite": "^0.6.4",
     "@fiessou/noyau": "workspace:*",
     "@hono/node-server": "^2.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "better-auth": "^1.7.32",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.6",

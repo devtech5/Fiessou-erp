@@ -1,8 +1,10 @@
 import { z } from "zod";
 
 import type { Role } from "./droits.ts";
+import type { LicenceActivite } from "./licence.ts";
 import { schemaCouleur, schemaLogo, type Marque } from "./marque.ts";
 import type { Personne } from "./personnel.ts";
+import type { AppareilEnAttente, Niveau } from "./securite.ts";
 
 export const METIERS = {
   boutique: "Boutique, magasin",
@@ -18,9 +20,9 @@ export const METIERS = {
 export type Metier = keyof typeof METIERS;
 
 export const TAILLES = {
-  solo: { nom: "Solo", question: "Je suis seul", detail: "Une personne, l’écran le plus simple" },
-  equipe: { nom: "Équipe", question: "Nous sommes 2 à 10", detail: "Des vendeurs, un compte pour chacun" },
-  entreprise: { nom: "Entreprise", question: "Plus de 10", detail: "Des services, des responsables, des validations" },
+  solo: { nom: "Solo", question: "Nous sommes 1 à 3", detail: "L’écran le plus simple" },
+  equipe: { nom: "Équipe", question: "Nous sommes 4 à 10", detail: "Des vendeurs, un compte pour chacun" },
+  entreprise: { nom: "Entreprise", question: "Nous sommes plus de 10", detail: "Des services, des responsables, des validations" },
 } as const;
 export type Taille = keyof typeof TAILLES;
 
@@ -76,6 +78,8 @@ export interface Entreprise {
   equipe: Collegue[];
   /** À qui l'on peut écrire : les personnes qui ont un accès. */
   annuaire?: Contact[];
+  /** Absente là où tout est ouvert : la démonstration. */
+  licence?: LicenceActivite;
 }
 
 /** Une personne à qui écrire : son nom et son poste, rien d'autre. */
@@ -104,9 +108,14 @@ export interface Compte {
   emailVerifie: boolean;
   telephone: string | null;
   telephoneVerifie: boolean;
+  niveau: Niveau;
   entreprises: Entreprise[];
   /** Vide pour qui n'est propriétaire d'aucune activité. */
   personnel: Personne[];
+  /** Les nouveaux téléphones du personnel, à accepter ou à refuser. */
+  appareilsEnAttente: AppareilEnAttente[];
+  /** Administrateur de Fiessou : il fixe les prix et valide les paiements. */
+  admin?: boolean;
 }
 
 /** Pour posséder une activité : e-mail et numéro, tous deux vérifiés. */

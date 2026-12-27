@@ -1,3 +1,5 @@
+import { codeCourtFaible } from "@fiessou/noyau";
+
 /**
  * Le code court protège l'écran quand le téléphone passe de main en main.
  * Il marche sans Internet. Il ne chiffre pas les données : contre un vol,
@@ -38,6 +40,7 @@ export function oublierVerrou() {
 }
 
 export async function choisirCode(code: string) {
+  if (codeCourtFaible(code)) throw new Error("Ce code se devine trop vite. Évitez 0000, 1234 ou une année.");
   const sel = enHexa(crypto.getRandomValues(new Uint8Array(16)));
   ecrire({ sel, empreinte: await empreinteDe(code, sel), essais: 0 });
 }

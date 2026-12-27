@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
 
-import { ACCES, compteVerifie, METIERS, nouvelId, TAILLES, type Metier, type Taille } from "@fiessou/noyau";
+import { ACCES, compteVerifie, METIERS, nouvelId, TAILLES, type LicenceActivite, type Metier, type Taille } from "@fiessou/noyau";
 
 import { api } from "../api.ts";
 import { oublierOrpheline, ouvrirActivite, recevoirCompte, type Orpheline, type Vue } from "../magasin.ts";
-import { Erreur, useAction } from "../outils.tsx";
+import { date, Erreur, useAction } from "../outils.tsx";
 import { ChampCode, ChampEmail, ChampMotDePasse, Formulaire, Renvoi } from "./Acces.tsx";
 
 /** Un compte, plusieurs activités : les siennes, et celles où un patron a donné un accès. */
@@ -18,7 +18,14 @@ export function Activites({ vue }: { vue: Vue }) {
     location.hash = "";
   };
   if (ajout && employe) return <AjoutEmail fermer={() => definirAjout(false)} />;
-  if (ajout || (aucune && !employe)) return <Ajout premiere={aucune} fermer={() => definirAjout(false)} entrer={entrer} />;
+  const administration = compte.admin && <a href="#administration">Administration de Fiessou</a>;
+  if (ajout || (aucune && !employe))
+    return (
+      <>
+        <Ajout premiere={aucune} fermer={() => definirAjout(false)} entrer={entrer} />
+        {administration}
+      </>
+    );
   return (
     <>
       <h1>{aucune ? `Bonjour ${compte.nom}` : "Mes activités"}</h1>
@@ -35,6 +42,7 @@ export function Activites({ vue }: { vue: Vue }) {
                 <p className="doux">
                   {METIERS[e.metier]}
                   {e.role !== "proprietaire" && `. Vous y êtes ${ACCES[e.role].nom.toLowerCase()}`}
+                  {e.role === "proprietaire" && e.licence && <span className="bloc">{etatLicence(e.licence)}</span>}
                 </p>
               </div>
               <button className="bouton" aria-label={`Entrer dans ${e.nom}`} onClick={() => void entrer(e.id)}>
@@ -47,9 +55,13 @@ export function Activites({ vue }: { vue: Vue }) {
       <button className="bouton creux large" onClick={() => definirAjout(true)}>
         {employe ? "Ouvrir ma propre activité" : "Ajouter une activité"}
       </button>
+      {administration}
     </>
   );
 }
+
+const etatLicence = ({ jusqua, fin }: LicenceActivite) =>
+  jusqua === null ? "Pas encore de licence" : fin && fin > Date.now() ? `Licence jusqu’au ${date(fin)}` : "Licence terminée";
 
 function AccesFerme({ orpheline }: { orpheline: Orpheline }) {
   const [sur, definirSur] = useState(false);

@@ -5,7 +5,7 @@ import { METIERS, TAILLES, type Metier, type Taille } from "@fiessou/noyau";
 import { quitter, regler, retirer, synchroMaintenant } from "../magasin.ts";
 import { date, Erreur, heure, useAction, type PropsEcran } from "../outils.tsx";
 import { aUnCode, retirerCode } from "../verrou.ts";
-import { Connexion, Telephone } from "./Acces.tsx";
+import { Connexion } from "./Acces.tsx";
 import { Choix } from "./Activites.tsx";
 import { NouveauCode } from "./Verrou.tsx";
 
@@ -32,6 +32,14 @@ export function Parametres({ etat, vue }: PropsEcran) {
             </a>
           </li>
         )}
+        {patron && etat.entreprise!.licence && (
+          <li>
+            <a href="#licence">
+              Licence
+              <span className="doux bloc">Formule, utilisateurs, prolongation, code</span>
+            </a>
+          </li>
+        )}
         <li>
           <a href="#synchro">
             Synchronisation et appareils
@@ -39,9 +47,15 @@ export function Parametres({ etat, vue }: PropsEcran) {
           </a>
         </li>
         <li>
+          <a href="#securite">
+            Sécurité
+            <span className="doux bloc">Double facteur, mot de passe, numéro, appareils</span>
+          </a>
+        </li>
+        <li>
           <a href="#compte">
             Mon compte
-            <span className="doux bloc">Numéro, code court, déconnexion</span>
+            <span className="doux bloc">Code court, déconnexion</span>
           </a>
         </li>
         <li>
@@ -61,6 +75,8 @@ export function Activite({ etat }: PropsEcran) {
   const { enCours, erreur, lancer } = useAction();
   const [garde, definirGarde] = useState(false);
   const e = etat.entreprise!;
+  /** La formule achetée décide de la taille. */
+  const sousLicence = !!e.licence && e.licence.jusqua !== null;
   return (
     <>
       <form
@@ -76,7 +92,7 @@ export function Activite({ etat }: PropsEcran) {
               telephone: texte("telephone"),
               adresse: texte("adresse"),
               metier: texte("metier") as Metier,
-              taille: texte("taille") as Taille,
+              ...(!sousLicence && { taille: texte("taille") as Taille }),
               depassement: f.get("depassement") === "avertir" ? "avertir" : "bloquer",
             });
             definirGarde(true);
@@ -97,12 +113,18 @@ export function Activite({ etat }: PropsEcran) {
           <input name="adresse" maxLength={160} placeholder="Yopougon, face à la pharmacie" defaultValue={e.adresse ?? ""} />
         </label>
         <Choix titre="Que fait-elle ?" nom="metier" options={Object.entries(METIERS)} choisi={e.metier} />
-        <Choix
-          titre="Combien êtes-vous ?"
-          nom="taille"
-          options={Object.entries(TAILLES).map(([k, t]) => [k, t.question])}
-          choisi={e.taille}
-        />
+        {sousLicence ? (
+          <p>
+            Formule {TAILLES[e.taille].nom}. <a href="#licence">Changer dans Licence</a>
+          </p>
+        ) : (
+          <Choix
+            titre="Combien êtes-vous ?"
+            nom="taille"
+            options={Object.entries(TAILLES).map(([k, t]) => [k, t.question])}
+            choisi={e.taille}
+          />
+        )}
         <Choix
           titre="Quand une caisse a fini sa part du stock"
           nom="depassement"
@@ -183,19 +205,19 @@ export function Synchro({ etat, vue }: PropsEcran) {
 }
 
 export function MonCompte({ vue }: PropsEcran) {
-  const [ouvert, definirOuvert] = useState<"numero" | "code" | null>(null);
+  const [ouvert, definirOuvert] = useState(false);
   const [code, definirCode] = useState(aUnCode);
   const { enCours, erreur, lancer } = useAction();
   const compte = vue.compte!;
   if (vue.sessionFinie) return <Connexion />;
   const fermer = () => {
-    definirOuvert(null);
+    definirOuvert(false);
     definirCode(aUnCode());
   };
   if (ouvert) {
     return (
       <>
-        {ouvert === "code" ? <NouveauCode fini={fermer} /> : <Telephone remplacer fini={fermer} />}
+        <NouveauCode fini={fermer} />
         <button className="lien" onClick={fermer}>
           Annuler
         </button>
@@ -219,18 +241,13 @@ export function MonCompte({ vue }: PropsEcran) {
             Numéro
             <p className="doux">{compte.telephone}</p>
           </div>
-          {compte.email && (
-            <button className="bouton creux" aria-label="Changer de numéro" onClick={() => definirOuvert("numero")}>
-              Changer
-            </button>
-          )}
         </li>
         <li>
           <div className="pousse">
             Code court
             <p className="doux">{code ? "Demandé après 5 minutes sans toucher l’écran" : "Aucun code sur cet appareil"}</p>
           </div>
-          <button className="bouton creux" aria-label="Choisir un code court" onClick={() => definirOuvert("code")}>
+          <button className="bouton creux" aria-label="Choisir un code court" onClick={() => definirOuvert(true)}>
             {code ? "Changer" : "Choisir"}
           </button>
           {code && (

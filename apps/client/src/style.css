@@ -5,6 +5,7 @@
   --ciel: light-dark(#0e5e6b, #082e36); --action: light-dark(#0e5e6b, #7fd3de); --sur-plein: light-dark(#fff, #06262c);
   --ok: light-dark(#0b6b43, #86dfb2); --ok-fond: light-dark(#dff5e9, #0d3524);
   --alerte: light-dark(#8a4300, #ffbe7a); --alerte-fond: light-dark(#ffeed9, #3b2608);
+  --rouge: light-dark(#b3261e, #ff9d94); --rouge-fond: light-dark(#fde7e5, #45150f);
   --champ: light-dark(#7d9298, #6d8a92); --orange: #f28c28;
   /* Remplacées par les couleurs de l'entreprise : voir marque.ts dans le noyau. */
   --plein: var(--action); --sur-ciel: #fff; --accent: #f28c28; --sur-accent: #10272d;
@@ -42,9 +43,22 @@ fieldset { border: 0; padding: 0; margin: 0; }
 input[type="radio"], input[type="checkbox"] { flex: none; width: 22px; min-height: 22px; accent-color: var(--action); }
 .message { border-radius: 14px; padding: 14px 16px; background: var(--alerte-fond); color: var(--alerte); display: grid; gap: 10px; justify-items: start; }
 .message.bien { background: var(--ok-fond); color: var(--ok); }
-.pas { display: flex; gap: 6px; }
-.pas i { flex: 1; height: 6px; border-radius: 6px; background: var(--trait); }
-.pas i.fait { background: var(--accent); }
+.jauge { --niveau: var(--ok); --niveau-fond: var(--ok-fond); border-radius: 14px; padding: 12px 16px; background: var(--niveau-fond); color: var(--niveau); display: grid; gap: 8px; }
+.jauge.orange { --niveau: var(--alerte); --niveau-fond: var(--alerte-fond); }
+.jauge.rouge { --niveau: var(--rouge); --niveau-fond: var(--rouge-fond); }
+.jauge strong { font-size: 20px; }
+.jauge span { height: 8px; border-radius: 8px; background: var(--fond); overflow: hidden; }
+.jauge i { display: block; height: 100%; border-radius: 8px; background: var(--niveau); }
+.rappel { display: block; border-radius: 14px; background: var(--alerte-fond); color: var(--alerte); padding-bottom: 12px; font-size: 14px; font-weight: 600; }
+.rappel { padding-inline: 16px; }
+.rappel .jauge { padding-inline: 0; }
+.secours { margin: 0; padding: 0 0 0 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 34px; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cle-manuelle { font-size: 18px; font-weight: 600; overflow-wrap: anywhere; user-select: all; }
+.code-licence { font-size: clamp(17px, 5.2vw, 24px); font-weight: 700; user-select: all; overflow-wrap: anywhere; }
+.option.carte { padding: 12px 16px; }
+.option.carte:has(input:checked) { border-color: var(--action); background: var(--teinte); }
+.option.carte > strong:last-child { text-align: right; }
+.choix .plein-largeur { width: 100%; }
 .choix { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
 .choix.un { grid-template-columns: 1fr; }
 .choix button { background: var(--carte); border: 2px solid var(--trait); border-radius: 18px; padding: 16px; min-height: 76px; text-align: left; font-weight: 600; }

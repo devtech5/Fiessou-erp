@@ -30,11 +30,24 @@ entreprise inventée et affiche ses accès. Arrêtez le serveur avant.
 - Le stock est la somme des mouvements. Aucune caisse n'écrase le chiffre d'une autre.
 - L'appareil crée les identifiants. Une opération envoyée deux fois ne compte qu'une fois.
 - Le compte se crée par e-mail, puis un numéro mobile obligatoire y est associé. En développement, les codes s'affichent dans la console du serveur.
+- Un compte a trois niveaux (`packages/noyau/src/securite.ts`) : rouge sans numéro vérifié, orange sans double facteur, vert une fois le double facteur actif et les codes de secours retapés. Seul un compte vert pourra s'abonner.
+- Double facteur : empreinte ou visage (clé d'accès), sinon une application de codes. Jamais le SMS. Huit codes de secours, à usage unique.
+- Toute la protection du compte est décidée dans `apps/serveur/src/securite/gardien.ts`. Un appareil connu entre avec un seul facteur ; un nouvel appareil en demande deux et prévient le propriétaire. Cinq erreurs ferment quinze minutes l'appareil fautif, pas le compte.
+- Sans son téléphone, on entre avec le mot de passe et un code de secours, ou avec l'e-mail et le mot de passe après 48 heures. Un changement de numéro attend 48 heures et s'annule. Le service client ne peut rien contourner.
+- Un geste sensible demande une preuve récente (`exigerPreuve`) : le serveur répond `PREUVE`, et l'écran redemande une clé.
+- L'empreinte est liée à l'adresse du site (`ADRESSE_PUBLIQUE`) : changer de domaine oblige à les enregistrer de nouveau. Changer `AUTH_SECRET` rend illisibles les applications de codes déjà reliées.
+- Une licence ouvre une seule activité. Règles et calculs : `packages/noyau/src/licence.ts` ; achats et activation : `apps/serveur/src/licences.ts`. Les périodes payées se suivent sans trou, et la formule de l'activité vient de la période en cours.
+- Sans licence, ou sept jours après sa fin, on lit tout mais on n'enregistre plus. Le serveur reçoit encore, pendant trente jours, ce qui a été fait hors ligne avant la fin.
+- Un code de licence est un bon à échanger : une fois, dans le compte qui l'a acheté. Son dernier signe attrape les fautes de frappe, il ne protège de rien.
+- Les prix sont une ligne de la table `offre`, modifiée dans l'écran Administration. `OFFRE_DE_DEPART` ne sert que tant qu'elle est vide.
+- `ADMINISTRATEURS` : les e-mails, séparés par des virgules, qui valident les espèces et les virements et changent les prix. Leur compte doit être vert. Aucune adresse ne s'écrit dans le code.
+- Le mobile money n'est pas relié : `paiementEssai` simule un paiement reçu, jamais en production. Le futur prestataire appellera `licences.encaisser`, qui supporte une confirmation reçue deux fois.
+- `exemple: true` ouvre toutes ces portes, pour la démonstration et les tests des métiers. Jamais ailleurs.
 - Chaque pointure ou taille est un article à part entière, avec son stock, relié à un modèle.
 - Un ticket porte le numéro de sa caisse puis son compteur (`03-000042`) : deux caisses hors ligne ne se croisent jamais. Il ne remplace pas la facture normalisée (FNE) ni le reçu normalisé (RNE).
-- Un employé entre avec un code reçu sur son numéro, si sa fiche porte un accès (vendeur ou gérant). Retirer l'accès de la fiche ferme la porte tout de suite. Le serveur refuse ce que le rôle interdit.
+- Un employé entre avec un code reçu sur son numéro, si sa fiche porte un accès (vendeur ou gérant). Une invitation de 24 heures ouvre son premier téléphone ; tout autre téléphone attend l'accord du patron. Un accès sensible (gérant, comptable) demande aussi un double facteur. Retirer l'accès de la fiche ferme la porte tout de suite. Le serveur refuse ce que le rôle interdit.
 - Les modules de base sont dans `packages/noyau/src/modules.ts`. Un métier y ajoute les siens et lit les mêmes fiches (clients, personnel, articles).
-- Module Entreprise : l'employé demande de l'argent, la direction valide, la comptable paie, et le paiement devient une dépense. Le serveur n'accepte qu'une décision et qu'un paiement par demande. Un employé ne reçoit que ce qui le concerne.
+- Module Entreprise : l'employé demande un bon de caisse, la direction valide, la comptable paie, et le paiement devient une dépense. Le serveur n'accepte qu'une décision et qu'un paiement par demande. Un employé ne reçoit que ce qui le concerne.
 - Ce module s'ouvre pour un bureau dès deux personnes, et pour toute activité de plus de dix. Services et visiteurs : au-delà de dix seulement.
 - Messagerie : un message ne part qu’à ses participants. Le propriétaire lui-même ne lit pas les discussions où il n’est pas.
 - Fichiers joints : 10 Mo au plus, gardés dans la base du serveur (table `fichier`, 500 Mo par entreprise) et sauvegardés avec elle. Le journal n’en garde que le nom et l’empreinte. Un fichier s’ouvre seulement si la fiche ou le message qui le porte est visible, et demande Internet.

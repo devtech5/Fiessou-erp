@@ -1,10 +1,12 @@
 import { expect } from "vitest";
 
-import { nouvelId, type Envoi, type Reponse } from "@fiessou/noyau";
+import { nouvelId, OFFRE_DE_DEPART, prixLicence, type Achat, type Envoi, type MaLicence, type Reponse, type Securite } from "@fiessou/noyau";
 
 import { creerApplication } from "../src/application.ts";
-import { ouvrirBase } from "../src/base.ts";
+import { codeTotp, pasTotp } from "../src/securite/coffre.ts";
+import { ouvrirBase, type Base } from "../src/base.ts";
 
+export const ADMIN = "admin@exemple.test";
 export const adresse = "http://localhost:5173";
 /** Derniers codes « envoyés », par adresse ou numéro. */
 export const codes = new Map<string, string>();
@@ -15,16 +17,21 @@ const noter = (cible: string, texte: string) => {
   if (code) codes.set(cible, code[0]);
 };
 
-export async function ouvrirApplication() {
+/** `exemple` : sans appareil à autoriser ni double facteur, pour les tests qui portent sur le métier. */
+export async function ouvrirApplication({ exemple = false, base, paiementEssai = true }: { exemple?: boolean; base?: Base; paiementEssai?: boolean } = {}) {
   return creerApplication({
-    base: await ouvrirBase(undefined),
+    base: base ?? (await ouvrirBase(undefined)),
     adresse,
     secret: "secret-de-test-secret-de-test-1234",
+    exemple,
+    paiementEssai,
+    administrateurs: [ADMIN],
     messager: { email: async (a, _, t) => noter(a, t), telephone: async (n, t) => noter(n, t) },
   });
 }
 export type Application = Awaited<ReturnType<typeof ouvrirApplication>>;
 
+export const MOT_DE_PASSE = "tournevis-9-lune";
 let numero = 0;
 /** Un navigateur : il garde ses cookies d'un appel à l'autre. */
 export function navigateur(app: Application) {
@@ -41,25 +48,32 @@ export function navigateur(app: Application) {
     }
     return r;
   };
-  return { appeler };
+  return { appeler, cookies };
+}
+export type Navigateur = ReturnType<typeof navigateur>;
+
+export async function inscrire({ appeler }: Navigateur, nom: string, email: string, motDePasse = MOT_DE_PASSE) {
+  expect((await appeler("/auth/inscription/code", { email })).status).toBe(200);
+  const r = await appeler("/auth/inscription/verifier", { email, code: codes.get(email) });
+  expect(r.status).toBe(200);
+  const { jeton } = (await r.json()) as { jeton: string };
+  return appeler("/auth/inscription/compte", { jeton, nom, email, motDePasse });
 }
 
-export async function inscrit(app: Application) {
+export async function inscrit(app: Application, email = `essai${numero + 1}@exemple.test`) {
   const n = ++numero;
-  const email = `essai${n}@exemple.test`;
   const telephone = `+22507${String(n).padStart(8, "0")}`;
-  const { appeler } = navigateur(app);
-  expect((await appeler("/auth/sign-up/email", { name: "Essai", email, password: "motdepasse" })).status).toBe(200);
-  const verifierEmail = () => appeler("/auth/email-otp/verify-email", { email, otp: codes.get(email) });
+  const nav = navigateur(app);
+  const { appeler } = nav;
+  expect((await inscrire(nav, "Fatim", email)).status).toBe(200);
   const demanderCode = (phoneNumber = telephone) => appeler("/auth/phone-number/send-otp", { phoneNumber });
   const verifierTelephone = (phoneNumber = telephone, code = codes.get(phoneNumber)) =>
     appeler("/auth/phone-number/verify", { phoneNumber, code, updatePhoneNumber: true });
-  return { appeler, email, telephone, verifierEmail, demanderCode, verifierTelephone };
+  return { appeler, cookies: nav.cookies, email, telephone, demanderCode, verifierTelephone };
 }
 
-export async function compteVerifie(app: Application) {
-  const c = await inscrit(app);
-  expect((await c.verifierEmail()).status).toBe(200);
+export async function compteVerifie(app: Application, email?: string) {
+  const c = await inscrit(app, email);
   expect((await c.demanderCode()).status).toBe(200);
   expect((await c.verifierTelephone()).status).toBe(200);
   const creerActivite = async (nom = "Boutique", id = nouvelId()) => {
@@ -72,4 +86,33 @@ export async function compteVerifie(app: Application) {
     return (await r.json()) as Reponse;
   };
   return { ...c, creerActivite, synchro };
+}
+
+export const securite = async (n: Pick<Navigateur, "appeler">) => (await (await n.appeler("/securite")).json()) as Securite;
+
+/** Un compte vert, avec son application de codes et ses codes de secours. */
+export async function compteProtege(app: Application, email?: string) {
+  const c = await compteVerifie(app, email);
+  const { secret } = (await (await c.appeler("/securite/application", {})).json()) as { secret: string };
+  let pas = pasTotp() - 1;
+  /** Un code neuf à chaque appel : l'application refuse deux fois le même. */
+  const codeNeuf = () => codeTotp(secret, pas++);
+  expect((await c.appeler("/securite/application/confirmer", { code: codeNeuf() })).status).toBe(200);
+  const { lot, codes: secours } = (await (await c.appeler("/securite/secours", {})).json()) as { lot: string; codes: string[] };
+  expect((await c.appeler("/securite/secours/confirmer", { lot, code: secours[2] })).status).toBe(200);
+  /** Achète et active une licence, comme un client. */
+  const abonner = async (id: string, achat: Partial<Extract<Achat, { genre: "licence" }>> = {}) => {
+    const complet = { genre: "licence", taille: "solo", mois: 1, plus: 0, ...achat } as const;
+    const commande = nouvelId();
+    const montant = prixLicence(OFFRE_DE_DEPART, complet.taille, complet.mois, complet.plus);
+    const chemin = `/entreprises/${id}/licence/commandes`;
+    const r = await c.appeler(chemin, { id: commande, achat: complet, paiement: "wave", montant });
+    if (!r.ok) throw new Error(await r.text());
+    const l = (await (await c.appeler(`${chemin}/${commande}/payer-essai`, {})).json()) as MaLicence;
+    const { code } = l.commandes.find((x) => x.id === commande)!;
+    const a = await c.appeler("/licences/activer", { code });
+    if (!a.ok) throw new Error(await a.text());
+    return code!;
+  };
+  return { ...c, secret, codeNeuf, secours, abonner };
 }

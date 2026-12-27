@@ -6,6 +6,7 @@ import { DEMO } from "./demo.ts";
 import { Acces } from "./ecrans/Acces.tsx";
 import { Activites } from "./ecrans/Activites.tsx";
 import { Articles } from "./ecrans/Articles.tsx";
+import { Administration } from "./ecrans/Administration.tsx";
 import { Clients } from "./ecrans/Clients.tsx";
 import { Comptes } from "./ecrans/Comptes.tsx";
 import { ChangerDePersonnage, Demo } from "./ecrans/Demo.tsx";
@@ -13,11 +14,13 @@ import { Embleme, MaMarque, Signature } from "./ecrans/Enseigne.tsx";
 import { Definition } from "./ecrans/Modules.tsx";
 import { Depense, Jour } from "./ecrans/Jour.tsx";
 import { Activite, MonCompte, Parametres, Synchro } from "./ecrans/Parametres.tsx";
+import { BandeauLicence, Licence } from "./ecrans/Licence.tsx";
 import { Personnel } from "./ecrans/Personnel.tsx";
+import { Proteger, Rappel, SecuriteDuCompte } from "./ecrans/Protection.tsx";
 import { BoutonsTicket } from "./ecrans/Ticket.tsx";
 import { Vendre } from "./ecrans/Vendre.tsx";
 import { NouveauCode, Verrou } from "./ecrans/Verrou.tsx";
-import { useVue, type Vue } from "./magasin.ts";
+import { actualiserCompte, continuerEntree, useVue, type Vue } from "./magasin.ts";
 import { useEnseigne } from "./marque.ts";
 import { BUREAU, GESTION, PATRON, TOUS, VENTE, type Ecrans } from "./metiers/ecran.ts";
 import { accueilPour, ECRANS_ENTREPRISE } from "./metiers/entreprise/index.ts";
@@ -37,10 +40,14 @@ const ECRANS: Ecrans = {
   marque: { ecran: MaMarque, roles: PATRON, module: "parametres" },
   synchro: { ecran: Synchro, roles: TOUS, module: "parametres" },
   compte: { ecran: MonCompte, roles: TOUS, module: "parametres" },
+  securite: { ecran: SecuriteDuCompte, roles: TOUS, module: "parametres" },
+  licence: { ecran: Licence, roles: PATRON, module: "parametres" },
   // Les écrans de chaque métier.
   ...ECRANS_ENTREPRISE,
   ...ECRANS_RESTAURANT,
 };
+
+const REPORTE = "fiessou-protection-reportee";
 
 function useEcran() {
   const lire = () => location.hash.slice(1);
@@ -69,11 +76,51 @@ export function App() {
 
   if (vue.phase !== "pret") return <Attente phase={vue.phase} nom={enseigne?.nom} />;
   if (DEMO && !compte) return <Demo />;
-  if (!compte || !peutEntrer(compte)) return <Acces compte={compte} />;
+  if (vue.securite || !compte || !peutEntrer(compte)) return <Acces compte={compte} securite={vue.securite} />;
   if (vue.verrouille) return <Verrou enseigne={enseigne} />;
+  if (vue.tropLoin)
+    return (
+      <Cadre vue={vue} titre={compte.nom} enseigne={enseigne}>
+        <h1>Connectez cet appareil à Internet</h1>
+        <p>
+          Il n’a pas joint Fiessou depuis plus de 15 jours, ou son horloge a changé. Vérifiez la date et l’heure, puis retrouvez Internet.
+          Votre travail est gardé ici.
+        </p>
+        <button className="bouton large" onClick={() => void actualiserCompte().catch(() => undefined)}>
+          Réessayer
+        </button>
+      </Cadre>
+    );
+  // Proposé dès l'inscription, puis rappelé sur chaque écran.
+  const orange = !DEMO && compte.niveau === "orange" && compte.email !== null;
+  if (orange && !vue.sessionFinie && compte.entreprises.length === 0 && !sessionStorage.getItem(REPORTE)) {
+    const fermer = async () => {
+      sessionStorage.setItem(REPORTE, "oui");
+      redessiner((n) => n + 1);
+      await actualiserCompte().catch(() => undefined);
+    };
+    return (
+      <Cadre vue={vue} titre={compte.nom}>
+        <Proteger fini={fermer} plusTard={() => void fermer()} />
+      </Cadre>
+    );
+  }
+  if (compte.admin && ecran === "administration")
+    return (
+      <Cadre vue={vue} titre={compte.nom}>
+        <Administration />
+      </Cadre>
+    );
+  if (!vue.courante && ecran === "securite")
+    return (
+      <Cadre vue={vue} titre={compte.nom}>
+        <SecuriteDuCompte />
+      </Cadre>
+    );
   if (!vue.courante || ecran === "activites") {
     return (
       <Cadre vue={vue} titre={compte.nom}>
+        {orange && <Rappel />}
         <Activites vue={vue} />
       </Cadre>
     );
@@ -109,9 +156,28 @@ export function App() {
       actif={choisi ? (choisi.module ?? cle) : ""}
       attente={etat.attente}
     >
-      {vue.sessionFinie && !["parametres", "synchro", "compte"].includes(ecran) && (
+      {vue.sessionFinie && !["parametres", "synchro", "compte", "securite", "licence"].includes(ecran) && (
         <p className="message">
           Vos ventes sont gardées ici. <a href="#synchro">Connectez-vous de nouveau pour les envoyer</a>
+        </p>
+      )}
+      {vue.aTerminer && (
+        <div className="message">
+          <p>Votre compte demande une vérification. Vos ventes sont gardées ici et partiront ensuite.</p>
+          <button className="bouton creux" onClick={() => void continuerEntree().catch(() => undefined)}>
+            Vérifier maintenant
+          </button>
+        </div>
+      )}
+      {orange && cle !== "securite" && cle !== "licence" && <Rappel />}
+      {cle !== "licence" && <BandeauLicence entreprise={etat.entreprise} accueil={!choisi} />}
+      {!!compte.appareilsEnAttente?.length && cle !== "personnel" && (
+        <p className="message">
+          <a href="#personnel">
+            {compte.appareilsEnAttente.length > 1
+              ? `${compte.appareilsEnAttente.length} téléphones du personnel attendent votre accord`
+              : `${compte.appareilsEnAttente[0]!.personne} attend votre accord pour entrer`}
+          </a>
         </p>
       )}
       {ticket ? (

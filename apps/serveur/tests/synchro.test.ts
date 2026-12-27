@@ -7,7 +7,7 @@ import { compteVerifie, ouvrirApplication, type Application } from "./aide.ts";
 
 let app: Application;
 beforeAll(async () => {
-  app = await ouvrirApplication();
+  app = await ouvrirApplication({ exemple: true });
 }, 60_000);
 
 async function commerce() {
