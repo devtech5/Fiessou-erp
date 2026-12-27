@@ -1,6 +1,9 @@
-import { bilan, formaterF, modulesPour, type Moyen } from "@fiessou/noyau";
+import { useEffect, useState } from "react";
 
-import { noter } from "../magasin.ts";
+import { bilan, formaterF, modulesPour, type Ecriture, type Moyen } from "@fiessou/noyau";
+
+import { lireJournal, noter } from "../magasin.ts";
+import { Montant } from "../mouvement.tsx";
 import { entier, Erreur, heure, useAction, type PropsEcran } from "../outils.tsx";
 import { resumesEntreprise } from "../metiers/entreprise/Accueil.tsx";
 import { resumesMobile } from "../metiers/mobile/resumes.ts";
@@ -20,11 +23,15 @@ export function Jour({ etat, vue }: PropsEcran) {
     <>
       <section className="caisse">
         <span>{vendeur ? "Recette de ma caisse" : "Recette du jour"}</span>
-        <b>{formaterF(encaisse)}</b>
+        <b>
+          <Montant valeur={encaisse} cle={`recette ${etat.entreprise!.id} ${role}`} />
+        </b>
         {depense > 0 && <span>Dépenses : {formaterF(depense)}</span>}
       </section>
+      {!vendeur && <Semaine etat={etat} />}
       <nav className="gros" aria-label="Accès rapide">
-        <a className="premier" href={`#${premier!.cle}`}>
+        {/* Sur téléphone, ce bouton est dans la barre du bas. */}
+        <a className={etat.mobile ? "premier" : "premier grand-ecran"} href={`#${premier!.cle}`}>
           {premier!.nom}
           {etat.mobile && <span className="doux">{resume.mobile}</span>}
         </a>
@@ -68,6 +75,54 @@ export function Jour({ etat, vue }: PropsEcran) {
     </>
   );
 }
+
+const JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+
+/** La recette de chaque jour depuis lundi, lue dans le journal de la caisse. */
+function Semaine({ etat }: Pick<PropsEcran, "etat">) {
+  const [ecritures, definir] = useState<Ecriture[] | null>(null);
+  const n = new Date();
+  const rang = (n.getDay() + 6) % 7;
+  const minuit = (i: number) => new Date(n.getFullYear(), n.getMonth(), n.getDate() - rang + i).getTime();
+  const [debut, fin] = [minuit(0), minuit(7)];
+  useEffect(() => {
+    let present = true;
+    void lireJournal({ debut, fin }).then((j) => present && definir(j));
+    return () => void (present = false);
+  }, [debut, fin, etat]);
+  if (!ecritures) return null;
+  const montants = JOURS.map((_, i) => bilan(ecritures.filter((e) => e.le >= minuit(i) && e.le < minuit(i + 1))).encaisse);
+  const plusHaut = Math.max(...montants);
+  // Un seul jour ne se compare à rien.
+  if (montants.filter((m) => m > 0).length < 2) return null;
+  return (
+    <section className="carte">
+      <div className="entre">
+        <h2>Cette semaine</h2>
+        <span className="doux">{formaterF(montants.reduce((s, m) => s + m, 0))}</span>
+      </div>
+      <ul className="jours">
+        {JOURS.map((jour, i) => (
+          <li key={jour} className={i === rang ? "ce-jour" : ""}>
+            <span className="muet">
+              {jour} : {formaterF(montants[i]!)}
+            </span>
+            <i style={{ height: `${Math.round((100 * montants[i]!) / plusHaut)}%`, animationDelay: `${i * 45}ms` }} />
+            <span aria-hidden="true">{jour.slice(0, 1).toUpperCase()}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Tous les modules sur un écran, depuis la barre du bas. */
+export const ToutModules = ({ etat, vue }: PropsEcran) => (
+  <>
+    <h1>Modules</h1>
+    <ListeModules modules={modulesPour(etat.entreprise!)} resume={resumes({ etat, vue })} />
+  </>
+);
 
 const pluriel = (n: number, nom: string) => `${n} ${nom}${n > 1 ? "s" : ""}`;
 

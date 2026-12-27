@@ -1,5 +1,7 @@
 import { parGroupe, type Module } from "@fiessou/noyau";
 
+import { IconeModule } from "../icones.tsx";
+
 /** Les modules d'un accueil, chacun avec son chiffre utile, sinon ce que son nom veut dire. */
 export const ListeModules = ({ modules, resume }: { modules: Module[]; resume: Record<string, string> }) =>
   parGroupe(modules).map(({ groupe, modules: liste }) => (
@@ -8,8 +10,11 @@ export const ListeModules = ({ modules, resume }: { modules: Module[]; resume: R
       <div className="gros">
         {liste.map((m) => (
           <a key={m.cle} href={`#${m.cle}`} className="module">
-            <strong>{m.nom}</strong>
-            <span className="doux">{resume[m.cle] ?? m.definition}</span>
+            <IconeModule cle={m.cle} />
+            <span>
+              <strong>{m.nom}</strong>
+              <span className="doux">{resume[m.cle] ?? m.definition}</span>
+            </span>
           </a>
         ))}
       </div>

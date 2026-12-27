@@ -12,7 +12,7 @@ import { Comptes } from "./ecrans/Comptes.tsx";
 import { ChangerDePersonnage, Demo } from "./ecrans/Demo.tsx";
 import { Embleme, MaMarque, Signature } from "./ecrans/Enseigne.tsx";
 import { Definition } from "./ecrans/Modules.tsx";
-import { Depense, Jour } from "./ecrans/Jour.tsx";
+import { Depense, Jour, ToutModules } from "./ecrans/Jour.tsx";
 import { Activite, MonCompte, Parametres, Synchro } from "./ecrans/Parametres.tsx";
 import { BandeauLicence, Licence } from "./ecrans/Licence.tsx";
 import { Personnel } from "./ecrans/Personnel.tsx";
@@ -20,6 +20,7 @@ import { Proteger, Rappel, SecuriteDuCompte } from "./ecrans/Protection.tsx";
 import { BoutonsTicket } from "./ecrans/Ticket.tsx";
 import { Vendre } from "./ecrans/Vendre.tsx";
 import { NouveauCode, Verrou } from "./ecrans/Verrou.tsx";
+import { DESSINS, Icone } from "./icones.tsx";
 import { actualiserCompte, continuerEntree, useVue, type Vue } from "./magasin.ts";
 import { useEnseigne } from "./marque.ts";
 import { BUREAU, GESTION, PATRON, TOUS, VENTE, type Ecrans } from "./metiers/ecran.ts";
@@ -38,6 +39,7 @@ const ECRANS: Ecrans = {
   articles: { ecran: Articles, roles: GESTION },
   comptes: { ecran: Comptes, roles: BUREAU },
   personnel: { ecran: Personnel, roles: PATRON },
+  modules: { ecran: ToutModules, roles: TOUS },
   parametres: { ecran: Parametres, roles: TOUS },
   activite: { ecran: Activite, roles: PATRON, module: "parametres" },
   marque: { ecran: MaMarque, roles: PATRON, module: "parametres" },
@@ -222,9 +224,10 @@ function Cadre({
   attente?: number;
   children: React.ReactNode;
 }) {
-  const barre = texteBarre(vue);
+  const barre = texteBarre(vue, attente);
+  const quai = entreprise && (actif === "" || actif === "modules");
   return (
-    <div className={`${barre ? "avec-barre" : ""} ${entreprise ? "avec-cote" : ""} ${large ? "large" : ""}`}>
+    <div className={`${quai ? "avec-quai" : ""} ${barre ? "avec-barre" : ""} ${entreprise ? "avec-cote" : ""} ${large ? "large" : ""}`}>
       <header className="entete">
         <div>
           <a className="logo" href="#" aria-label="Accueil">
@@ -237,7 +240,8 @@ function Cadre({
           ) : (
             <strong>{titre}</strong>
           )}
-          {attente > 0 && (
+          {/* Hors ligne, l'étiquette du bas le dit déjà. */}
+          {attente > 0 && !barre && (
             <a className="reglages" href="#synchro">
               {attente} à envoyer
             </a>
@@ -267,13 +271,43 @@ function Cadre({
         {children}
         {entreprise && <Definition module={modulesPour(entreprise).find((m) => m.cle === actif)} />}
       </main>
+      {quai && <Quai entreprise={entreprise} actif={actif} />}
       <div role="status">{barre && <p className={vue.enLigne ? "barre verte" : "barre"}>{barre}</p>}</div>
     </div>
   );
 }
 
-function texteBarre(vue: Vue) {
-  if (vue.enLigne === false) return "Aucune connexion Internet";
+/** Le geste le plus fréquent de chacun, au milieu de la barre du bas. */
+function gestePrincipal(e: Entreprise) {
+  const modules = modulesPour(e);
+  if (accueilPour(e) === null) return { nom: modules[0]!.nom, adresse: modules[0]!.cle, dessin: DESSINS[modules[0]!.cle]! };
+  if (modules.some((m) => m.cle === "courses") && VENTE.includes(e.role)) return { nom: "Course", adresse: "courses-nouveau.courses", dessin: "plus" as const };
+  return modules.some((m) => m.cle === "demandes") ? { nom: "Bon de caisse", adresse: "demandes-nouvelle", dessin: "plus" as const } : null;
+}
+
+/** Sur téléphone, l'accueil, le geste principal et tous les modules restent sous le pouce. */
+function Quai({ entreprise, actif }: { entreprise: Entreprise; actif: string }) {
+  const geste = gestePrincipal(entreprise);
+  return (
+    <nav className="quai" aria-label="Navigation">
+      <a href="#" aria-current={actif === "" ? "page" : undefined}>
+        Accueil
+      </a>
+      {geste && (
+        <a className="geste" href={`#${geste.adresse}`}>
+          <Icone nom={geste.dessin} />
+          {geste.nom}
+        </a>
+      )}
+      <a href="#modules" aria-current={actif === "modules" ? "page" : undefined}>
+        Modules
+      </a>
+    </nav>
+  );
+}
+
+function texteBarre(vue: Vue, attente: number) {
+  if (vue.enLigne === false) return attente > 0 ? `Hors ligne, ${attente} à envoyer` : "Hors ligne";
   return vue.retour ? "De nouveau en ligne" : null;
 }
 

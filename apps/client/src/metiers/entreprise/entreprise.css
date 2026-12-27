@@ -1,6 +1,6 @@
-select, textarea { font: inherit; color: inherit; width: 100%; min-height: 50px; border: 1.5px solid var(--champ); border-radius: 12px; background: var(--fond); padding: 0 14px; }
+select, textarea { font: inherit; color: inherit; width: 100%; min-height: 50px; border: 1.5px solid var(--champ); border-radius: 16px; background: var(--carte); padding: 0 16px; }
 .nombres { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.nombres a { display: grid; gap: 2px; align-content: start; border: 1.5px solid var(--trait); border-radius: 18px; background: var(--carte); color: inherit; text-decoration: none; padding: 14px 16px; }
+.nombres a { display: grid; gap: 2px; align-content: start; border: 2px solid transparent; border-radius: 22px; background: var(--carte); color: inherit; text-decoration: none; padding: 14px 16px; }
 .nombres b { font-size: 21px; line-height: 1.2; }
 .nombres a.attend { border-color: var(--orange); background: var(--alerte-fond); color: var(--alerte); }
 .nombres a.attend .doux { color: inherit; }
@@ -99,7 +99,7 @@ progress.depasse { accent-color: var(--orange); }
 .a-lire { justify-self: end; min-width: 26px; text-align: center; border-radius: 999px; padding: 1px 8px; font-size: 14px; font-weight: 700; background: var(--plein); color: var(--sur-plein); }
 .discussion { display: grid; gap: 10px; }
 .discussion .jour { justify-self: center; }
-.bulle { display: grid; gap: 6px; justify-self: start; max-width: min(520px, 88%); border-radius: 16px 16px 16px 4px; background: var(--carte); border: 1px solid var(--trait); padding: 10px 14px; overflow-wrap: anywhere; }
+.bulle { display: grid; gap: 6px; justify-self: start; max-width: min(520px, 88%); border-radius: 16px 16px 16px 4px; background: var(--carte); padding: 10px 14px; overflow-wrap: anywhere; }
 .bulle.mienne { justify-self: end; border-radius: 16px 16px 4px 16px; background: var(--teinte); }
 .bulle .pied { font-size: 14px; }
 .bulle .pied .lien { font-size: inherit; min-height: 0; padding: 0 4px; }
