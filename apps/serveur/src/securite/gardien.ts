@@ -37,7 +37,7 @@ const PREUVE = 10 * MINUTE;
 const DELAI = 48 * HEURE;
 const APPAREIL_PRETE = 12 * HEURE;
 
-export const refus = (status: 400 | 403 | 404 | 429, message: string, code?: string) =>
+export const refus = (status: 400 | 403 | 404 | 409 | 429, message: string, code?: string) =>
   new HTTPException(status, { message, res: Response.json({ message, code }, { status }) });
 
 const nomNavigateur = (agent: string | null) => {

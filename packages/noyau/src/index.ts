@@ -16,6 +16,7 @@ export * from "./calculs.ts";
 export * from "./depot.ts";
 export * from "./fichiers.ts";
 export * from "./ids.ts";
+export * from "./licence.ts";
 export * from "./operations.ts";
 export * from "./parts.ts";
 export * from "./personnel.ts";

@@ -8,12 +8,16 @@ import { APIError } from "better-auth/api";
 import { z } from "zod";
 
 import {
+  aVerifier,
   compteVerifie,
   FICHIER_MAX,
   jugerMotDePasse,
+  lireCodeLicence,
   nouvelId,
+  schemaCommande,
   schemaEnvoi,
   schemaNouvelleEntreprise,
+  schemaOffre,
   schemaPersonne,
   schemaReglages,
   type Compte,
@@ -25,6 +29,7 @@ import type { Base } from "./base.ts";
 import { creerComptes, OUVERTES } from "./comptes.ts";
 import { lireEquipe, type Equipier, type Place } from "./droits.ts";
 import { deposer, lireFichier, QUOTA } from "./fichiers.ts";
+import { creerLicences } from "./licences.ts";
 import type { Messager } from "./messager.ts";
 import { enregistrerPersonne, lirePersonnel } from "./personnel.ts";
 import * as schema from "./schema.ts";
@@ -43,6 +48,10 @@ export interface Options {
   messager: Messager;
   /** Pour les entreprises d'exemple : ni double facteur, ni appareil à autoriser, ni limite d'essais. */
   exemple?: boolean;
+  /** Tant que le mobile money n'est pas relié : le client simule son paiement. Jamais en production. */
+  paiementEssai?: boolean;
+  /** Adresses des administrateurs de Fiessou : prix et paiements reçus. */
+  administrateurs?: readonly string[];
   /** Place pour les fichiers de chaque entreprise, en octets. */
   quotaFichiers?: number;
 }
@@ -53,11 +62,16 @@ const refuser = (status: 400 | 401 | 403 | 404, message: string): never => {
   throw new HTTPException(status, { message });
 };
 
-export function creerApplication({ base, adresse, secret, messager, exemple = false, quotaFichiers = QUOTA }: Options) {
+export function creerApplication({ base, adresse, secret, messager, exemple = false, paiementEssai = false, administrateurs = [], quotaFichiers = QUOTA }: Options) {
   const gardien = creerGardien({ base, secret, messager, exemple });
+  const licences = creerLicences({ base, messager, exemple, essai: paiementEssai });
   const cles = creerCles(gardien, adresse);
   const auth = creerComptes({ adresse, secret, gardien, cles });
-  if (!exemple) setInterval(() => void gardien.entretenir().catch(console.error), HEURE).unref();
+  if (!exemple)
+    setInterval(() => {
+      void gardien.entretenir().catch(console.error);
+      void licences.rappeler().catch(console.error);
+    }, HEURE).unref();
 
   const lireCorps = async <S extends z.ZodType>(requete: Request, forme: S): Promise<z.infer<S>> => {
     const lu = forme.safeParse(await requete.json().catch(() => null));
@@ -91,6 +105,9 @@ export function creerApplication({ base, adresse, secret, messager, exemple = fa
     await suite();
   });
 
+  const estAdministrateur = (u: Utilisateur) =>
+    !exemple && u.emailVerified && gardien.niveau(u) === "vert" && administrateurs.includes(u.email.toLowerCase());
+
   const compte = async (id: string): Promise<Compte> => {
     const u = (await gardien.lire(id))!;
     const roles = await gardien.places(u);
@@ -104,6 +121,7 @@ export function creerApplication({ base, adresse, secret, messager, exemple = fa
             .orderBy(asc(schema.entreprise.creeLe), asc(schema.entreprise.id));
     const equipes = new Map<string, Equipier[]>();
     for (const e of activites) equipes.set(e.id, await lireEquipe(base, e.id));
+    const periodes = await licences.lirePeriodes(base, [...equipes.keys()]);
     return {
       id,
       nom: u.name,
@@ -112,9 +130,10 @@ export function creerApplication({ base, adresse, secret, messager, exemple = fa
       telephone: u.phoneNumber,
       telephoneVerifie: u.phoneNumberVerified,
       niveau: gardien.niveau(u),
-      entreprises: activites.map((e) => versEntreprise(e, roles.get(e.id)!, equipes.get(e.id)!)),
+      entreprises: activites.map((e) => versEntreprise(e, roles.get(e.id)!, equipes.get(e.id)!, licences, periodes.get(e.id)!)),
       personnel: await lirePersonnel(base, id),
       appareilsEnAttente: await gardien.appareilsEnAttente(id),
+      ...(estAdministrateur(u) && { admin: true }),
     };
   };
 
@@ -166,6 +185,8 @@ export function creerApplication({ base, adresse, secret, messager, exemple = fa
     const { logo, ...reglages } = await lireCorps(c.req.raw, schemaReglages);
     const entrepriseId = c.req.param("id");
     await exigerRole(c.var.utilisateur, entrepriseId, "proprietaire");
+    if (reglages.taille && !exemple && (await licences.periodesDe(base, entrepriseId)).length > 0)
+      return refuser(400, "La formule se change dans Licence");
     await base.transaction(async (tx) => {
       if (logo === null) await tx.delete(schema.logo).where(eq(schema.logo.entrepriseId, entrepriseId));
       else if (logo)
@@ -186,7 +207,7 @@ export function creerApplication({ base, adresse, secret, messager, exemple = fa
     const fiche = await lireCorps(c.req.raw, schemaPersonne);
     const id = z.uuid().safeParse(c.req.param("id"));
     if (!id.success) return refuser(400, "Identifiant mal formé");
-    const refus = await enregistrerPersonne(base, c.var.utilisateur.id, { id: id.data, ...fiche });
+    const refus = await enregistrerPersonne(base, c.var.utilisateur.id, { id: id.data, ...fiche }, licences);
     if (refus) return refuser(400, refus);
     const a = await compte(c.var.utilisateur.id);
     for (const e of a.entreprises) if (e.role === "proprietaire") await libererAppareils(base, e.id);
@@ -213,11 +234,71 @@ export function creerApplication({ base, adresse, secret, messager, exemple = fa
   api.post("/entreprises/:id/synchro", async (c) => {
     const envoi = await lireCorps(c.req.raw, schemaEnvoi);
     const place = await exigerRole(c.var.utilisateur, c.req.param("id"));
-    return c.json(await traiterEnvoi(base, c.req.param("id"), { id: c.var.utilisateur.id, ...place }, envoi));
+    return c.json(await traiterEnvoi(base, c.req.param("id"), { id: c.var.utilisateur.id, ...place }, envoi, licences));
+  });
+
+  /* ---------- Licence : le propriétaire seul, une fois son compte protégé. ---------- */
+
+  api.get("/entreprises/:id/licence", async (c) => {
+    await exigerRole(c.var.utilisateur, c.req.param("id"), "proprietaire");
+    return c.json(await licences.lire(c.req.param("id")));
+  });
+  const exigerVert = createMiddleware<Env>(async (c, suite) => {
+    if (gardien.niveau(c.var.utilisateur) !== "vert")
+      return refuser(403, "Veuillez sécuriser votre compte pour pouvoir effectuer un abonnement.");
+    await suite();
+  });
+  api.post("/entreprises/:id/licence/commandes", exigerVert, async (c) => {
+    const demande = await lireCorps(c.req.raw, schemaCommande);
+    await exigerRole(c.var.utilisateur, c.req.param("id"), "proprietaire");
+    await licences.commander(c.var.utilisateur, c.req.param("id"), demande);
+    return c.json(await licences.lire(c.req.param("id")));
+  });
+  api.post("/entreprises/:id/licence/commandes/:commande/:geste{annuler|payer-essai}", exigerVert, async (c) => {
+    const { id, commande, geste } = c.req.param();
+    await exigerRole(c.var.utilisateur, id, "proprietaire");
+    const connue = (await licences.lire(id)).commandes.find((x) => x.id === commande);
+    if (!connue) return refuser(404, "Commande introuvable");
+    if (geste === "annuler") await licences.annuler(connue.id);
+    else if (!licences.essai || aVerifier(connue.paiement)) return refuser(403, "Ce paiement ne se simule pas");
+    else await licences.encaisser(connue.id, null);
+    return c.json(await licences.lire(id));
+  });
+  api.post("/licences/activer", exigerVert, async (c) => {
+    const { code } = await lireCorps(c.req.raw, z.object({ code: z.string().max(60) }));
+    const lu = lireCodeLicence(code);
+    if ("erreur" in lu) return refuser(400, lu.erreur);
+    const entrepriseId = await licences.activer(c.var.utilisateur, lu.code);
+    return c.json({ entrepriseId, compte: await compte(c.var.utilisateur.id) });
+  });
+
+  /* ---------- Administration de Fiessou ---------- */
+
+  api.use("/administration/*", async (c, suite) => {
+    if (!estAdministrateur(c.var.utilisateur)) return refuser(404, "Page introuvable");
+    // Un prix ou un paiement ne change jamais sur une session laissée ouverte.
+    if (c.req.method !== "GET") gardien.exigerPreuve(c.var.session);
+    await suite();
+  });
+  api.get("/administration/licences", async (c) => c.json(await licences.administration()));
+  api.put("/administration/offre", async (c) => {
+    const lue = schemaOffre.safeParse(await c.req.json().catch(() => null));
+    if (!lue.success) return refuser(400, lue.error.issues[0]?.message ?? "Offre mal formée");
+    await licences.changerOffre(c.var.utilisateur, lue.data);
+    return c.json(await licences.administration());
+  });
+  api.post("/administration/commandes/:id/:geste{valider|annuler}", async (c) => {
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success) return refuser(404, "Commande introuvable");
+    if (c.req.param("geste") === "annuler") await licences.annuler(id.data);
+    else await licences.valider(c.var.utilisateur, id.data);
+    return c.json(await licences.administration());
   });
 
   api.put("/entreprises/:id/fichiers/:fichier", async (c) => {
     await exigerRole(c.var.utilisateur, c.req.param("id"));
+    const fermee = licences.refusOperation(await licences.periodesDe(base, c.req.param("id")), Date.now());
+    if (fermee) return refuser(403, fermee);
     const id = z.uuid().safeParse(c.req.param("fichier"));
     const nom = z.string().trim().min(1).max(200).safeParse(c.req.query("nom"));
     if (!id.success || !nom.success) return refuser(400, "Fichier mal formé");

@@ -12,8 +12,9 @@ beforeAll(async () => {
 
 let suite = 0;
 async function patronEtEmploye(acces: Acces | null) {
-  const patron = await compteVerifie(app);
+  const patron = await compteProtege(app);
   const activite = await patron.creerActivite("Sécurité Plus");
+  await patron.abonner(activite);
   const personneId = nouvelId();
   const telephone = `+22501${String(++suite).padStart(8, "0")}`;
   const donner = (niveau: Acces | null) =>

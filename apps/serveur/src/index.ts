@@ -8,7 +8,7 @@ import { ouvrirBase } from "./base.ts";
 import { creerDemo } from "./demo.ts";
 import { messagerConsole } from "./messager.ts";
 
-const { DATABASE_URL, AUTH_SECRET, ADRESSE_PUBLIQUE, DOSSIER_CLIENT, NODE_ENV, DEMO_CODE } = process.env;
+const { DATABASE_URL, AUTH_SECRET, ADRESSE_PUBLIQUE, DOSSIER_CLIENT, NODE_ENV, DEMO_CODE, ADMINISTRATEURS } = process.env;
 
 async function ouvrir() {
   if (DEMO_CODE !== undefined) {
@@ -26,6 +26,8 @@ async function ouvrir() {
     base: await ouvrirBase(DATABASE_URL, ".donnees/pglite"),
     adresse: ADRESSE_PUBLIQUE ?? "http://localhost:5173",
     messager: messagerConsole,
+    administrateurs: (ADMINISTRATEURS ?? "").toLowerCase().split(/[\s,]+/).filter(Boolean),
+    paiementEssai: true,
     secret: AUTH_SECRET ?? "developpement-local-uniquement-0000",
   });
 }

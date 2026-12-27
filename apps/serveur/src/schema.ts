@@ -14,7 +14,7 @@ import {
   customType,
 } from "drizzle-orm/pg-core";
 
-import type { Acces, Depassement, Metier, Taille, TypeEvenement } from "@fiessou/noyau";
+import type { Acces, Achat, Depassement, Duree, Metier, Offre, Paiement, StatutCommande, Taille, TypeEvenement } from "@fiessou/noyau";
 
 const quand = (nom: string) => timestamp(nom, { withTimezone: true });
 const cree = () => quand("cree_le").notNull().defaultNow();
@@ -387,4 +387,79 @@ export const fichier = pgTable(
     creeLe: cree(),
   },
   (t) => [primaryKey({ columns: [t.entrepriseId, t.id] })],
+);
+
+/** Les prix, modifiables dans l'administration. Une seule ligne ; sans elle, l'offre de départ. */
+export const offre = pgTable("offre", {
+  id: text().primaryKey(),
+  contenu: jsonb().$type<Offre>().notNull(),
+  modifieLe: modifie(),
+  parUtilisateur: text("par_utilisateur").references(() => user.id),
+});
+
+/** Un achat, payé ou non. Le montant est figé le jour de la commande. */
+export const commande = pgTable(
+  "commande",
+  {
+    id: uuid().primaryKey(),
+    /** Ce que le client cite quand il paie : C-1001. */
+    numero: integer().generatedAlwaysAsIdentity({ startWith: 1001 }).unique(),
+    entrepriseId: uuid("entreprise_id")
+      .notNull()
+      .references(() => entreprise.id),
+    compteId: text("compte_id")
+      .notNull()
+      .references(() => user.id),
+    achat: jsonb().$type<Achat>().notNull(),
+    paiement: text().$type<Paiement>().notNull(),
+    montant: integer().notNull(),
+    statut: text().$type<StatutCommande>().notNull().default("attente"),
+    creeLe: cree(),
+    payeeLe: quand("payee_le"),
+    /** L'administrateur qui a reçu l'argent ; null si le paiement s'est confirmé tout seul. */
+    valideePar: text("validee_par").references(() => user.id),
+    code: text().unique(),
+    activeeLe: quand("activee_le"),
+  },
+  (t) => [
+    index().on(t.entrepriseId),
+    index().on(t.statut),
+    // Une seule commande en attente par activité : on ne paie pas deux fois la même chose.
+    uniqueIndex("commande_en_attente").on(t.entrepriseId).where(sql`${t.statut} = 'attente'`),
+  ],
+);
+
+/** Les périodes payées d'une activité. Elles se suivent sans trou, chacune avec sa formule. */
+export const licence = pgTable(
+  "licence",
+  {
+    id: uuid().primaryKey(),
+    entrepriseId: uuid("entreprise_id")
+      .notNull()
+      .references(() => entreprise.id),
+    commandeId: uuid("commande_id")
+      .notNull()
+      .unique()
+      .references(() => commande.id),
+    taille: text().$type<Taille>().notNull(),
+    mois: integer().$type<Duree>().notNull(),
+    inclus: integer().notNull(),
+    plus: integer().notNull(),
+    debut: quand("debut").notNull(),
+    fin: quand("fin").notNull(),
+  },
+  (t) => [index().on(t.entrepriseId), index().on(t.fin)],
+);
+
+/** Un rappel de fin de licence ne part qu'une fois. */
+export const rappelLicence = pgTable(
+  "rappel_licence",
+  {
+    entrepriseId: uuid("entreprise_id")
+      .notNull()
+      .references(() => entreprise.id),
+    fin: quand("fin").notNull(),
+    seuil: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.entrepriseId, t.fin, t.seuil] })],
 );

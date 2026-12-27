@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import type { Personne } from "@fiessou/noyau";
 
 import type { Base } from "./base.ts";
+import type { Licences } from "./licences.ts";
 import { affectation, membre, personne } from "./schema.ts";
 
 export async function lirePersonnel(base: Base, compteId: string): Promise<Personne[]> {
@@ -29,7 +30,12 @@ export async function lirePersonnel(base: Base, compteId: string): Promise<Perso
 }
 
 /** Rend un message si la fiche est refusée. */
-export async function enregistrerPersonne(base: Base, compteId: string, { id, affectations, ...fiche }: Personne): Promise<string | null> {
+export async function enregistrerPersonne(
+  base: Base,
+  compteId: string,
+  { id, affectations, ...fiche }: Personne,
+  licences: Pick<Licences, "refusNouvelAcces">,
+): Promise<string | null> {
   return base.transaction(async (tx) => {
     const activites = affectations.map((a) => a.entrepriseId);
     const possedees = await tx
@@ -43,6 +49,12 @@ export async function enregistrerPersonne(base: Base, compteId: string, { id, af
         .from(personne)
         .where(and(eq(personne.compteId, compteId), eq(personne.telephone, fiche.telephone), ne(personne.id, id)));
       if (autre) return `${autre.nom} a déjà ce numéro. Ouvrez sa fiche pour lui ajouter une activité.`;
+    }
+    const avant = await tx.select().from(affectation).where(eq(affectation.personneId, id));
+    for (const a of affectations) {
+      if (!a.acces || avant.some((x) => x.entrepriseId === a.entrepriseId && x.acces)) continue;
+      const complet = await licences.refusNouvelAcces(tx, a.entrepriseId, id);
+      if (complet) return complet;
     }
     const [ecrite] = await tx
       .insert(personne)
