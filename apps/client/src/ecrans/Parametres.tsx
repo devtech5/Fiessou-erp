@@ -53,6 +53,12 @@ export function Parametres({ etat, vue }: PropsEcran) {
           </a>
         </li>
         <li>
+          <a href="#installer">
+            Installer Fiessou
+            <span className="doux bloc">Une icône sur ce téléphone ou cet ordinateur</span>
+          </a>
+        </li>
+        <li>
           <a href="#compte">
             Mon compte
             <span className="doux bloc">Code court, déconnexion</span>

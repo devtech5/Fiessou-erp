@@ -3,9 +3,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { formaterF, MOYENS, MOYENS_COMPTOIR, normaliserTelephone, nouvelId, type Client, type Ecriture, type Moyen } from "@fiessou/noyau";
 
 import { lireJournal, noter } from "../magasin.ts";
-import { date, entier, Erreur, useAction, type PropsEcran } from "../outils.tsx";
+import { date, entier, Erreur, sansAccent, useAction, type PropsEcran } from "../outils.tsx";
 
-const sansAccent = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const chercher = (clients: Client[], texte: string) => {
   const mots = sansAccent(texte.trim());
   return clients.filter((c) => sansAccent(c.nom).includes(mots) || c.telephone?.includes(mots.replace(/\s/g, "")));
@@ -19,8 +18,9 @@ export function lireTelephone(saisie: FormDataEntryValue | null) {
   return numero;
 }
 
-export function Clients({ etat }: PropsEcran) {
-  const [choix, definirChoix] = useState<string | null>(null);
+export function Clients({ etat, argument }: PropsEcran) {
+  // La recherche de l'accueil ouvre directement une fiche.
+  const [choix, definirChoix] = useState<string | null>(argument ?? null);
   const [recherche, definirRecherche] = useState("");
   const client = etat.clients.find((c) => c.id === choix);
   const fermer = () => definirChoix(null);

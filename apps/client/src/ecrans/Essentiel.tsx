@@ -1,0 +1,142 @@
+import { useState } from "react";
+
+import { formaterF, modulesPour, nomDeFiche, parGroupe, registreDe, type Entreprise, type Etat, type Module } from "@fiessou/noyau";
+
+import { habitudes } from "../habitudes.ts";
+import { Icone, IconeModule } from "../icones.tsx";
+import { alertes } from "../metiers/entreprise/alertes.ts";
+import { adresseDe } from "../metiers/entreprise/Registre.tsx";
+import { sansAccent } from "../outils.tsx";
+
+/** Assez de modules pour les ranger par familles : l'accueil ne les répète pas, le menu les montre. */
+export const nombreux = (e: Entreprise) => parGroupe(modulesPour(e))[0]?.groupe != null;
+
+const Ligne = ({ cle, adresse, nom, texte, presse = false }: { cle: string; adresse: string; nom: string; texte?: string; presse?: boolean }) => (
+  <a href={adresse} className={presse ? "presse" : ""}>
+    <IconeModule cle={cle} />
+    <span>
+      <strong>{nom}</strong>
+      {texte && <span className="doux">{texte}</span>}
+    </span>
+    <Icone nom="chevron" />
+  </a>
+);
+
+/** Ce qui attend quelqu'un, puis les modules que cette personne ouvre le plus. */
+export function Essentiel({ etat, compteId, modules }: { etat: Etat; compteId: string; modules: Module[] }) {
+  const textes = alertes(etat);
+  const suivis = modules.filter((m) => textes[m.cle]);
+  const [tout, definirTout] = useState(false);
+  const montres = tout ? suivis : suivis.slice(0, 6);
+  return (
+    <div className="cote-a-cote">
+      <section className="pile">
+        <h2>À suivre</h2>
+        {suivis.length === 0 ? (
+          <p className="doux">Rien ne presse. Les échéances proches et les messages s’afficheront ici.</p>
+        ) : (
+          <div className="lignes">
+            {montres.map((m) => (
+              <Ligne key={m.cle} cle={m.cle} adresse={`#${m.cle}`} nom={m.nom} texte={textes[m.cle]} presse />
+            ))}
+          </div>
+        )}
+        {suivis.length > montres.length && (
+          <button className="lien" onClick={() => definirTout(true)}>
+            Voir les {suivis.length - montres.length} autres
+          </button>
+        )}
+      </section>
+      <nav className="pile" aria-label="Vos habitudes">
+        <h2>Vos habitudes</h2>
+        <div className="habitudes">
+          {habitudes(etat.entreprise!.id, compteId, modulesPour(etat.entreprise!)).map((m) => (
+            <a key={m.cle} href={`#${m.cle}`}>
+              <IconeModule cle={m.cle} />
+              <strong>{m.nom}</strong>
+            </a>
+          ))}
+        </div>
+      </nav>
+    </div>
+  );
+}
+
+interface Trouve {
+  id: string;
+  cle: string;
+  adresse: string;
+  nom: string;
+  texte: string;
+}
+
+function trouver(etat: Etat, texte: string): Trouve[] {
+  const mots = sansAccent(texte).split(/\s+/).filter(Boolean);
+  const numero = texte.replace(/\s/g, "");
+  const va = (...champs: (string | null | undefined)[]) => {
+    const lu = sansAccent(champs.filter(Boolean).join(" "));
+    return mots.every((m) => lu.includes(m));
+  };
+  const modules = modulesPour(etat.entreprise!);
+  const ouvre = new Map(modules.map((m) => [m.cle, m.nom]));
+  return [
+    ...modules
+      .filter((m) => va(m.nom, m.definition))
+      // Le mot cherché dans le nom passe avant le même mot dans l'explication.
+      .sort((a, b) => Number(va(b.nom)) - Number(va(a.nom)))
+      .map((m) => ({ id: m.cle, cle: m.cle, adresse: `#${m.cle}`, nom: m.nom, texte: m.definition }))
+      .slice(0, 4),
+    ...(ouvre.has("clients") ? etat.clients : [])
+      .filter((c) => va(c.nom) || (/^\+?\d{4,}$/.test(numero) && c.telephone?.includes(numero)))
+      .map((c) => ({ id: c.id, cle: "clients", adresse: `#clients-${c.id}`, nom: c.nom, texte: c.du > 0 ? `Client, doit ${formaterF(c.du)}` : "Client" }))
+      .slice(0, 4),
+    ...(ouvre.has("factures") ? etat.pieces : [])
+      .filter((p) => va(p.numero, p.client.nom))
+      .map((p) => ({ id: p.id, cle: "factures", adresse: `#piece-${p.id}`, nom: p.numero ?? "Sans numéro", texte: p.client.nom }))
+      .slice(0, 4),
+    ...etat.fiches
+      .filter((f) => ouvre.has(registreDe(f.registre)!.module) && va(f.numero, nomDeFiche(f)))
+      .map((f) => {
+        const { module } = registreDe(f.registre)!;
+        return { id: f.id, cle: module, adresse: adresseDe(f), nom: nomDeFiche(f), texte: [ouvre.get(module), f.numero].filter(Boolean).join(", ") };
+      })
+      .slice(0, 6),
+  ];
+}
+
+/** Un seul champ pour retrouver un module, un client ou un document, même hors ligne. */
+export function Recherche({ etat }: { etat: Etat }) {
+  const [texte, definir] = useState("");
+  const trouves = texte.trim().length > 1 ? trouver(etat, texte.trim()) : null;
+  return (
+    <form
+      role="search"
+      className="recherche"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (trouves?.[0]) location.hash = trouves[0].adresse;
+      }}
+    >
+      <label>
+        <Icone nom="loupe" />
+        <span className="muet">Chercher un module, un client, un document</span>
+        <input
+          type="search"
+          placeholder="Module, client, document"
+          value={texte}
+          onChange={(e) => definir(e.target.value)}
+          autoComplete="off"
+          enterKeyHint="go"
+        />
+      </label>
+      <div role="status">{trouves?.length === 0 && <p className="doux">Rien ne porte ce nom.</p>}</div>
+      {!!trouves?.length && (
+        <div className="lignes">
+          {trouves.map((t) => (
+            <Ligne key={`${t.cle} ${t.id}`} {...t} />
+          ))}
+        </div>
+      )}
+    </form>
+  );
+}

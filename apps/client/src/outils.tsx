@@ -42,6 +42,8 @@ export const Erreur = ({ texte }: { texte: string | null }) =>
     </p>
   ) : null;
 
+export const sansAccent = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
 /** Lit un nombre entier tapé avec ou sans espaces. */
 export const entier = (texte: FormDataEntryValue | null) => Number(String(texte ?? "").replace(/\D/g, "")) || 0;
 

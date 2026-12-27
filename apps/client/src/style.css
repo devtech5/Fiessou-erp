@@ -239,14 +239,28 @@ input[type="color"] { width: 46px; min-height: 46px; padding: 4px; }
 .pied-menu { display: grid; gap: 2px; margin-top: 10px; padding-top: 10px; border-top: 1.5px solid color-mix(in srgb, currentColor 28%, transparent); }
 
 .cote-a-cote { display: grid; gap: 20px 24px; align-items: start; }
-.familles { columns: 3 310px; column-gap: 16px; }
-.familles > section { break-inside: avoid; margin-bottom: 16px; }
-.familles h2 { display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--doux); }
-.tuiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
-.tuiles a { border-radius: 18px; padding: 10px 4px; display: grid; justify-items: center; align-content: start; gap: 6px; color: var(--encre); text-align: center; text-decoration: none; font-size: 14px; font-weight: 500; line-height: 1.25; }
-.tuiles .doux { font-size: 12.5px; font-weight: 400; }
-.tuiles .pastille-icone { width: 54px; height: 54px; border-radius: 18px; }
-.tuiles .icone { width: 25px; height: 25px; }
+.lignes { border-radius: 24px; background: var(--carte); padding: 4px 16px; }
+.lignes a { display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 10px 0; color: var(--encre); text-decoration: none; line-height: 1.3; }
+.lignes a + a { border-top: 1px solid var(--trait); }
+.lignes a > span:nth-child(2) { flex: 1; display: grid; gap: 2px; }
+.lignes strong, .habitudes strong { font-weight: 600; }
+.lignes .doux { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.lignes .presse .doux { color: var(--alerte); font-weight: 600; }
+.lignes a > .icone { flex: none; width: 17px; height: 17px; color: var(--doux); }
+.habitudes { display: grid; gap: 10px; }
+.habitudes a { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 10px 14px; border-radius: 20px; background: var(--carte); color: var(--encre); text-decoration: none; line-height: 1.25; }
+@media (max-width: 1099px) {
+  .habitudes { grid-template-columns: 1fr 1fr; }
+  .habitudes a:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+}
+.inviter { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.inviter img { border-radius: 15px; }
+.etapes-installer { margin: 0; padding-left: 26px; display: grid; gap: 14px; }
+.etapes-installer li::marker { font-weight: 700; color: var(--action); }
+.recherche { display: grid; gap: 10px; }
+.recherche label { position: relative; display: block; }
+.recherche label .icone { position: absolute; left: 18px; top: 50%; translate: 0 -50%; color: var(--doux); }
+.recherche input { min-height: 58px; padding-left: 52px; border-radius: 22px; }
 .muet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .icone { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .pastille-icone { flex: none; width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; background: var(--teinte); color: var(--action); }
@@ -299,7 +313,6 @@ input[type="color"] { width: 46px; min-height: 46px; padding: 4px; }
 
 /* L'argent du jour se fond dans l'en-tête : une seule couleur, celle du client. */
 @media (max-width: 699px) {
-  .familles { display: none; }
   .grand-ecran, .gros:not(:has(> :not(.grand-ecran))) { display: none; }
   .avec-quai > main { padding-bottom: 120px; }
   .avec-cote > main > :is(.caisse, .fini):first-child, .avec-cote > main > .etroit:first-child > .fini:first-child { margin: -23px max(-16px, calc(50% - 50vw)) 0; border-radius: 0 0 30px 30px; padding-top: 14px; }
@@ -307,8 +320,8 @@ input[type="color"] { width: 46px; min-height: 46px; padding: 4px; }
 
 /* Les mouvements disent ce qui vient de se passer. Aucun ne joue si le téléphone en demande moins. */
 @media (prefers-reduced-motion: no-preference) {
-  :is(.bouton, .gros a, .choix button, .quai :is(a, button), .tuiles a, .pave button, .articles button, .a-choisir button, .moyens button, .doigt > span) { transition: transform .16s var(--ressort); }
-  :is(.bouton, .gros a, .choix button, .quai :is(a, button), .tuiles a, .pave button, .articles button, .a-choisir button, .moyens button):active:not(:disabled) { transform: scale(.96); }
+  :is(.bouton, .gros a, .choix button, .quai :is(a, button), .habitudes a, .pave button, .articles button, .a-choisir button, .moyens button, .doigt > span) { transition: transform .16s var(--ressort); }
+  :is(.bouton, .gros a, .choix button, .quai :is(a, button), .habitudes a, .pave button, .articles button, .a-choisir button, .moyens button):active:not(:disabled) { transform: scale(.96); }
   .doigt:active > span { transform: scale(.93); }
   .doigt.attend:not(.reconnu) > span::after { animation: tourner .8s linear infinite; }
   .compte b, .encaisser .nombre { animation: poser .3s var(--ressort); }

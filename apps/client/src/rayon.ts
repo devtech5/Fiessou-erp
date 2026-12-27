@@ -1,5 +1,7 @@
 import { comparerVariantes, type Article } from "@fiessou/noyau";
 
+import { sansAccent } from "./outils.tsx";
+
 /** Ce qu'on voit en rayon : un article simple, ou un modèle avec ses pointures. */
 export interface Rayon {
   cle: string;
@@ -21,7 +23,6 @@ export function enRayons(articles: Article[]): Rayon[] {
   return [...rayons.values()];
 }
 
-const sansAccent = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 /** Par nom, référence, code-barres, marque ou catégorie. */
 export function chercherArticles(articles: Article[], texte: string): Article[] {
   const mots = sansAccent(texte.trim()).split(/\s+/).filter(Boolean);

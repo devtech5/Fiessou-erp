@@ -42,7 +42,7 @@ import {
 
 import { Moyens } from "../../ecrans/Clients.tsx";
 import { lirePhotoFiche, noter, noterTout } from "../../magasin.ts";
-import { date, entier, Erreur, heure, useAction, type PropsEcran } from "../../outils.tsx";
+import { date, entier, Erreur, heure, useAction, type PropsEcran, sansAccent } from "../../outils.tsx";
 import { preparerPhoto } from "../restaurant/Photo.tsx";
 import { affiche, champsOuverts, estOuvert, lien, rangerValeurs, Saisie, valeursDeDepart } from "./champs.tsx";
 import { aujourdhui, Champ, Exige, Feuille, Lignes, PasOuvert, PayerAvec, pluriel } from "./commun.tsx";
@@ -148,7 +148,6 @@ export function LigneFiche({ f, etat, avecRegistre = false }: { f: Fiche; etat: 
   );
 }
 
-const sansAccent = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 export function Liste({ etat, module, choisi }: { etat: Etat; module: string; choisi?: string }) {
   const e = etat.entreprise!;

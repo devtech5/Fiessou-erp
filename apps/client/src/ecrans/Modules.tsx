@@ -1,36 +1,15 @@
-import { parGroupe, type Module } from "@fiessou/noyau";
+import type { Etat, Module } from "@fiessou/noyau";
 
-import { DESSINS_GROUPES, Icone, IconeModule } from "../icones.tsx";
+import { IconeModule } from "../icones.tsx";
+import { Essentiel, nombreux } from "./Essentiel.tsx";
 
 /**
  * Les modules d'un accueil. Peu nombreux, chacun montre son chiffre utile,
- * sinon ce que son nom veut dire. Nombreux, ils se rangent par familles ; sur
- * téléphone, le menu les montre déjà ainsi.
+ * sinon ce que son nom veut dire. Nombreux, ils restent dans le menu et
+ * l'accueil ne garde que l'essentiel.
  */
-export function ListeModules({ modules, resume }: { modules: Module[]; resume: Record<string, string> }) {
-  const groupes = parGroupe(modules);
-  if (groupes[0]?.groupe)
-    return (
-      <nav className="familles" aria-label="Modules">
-        {groupes.map(({ groupe, modules: liste }) => (
-          <section key={groupe} className="carte">
-            <h2>
-              <Icone nom={DESSINS_GROUPES[groupe!]} />
-              {groupe}
-            </h2>
-            <div className="tuiles">
-              {liste.map((m) => (
-                <a key={m.cle} href={`#${m.cle}`} title={m.definition}>
-                  <IconeModule cle={m.cle} />
-                  {m.nom}
-                  {resume[m.cle] && <span className="doux">{resume[m.cle]}</span>}
-                </a>
-              ))}
-            </div>
-          </section>
-        ))}
-      </nav>
-    );
+export function ListeModules({ etat, compteId, modules, resume }: { etat: Etat; compteId: string; modules: Module[]; resume: Record<string, string> }) {
+  if (nombreux(etat.entreprise!)) return <Essentiel etat={etat} compteId={compteId} modules={modules} />;
   return (
     <nav className="gros" aria-label="Modules">
       {modules.map((m) => (

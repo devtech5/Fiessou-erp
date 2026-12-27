@@ -9,7 +9,6 @@ import {
   formaterF,
   gestesPossibles,
   libelleMois,
-  modulesPour,
   moisDe,
   moisVoisin,
   statutDe,
@@ -17,16 +16,11 @@ import {
   type Fiche,
 } from "@fiessou/noyau";
 
-import { ListeModules } from "../../ecrans/Modules.tsx";
 import type { PropsEcran } from "../../outils.tsx";
-import { AccueilEmploye, Bonjour, resumesEntreprise } from "../entreprise/Accueil.tsx";
+import { AccueilEmploye, Bonjour, Chercher, Modules } from "../entreprise/Accueil.tsx";
 import { aujourdhui, peutDecider, Periode, pluriel } from "../entreprise/commun.tsx";
 import { acteur, adresseDe, Encaisser, EtatFiche, Gestes } from "../entreprise/Registre.tsx";
 import { LigneTrajet, ListeTrajets, moment, monChauffeur, parHeure, texte } from "./commun.tsx";
-
-const Modules = ({ etat, sauf = [] }: { etat: Etat; sauf?: string[] }) => (
-  <ListeModules modules={modulesPour(etat.entreprise!).filter((m) => !sauf.includes(m.cle))} resume={resumesEntreprise(etat)} />
-);
 
 /** Le régulateur voit d'abord ce qui n'a pas de chauffeur, puis ce qui roule. */
 export function AccueilTransport({ etat, vue }: PropsEcran) {
@@ -45,6 +39,7 @@ export function AccueilTransport({ etat, vue }: PropsEcran) {
   return (
     <>
       <Bonjour etat={etat} vue={vue} />
+      <Chercher etat={etat} />
       {!chauffeurs && (
         <p className="message">
           Commencez par vos chauffeurs, puis vos prix. <a href="#chauffeurs-nouveau.chauffeurs">Ajouter un chauffeur</a>{" "}
@@ -90,7 +85,7 @@ export function AccueilTransport({ etat, vue }: PropsEcran) {
       <Section titre="En chemin" fiches={roulent} etat={etat} />
       <Section titre="Suite de la journée" fiches={suite} etat={etat} />
       {ouverts.length === 0 && <p className="doux">Aucun trajet prévu aujourd’hui.</p>}
-      <Modules etat={etat} />
+      <Modules etat={etat} vue={vue} />
     </>
   );
 }
@@ -124,6 +119,7 @@ export function AccueilChauffeur({ etat, vue }: PropsEcran) {
   return (
     <>
       <Bonjour etat={etat} vue={vue} />
+      <Chercher etat={etat} />
       {actuel ? (
         <section className="carte pile">
           <div className="entre">
@@ -170,7 +166,7 @@ export function AccueilChauffeur({ etat, vue }: PropsEcran) {
           Demander un bon de caisse
         </a>
       )}
-      <Modules etat={etat} />
+      <Modules etat={etat} vue={vue} />
     </>
   );
 }

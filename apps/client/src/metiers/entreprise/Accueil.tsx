@@ -1,16 +1,16 @@
-import { alerteDe, formaterF, modulesPour, registreDe, statutDe, type Bureau, type Etat } from "@fiessou/noyau";
+import { formaterF, modulesPour, registreDe, statutDe, type Bureau, type Etat } from "@fiessou/noyau";
 
+import { nombreux, Recherche } from "../../ecrans/Essentiel.tsx";
 import { ListeModules } from "../../ecrans/Modules.tsx";
 import type { PropsEcran } from "../../outils.tsx";
 import { resumesNegoce } from "../negoce/resumes.ts";
+import { alertes, nonLus } from "./alertes.ts";
 import { departNote } from "./Caisse.tsx";
-import { aujourdhui, enCours, peutDecider, peutPayer, pluriel, somme } from "./commun.tsx";
+import { enCours, peutDecider, peutPayer, pluriel, somme } from "./commun.tsx";
 import { ListeDemandes } from "./Demandes.tsx";
 import { MonTravail } from "./Planning.tsx";
 import { MODULES_REGISTRES } from "./Registre.tsx";
 import { Arrivee, MonAvance, SurPlace, VisiteurAttend } from "./Visiteurs.tsx";
-
-const nonLus = (etat: Etat) => etat.conversations.reduce((s, c) => s + c.nonLus.length, 0);
 
 export const Bonjour = ({ etat, vue }: PropsEcran) => {
   const { moi } = etat.entreprise!;
@@ -27,6 +27,9 @@ export const Bonjour = ({ etat, vue }: PropsEcran) => {
     </div>
   );
 };
+
+/** Sous le bonjour, quand les modules sont trop nombreux pour s'afficher. */
+export const Chercher = ({ etat }: { etat: Etat }) => nombreux(etat.entreprise!) && <Recherche etat={etat} />;
 
 const PasOuvert = () => (
   <p>Rien n’est ouvert pour vous dans cette entreprise en ce moment. Demandez à votre responsable de vérifier votre accès.</p>
@@ -57,9 +60,14 @@ function Argent({ bureau }: { bureau: Bureau }) {
   );
 }
 
-/** Les autres modules, rangés par groupe quand ils sont nombreux. */
-const Modules = ({ etat, sauf }: { etat: Etat; sauf: string[] }) => (
-  <ListeModules modules={modulesPour(etat.entreprise!).filter((m) => !sauf.includes(m.cle))} resume={resumesEntreprise(etat)} />
+/** Le bonjour annonce déjà les messages : « À suivre » ne les répète pas. */
+export const Modules = ({ etat, vue, sauf = [] }: PropsEcran & { sauf?: string[] }) => (
+  <ListeModules
+    etat={etat}
+    compteId={vue.compte!.id}
+    modules={modulesPour(etat.entreprise!).filter((m) => !sauf.includes(m.cle) && !(m.cle === "messagerie" && nombreux(etat.entreprise!)))}
+    resume={resumesEntreprise(etat)}
+  />
 );
 
 /** Le directeur voit d'abord ce qui attend sa décision, puis où est l'argent. */
@@ -75,6 +83,7 @@ export function AccueilDirection({ etat, vue }: PropsEcran) {
   return (
     <>
       <Bonjour etat={etat} vue={vue} />
+      <Chercher etat={etat} />
       <VisiteurAttend bureau={bureau} entreprise={e} />
       {e.equipe.length === 0 && e.role === "proprietaire" && (
         <p className="message">
@@ -128,7 +137,7 @@ export function AccueilDirection({ etat, vue }: PropsEcran) {
           </section>
         )}
       </div>
-      <Modules etat={etat} sauf={[]} />
+      <Modules etat={etat} vue={vue} />
     </>
   );
 }
@@ -141,6 +150,7 @@ export function AccueilComptable({ etat, vue }: PropsEcran) {
   return (
     <>
       <Bonjour etat={etat} vue={vue} />
+      <Chercher etat={etat} />
       <VisiteurAttend bureau={bureau} entreprise={e} />
       <Argent bureau={bureau} />
       <section className="pile">
@@ -153,7 +163,7 @@ export function AccueilComptable({ etat, vue }: PropsEcran) {
         />
         {attend > 0 && <p className="doux">{pluriel(attend, "bon")} en attente d’approbation.</p>}
       </section>
-      <Modules etat={etat} sauf={["caisse"]} />
+      <Modules etat={etat} vue={vue} sauf={["caisse"]} />
     </>
   );
 }
@@ -165,6 +175,7 @@ export function AccueilEmploye({ etat, vue }: PropsEcran) {
   return (
     <>
       <Bonjour etat={etat} vue={vue} />
+      <Chercher etat={etat} />
       <VisiteurAttend bureau={bureau} entreprise={e} />
       <a className="bouton large" href="#demandes-nouvelle">
         Demander un bon de caisse
@@ -180,7 +191,7 @@ export function AccueilEmploye({ etat, vue }: PropsEcran) {
           vide="Vos bons de caisse s’afficheront ici."
         />
       </section>
-      <Modules etat={etat} sauf={["demandes"]} />
+      <Modules etat={etat} vue={vue} sauf={["demandes"]} />
     </>
   );
 }
@@ -191,9 +202,10 @@ export function AccueilGardien({ etat, vue }: PropsEcran) {
   return (
     <>
       <Bonjour etat={etat} vue={vue} />
+      <Chercher etat={etat} />
       <SurPlace visites={bureau.visites} />
       <Arrivee entreprise={e} />
-      <Modules etat={etat} sauf={[]} />
+      <Modules etat={etat} vue={vue} />
     </>
   );
 }
@@ -201,13 +213,12 @@ export function AccueilGardien({ etat, vue }: PropsEcran) {
 /** Les chiffres montrés sur l'accueil commun, sous le nom de chaque module. */
 export function resumesEntreprise(etat: Etat): Record<string, string> {
   const b = etat.bureau;
-  if (!b) return { ...resumesRegistres(etat), ...resumesNegoce(etat) };
+  const communs = { ...resumesRegistres(etat), ...resumesNegoce(etat), ...alertes(etat) };
+  if (!b) return communs;
   const ouvertes = b.demandes.filter(enCours).length;
   const presents = b.visites.filter((v) => v.depart === null).length;
   return {
-    ...resumesRegistres(etat),
-    ...resumesNegoce(etat),
-    ...(nonLus(etat) > 0 ? { messagerie: `${nonLus(etat)} à lire` } : {}),
+    ...communs,
     demandes: ouvertes > 0 ? `${ouvertes} en cours` : "Aucun en cours",
     caisse: departNote(b) ? formaterF(somme(b.soldes)) : "Caisses et banques",
     avances: b.avances.length > 0 ? pluriel(b.avances.length, "personne") : "Aucune en cours",
@@ -215,14 +226,12 @@ export function resumesEntreprise(etat: Etat): Record<string, string> {
   };
 }
 
-/** Pour chaque module tenu en registres : ce qui presse, sinon ce qui est en cours. */
+/** Pour chaque module tenu en registres : ce qui est en cours. */
 function resumesRegistres({ fiches }: Etat): Record<string, string> {
   const resumes: Record<string, string> = {};
   for (const module of MODULES_REGISTRES) {
     const siennes = fiches.filter((f) => registreDe(f.registre)!.module === module && !statutDe(f)?.clos);
-    const pressees = siennes.filter((f) => alerteDe(f, aujourdhui()) !== null).length;
-    if (pressees > 0) resumes[module] = `${pluriel(pressees, "échéance")} à surveiller`;
-    else if (siennes.length > 0)
+    if (siennes.length > 0)
       resumes[module] = registreDe(siennes[0]!.registre)!.encaissement ? `${siennes.length} en cours` : pluriel(siennes.length, "fiche");
   }
   return resumes;

@@ -9,6 +9,7 @@ import { resumesEntreprise } from "../metiers/entreprise/Accueil.tsx";
 import { resumesMobile } from "../metiers/mobile/resumes.ts";
 import { resumesRestaurant } from "../metiers/restaurant/resumes.ts";
 import { Moyens } from "./Clients.tsx";
+import { nombreux, Recherche } from "./Essentiel.tsx";
 import { ListeModules } from "./Modules.tsx";
 
 /** L'accueil : la caisse du jour, puis les modules de base, chacun avec son chiffre utile. */
@@ -29,6 +30,7 @@ export function Jour({ etat, vue }: PropsEcran) {
         {depense > 0 && <span>Dépenses : {formaterF(depense)}</span>}
       </section>
       {!vendeur && <Semaine etat={etat} />}
+      {nombreux(etat.entreprise!) && <Recherche etat={etat} />}
       <nav className="gros" aria-label="Accès rapide">
         {/* Sur téléphone, ce bouton est dans la barre du bas. */}
         <a className={etat.mobile ? "premier" : "premier grand-ecran"} href={`#${premier!.cle}`}>
@@ -41,7 +43,7 @@ export function Jour({ etat, vue }: PropsEcran) {
           </a>
         )}
       </nav>
-      <ListeModules modules={modules} resume={resume} />
+      <ListeModules etat={etat} compteId={vue.compte!.id} modules={modules} resume={resume} />
       <section className="pile">
         <h2>Aujourd’hui</h2>
         {ecritures.length === 0 ? (

@@ -28,14 +28,13 @@ import {
 } from "@fiessou/noyau";
 
 import { noter, noterTout } from "../../magasin.ts";
-import { Erreur, grouper, useAction } from "../../outils.tsx";
+import { Erreur, grouper, useAction, sansAccent } from "../../outils.tsx";
 import { lien, rangerValeurs, Saisie, valeursDeDepart } from "../entreprise/champs.tsx";
 import { aujourdhui, Champ, Exige, Feuille, Lignes, PasOuvert, pluriel } from "../entreprise/commun.tsx";
 import { acteur, adresseDe, operationCreer, operationsModifier, UneFiche, type PropsFormulaire } from "../entreprise/Registre.tsx";
 import { chauffeur, Joindre, ListeTrajets, moment, parHeure, texte } from "./commun.tsx";
 import { Signature } from "./Signature.tsx";
 
-const sansAccent = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const JOURS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 
 /** Les trajets par moment : ce qui attend un chauffeur se voit d'abord. */

@@ -41,6 +41,7 @@ const TRAITS = {
   reglages: "M4 7h9M17 7h3M4 17h3M11 17h9M15 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4M9 19a2 2 0 1 1 0-4 2 2 0 0 1 0 4",
   plus: "M12 5v14M5 12h14",
   maison: "M3 11l9-8 9 8M5 9v12h14V9M10 21v-6h4v6",
+  loupe: "M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14M16 16l5 5",
   menu: "M4 6h16M4 12h16M4 18h16",
   croix: "M6 6l12 12M18 6L6 18",
   chevron: "M9 6l6 6-6 6",

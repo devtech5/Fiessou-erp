@@ -15,12 +15,14 @@ import { MenuComplet, MenuEtroit, Tiroir, useAppareil } from "./ecrans/Menu.tsx"
 import { Definition } from "./ecrans/Modules.tsx";
 import { Depense, Jour } from "./ecrans/Jour.tsx";
 import { Activite, MonCompte, Parametres, Synchro } from "./ecrans/Parametres.tsx";
+import { Installer, InvitationInstaller } from "./ecrans/Installer.tsx";
 import { BandeauLicence, Licence } from "./ecrans/Licence.tsx";
 import { Personnel } from "./ecrans/Personnel.tsx";
 import { Proteger, Rappel, SecuriteDuCompte } from "./ecrans/Protection.tsx";
 import { BoutonsTicket } from "./ecrans/Ticket.tsx";
 import { Vendre } from "./ecrans/Vendre.tsx";
 import { NouveauCode, Verrou } from "./ecrans/Verrou.tsx";
+import { noterOuverture } from "./habitudes.ts";
 import { DESSINS, Icone } from "./icones.tsx";
 import { actualiserCompte, continuerEntree, useVue, type Vue } from "./magasin.ts";
 import { useEnseigne } from "./marque.ts";
@@ -46,6 +48,7 @@ const ECRANS: Ecrans = {
   synchro: { ecran: Synchro, roles: TOUS, module: "parametres" },
   compte: { ecran: MonCompte, roles: TOUS, module: "parametres" },
   securite: { ecran: SecuriteDuCompte, roles: TOUS, module: "parametres" },
+  installer: { ecran: Installer, roles: TOUS, module: "parametres" },
   licence: { ecran: Licence, roles: PATRON, module: "parametres" },
   // Les écrans de chaque métier.
   ...ECRANS_ENTREPRISE,
@@ -72,11 +75,24 @@ function useEcran() {
   return ecran;
 }
 
+/** Le module auquel appartient l'écran ouvert, s'il est dans le menu de cette personne. */
+function moduleDe(ecran: string, entreprise?: Entreprise | null) {
+  const cle = ecran.split("-", 1)[0]!;
+  const module = ECRANS[cle]?.module ?? cle;
+  return entreprise && modulesPour(entreprise).some((m) => m.cle === module) ? module : null;
+}
+
 export function App() {
   const vue = useVue();
   const ecran = useEcran();
   const [, redessiner] = useState(0);
   const { compte, etat } = vue;
+
+  // Une même visite, même longue, compte une fois.
+  const [entrepriseId, compteId, ouvert] = [etat?.entreprise?.id, compte?.id, moduleDe(ecran, etat?.entreprise)];
+  useEffect(() => {
+    if (entrepriseId && compteId && ouvert && !vue.verrouille) noterOuverture(entrepriseId, compteId, ouvert);
+  }, [entrepriseId, compteId, ouvert, vue.verrouille]);
 
   const entre = vue.phase === "pret" && !!compte && peutEntrer(compte);
   // La liste des activités est chez Fiessou ; tout le reste est chez l'entreprise.
@@ -180,6 +196,7 @@ export function App() {
       )}
       {orange && cle !== "securite" && cle !== "licence" && <Rappel />}
       {cle !== "licence" && <BandeauLicence entreprise={etat.entreprise} accueil={!choisi} />}
+      {!choisi && !ticket && <InvitationInstaller />}
       {!!compte.appareilsEnAttente?.length && cle !== "personnel" && (
         <p className="message">
           <a href="#personnel">
