@@ -16,7 +16,14 @@ export type Acces = keyof typeof ACCES;
 const POUR_SOI: readonly TypeOperation[] = ["demande.faite", "demande.annulee"];
 const VENTE: readonly TypeOperation[] = ["vente", "credit.regle", "client.enregistre"];
 // Annuler un plat déjà commandé reste au gérant : c'est là que l'argent se perd.
-const RESTAURANT: readonly TypeOperation[] = ["commande.bon", "bon.etat", "commande.deplacee", "plat.epuise"];
+const RESTAURANT: readonly TypeOperation[] = [
+  "commande.bon",
+  "bon.etat",
+  "commande.deplacee",
+  "plat.epuise",
+  "reservation.enregistree",
+  "reservation.etat",
+];
 /** Ce que chacun peut noter. La direction peut tout. */
 const PERMIS: Partial<Record<Role, readonly TypeOperation[]>> = {
   vendeur: [...VENTE, ...RESTAURANT, ...POUR_SOI],

@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-import { formaterF, nouvelId, type EtatBon, type LigneCommande, type Plat, type Poste } from "@fiessou/noyau";
+import { formaterF, nouvelId, reservationProche, type EtatBon, type LigneCommande, type Plat, type Poste } from "@fiessou/noyau";
 
 import { Encaisser } from "../../ecrans/Encaisser.tsx";
 import { Papier } from "../../ecrans/Ticket.tsx";
@@ -17,7 +17,7 @@ const total = (lignes: Pick<LigneCommande, "prix" | "quantite">[]) => lignes.red
 
 /** Une table, ou une commande à emporter : on commande, on suit, on encaisse. */
 export function Commande({ etat, argument }: PropsEcran) {
-  const { tables, lignes, plats } = etat.restaurant!;
+  const { tables, lignes, plats, reservations } = etat.restaurant!;
   const surTable = location.hash.startsWith("#table-");
   const table = surTable ? tables.find((t) => t.id === argument) : undefined;
   const siennes = lignes.filter((l) => (surTable ? l.tableId === argument : l.commandeId === argument));
@@ -55,6 +55,7 @@ export function Commande({ etat, argument }: PropsEcran) {
       </>
     );
 
+  const attendu = table && siennes.length === 0 ? reservationProche(table.id, reservations, Date.now()) : undefined;
   const client = siennes[0]?.client ?? nom;
   const titre = table ? `Table ${table.nom}` : client || "À emporter";
   const dues = siennes.filter((l) => !l.soldee);
@@ -64,6 +65,21 @@ export function Commande({ etat, argument }: PropsEcran) {
     return (
       <Menu
         titre={titre}
+        avis={
+          attendu && (
+            <div className="message">
+              <p>
+                Réservée à {heure(attendu.debut)} par {attendu.nom}, {attendu.personnes} personne{attendu.personnes > 1 ? "s" : ""}.
+              </p>
+              <button
+                className="bouton creux"
+                onClick={() => void noter("reservation.etat", { reservationId: attendu.id, etat: "arrivee" })}
+              >
+                {attendu.nom} est là
+              </button>
+            </div>
+          )
+        }
         plats={plats}
         nom={surTable || siennes.length > 0 ? null : [nom, definirNom]}
         envoyer={async (choisis) => {
@@ -266,12 +282,14 @@ interface Choix {
 
 function Menu({
   titre,
+  avis,
   plats,
   nom,
   envoyer,
   annuler,
 }: {
   titre: string;
+  avis?: ReactNode;
   plats: Plat[];
   /** À demander pour une commande à emporter. */
   nom: [string, (n: string) => void] | null;
@@ -351,6 +369,7 @@ function Menu({
           Retour
         </button>
       </div>
+      {avis}
       {plats.length === 0 && (
         <p>
           Le menu est vide. <a href="#carte">Ajoutez d’abord vos plats</a>.

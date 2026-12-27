@@ -37,6 +37,7 @@ entreprise inventée et affiche ses accès. Arrêtez le serveur avant.
 - Module Entreprise : l'employé demande de l'argent, la direction valide, la comptable paie, et le paiement devient une dépense. Le serveur n'accepte qu'une décision et qu'un paiement par demande. Un employé ne reçoit que ce qui le concerne.
 - Ce module s'ouvre pour un bureau dès deux personnes, et pour toute activité de plus de dix. Services et visiteurs : au-delà de dix seulement.
 - Module Restaurant : la salle, la cuisine et le menu s'ouvrent pour un restaurant et pour un hôtel. Un plat est un article, avec une photo légère gardée dans le journal. Un paiement solde des lignes de commande, une par une si chacun paie sa part. Seul le gérant ou le propriétaire annule un plat commandé.
+- Une réservation occupe sa table deux heures. « En retard » se calcule et ne se note pas. Deux appareils sans Internet peuvent promettre la même table : l'écran le signale.
 - Chaque entreprise a son logo, son slogan et une ou deux couleurs. `packages/noyau/src/marque.ts` en déduit toute l'interface en gardant les textes lisibles : un écran n'utilise que les variables de `style.css`, jamais une couleur en dur.
 - `GET /api/enseignes/:id` montre l'enseigne avant la connexion. L'identifiant vient du lien d'invitation, jamais d'un e-mail ou d'un numéro saisi : cela dirait qui a un compte.
 - Le code court ferme l'écran, même sans réseau. Il ne chiffre pas les données de l'appareil.

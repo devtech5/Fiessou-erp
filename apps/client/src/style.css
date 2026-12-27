@@ -117,6 +117,8 @@ label:has(> .cache:focus-visible) { outline: 3px solid var(--orange); outline-of
 .table .plateau { fill: var(--fond); stroke: var(--champ); stroke-width: 5; }
 .table .numero { font-size: 54px; font-weight: 700; fill: var(--encre); }
 .table .somme { font-size: 32px; font-weight: 600; fill: var(--encre); }
+.table.reservee .plateau { stroke: var(--encre); stroke-dasharray: 16 10; }
+.legende li.reservee::before { border: 2px dashed var(--encre); }
 .table.occupee .plateau, .legende .occupee::before { fill: var(--alerte-fond); stroke: var(--orange); background: var(--alerte-fond); border-color: var(--orange); }
 .table.prete .plateau, .legende .prete::before { fill: var(--orange); stroke: var(--alerte); background: var(--orange); border-color: var(--alerte); }
 .table.prete :is(.numero, .somme) { fill: #10272d; }
@@ -140,6 +142,7 @@ label:has(> .cache:focus-visible) { outline: 3px solid var(--orange); outline-of
 .a-choisir > li > .lien { padding: 0 10px; }
 .photo { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; }
 .photo.sans { display: grid; place-items: center; background: var(--teinte); color: var(--action); font-size: 40px; font-weight: 700; }
+.petit { font-size: 13px; font-weight: 400; }
 .grande-photo { display: grid; gap: 12px; max-width: 320px; }
 .pastilles.larges { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); }
 

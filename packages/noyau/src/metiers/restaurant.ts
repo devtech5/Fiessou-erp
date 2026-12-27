@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { id, libelle, schemaLigne } from "../champs.ts";
 import type { Base } from "../depot.ts";
+import { schemaTelephone } from "../telephone.ts";
 import { ecrireFiche, MAJ, type Extension } from "./extension.ts";
 
 export const FORMES = { ronde: "Ronde", carree: "Carrée", longue: "Longue" } as const;
@@ -62,6 +63,18 @@ export const corpsRestaurant = {
   "bon.etat": z.object({ bonId: id, etat: z.enum(["prepare", "pret", "servi"]) }),
   "commande.deplacee": z.object({ commandeId: id, tableId: id }),
   "ligne.annulee": z.object({ ligneId: id, motif: libelle }),
+  "reservation.enregistree": z.object({
+    reservationId: id,
+    nom: libelle,
+    telephone: schemaTelephone.nullable(),
+    personnes: z.int().min(1).max(200),
+    /** L'heure prévue, en millisecondes. */
+    debut: z.int().positive(),
+    /** Peut se choisir plus tard. */
+    tableId: id.nullable(),
+    note: z.string().trim().max(200),
+  }),
+  "reservation.etat": z.object({ reservationId: id, etat: z.enum(["attendue", "arrivee", "absente", "annulee"]) }),
 } as const;
 
 export interface TableSalle {
@@ -103,11 +116,24 @@ export interface LigneCommande {
   etat: EtatBon;
   soldee: boolean;
 }
+export type EtatReservation = "attendue" | "arrivee" | "absente" | "annulee";
+export interface Reservation {
+  id: string;
+  nom: string;
+  telephone: string | null;
+  personnes: number;
+  debut: number;
+  tableId: string | null;
+  note: string;
+  etat: EtatReservation;
+}
 export interface EtatRestaurant {
   tables: TableSalle[];
   plats: Plat[];
   /** Ce qui reste à payer, et ce qui reste à servir. */
   lignes: LigneCommande[];
+  /** D'aujourd'hui et des jours suivants, sans celles qui sont annulées. */
+  reservations: Reservation[];
 }
 
 export const extensionRestaurant: Extension = {
@@ -121,6 +147,9 @@ export const extensionRestaurant: Extension = {
       poste TEXT NOT NULL, article_id TEXT, nom TEXT NOT NULL, prix INTEGER NOT NULL, quantite INTEGER NOT NULL, note TEXT NOT NULL, le INTEGER NOT NULL`,
     resto_bon: `bon_id TEXT PRIMARY KEY, etat TEXT NOT NULL, ${MAJ}`,
     resto_deplacement: `commande_id TEXT PRIMARY KEY, table_id TEXT NOT NULL, ${MAJ}`,
+    resto_reservation: `id TEXT PRIMARY KEY, nom TEXT NOT NULL, telephone TEXT, personnes INTEGER NOT NULL, debut INTEGER NOT NULL,
+      table_id TEXT, note TEXT NOT NULL, ${MAJ}`,
+    resto_venue: `reservation_id TEXT PRIMARY KEY, etat TEXT NOT NULL, ${MAJ}`,
     resto_fin: `ligne_id TEXT PRIMARY KEY, genre TEXT NOT NULL`,
   },
   async appliquer(base, op) {
@@ -166,6 +195,12 @@ export const extensionRestaurant: Extension = {
           commande_id: op.corps.commandeId,
           table_id: op.corps.tableId,
         });
+      case "reservation.enregistree": {
+        const { reservationId, tableId, ...r } = op.corps;
+        return ecrireFiche(base, "resto_reservation", ["id"], op, { id: reservationId, table_id: tableId, ...r });
+      }
+      case "reservation.etat":
+        return ecrireFiche(base, "resto_venue", ["reservation_id"], op, { reservation_id: op.corps.reservationId, etat: op.corps.etat });
       case "ligne.annulee":
         return base.ecrire(`INSERT OR IGNORE INTO resto_fin VALUES (?, 'annulee')`, [op.corps.ligneId]);
       case "vente":
@@ -175,8 +210,8 @@ export const extensionRestaurant: Extension = {
   },
 };
 
-/** `jour` : la date du jour sur l'appareil, pour les plats épuisés. */
-export async function lireRestaurant(base: Base, jour: string): Promise<EtatRestaurant> {
+/** `jour` : la date du jour sur l'appareil, pour les plats épuisés. `debutJour` : son premier instant. */
+export async function lireRestaurant(base: Base, jour: string, debutJour: number): Promise<EtatRestaurant> {
   const plats = await base.lire<Omit<Plat, "epuise"> & { epuise: number | null }>(
     `SELECT a.id, a.nom, a.prix, p.rubrique, p.description, p.poste, i.maj_op AS photo, e.epuise
      FROM resto_plat p JOIN article a ON a.id = p.article_id LEFT JOIN resto_photo i ON i.article_id = a.id
@@ -203,8 +238,42 @@ export async function lireRestaurant(base: Base, jour: string): Promise<EtatRest
       .map((p) => ({ ...p, epuise: p.epuise === 1 }))
       .sort((a, b) => rang(a.rubrique) - rang(b.rubrique) || a.rubrique.localeCompare(b.rubrique, "fr")),
     lignes: lignes.map((l) => ({ ...l, soldee: l.soldee === 1 })),
+    // Un maquis ouvert après minuit garde les réservations de la soirée.
+    reservations: await base.lire<Reservation>(
+      `SELECT r.id, r.nom, r.telephone, r.personnes, r.debut, r.table_id AS tableId, r.note, coalesce(v.etat, 'attendue') AS etat
+       FROM resto_reservation r LEFT JOIN resto_venue v ON v.reservation_id = r.id
+       WHERE r.debut >= ? AND coalesce(v.etat, 'attendue') <> 'annulee' ORDER BY r.debut, r.id`,
+      [debutJour - 6 * HEURE],
+    ),
   };
 }
+
+const HEURE = 3_600_000;
+/** Le temps qu'une table reste prise. */
+export const DUREE_REPAS = 2 * HEURE;
+const occupe = (r: Reservation) => r.tableId !== null && (r.etat === "attendue" || r.etat === "arrivee");
+
+/** Les tables libres à cette heure, de la plus petite qui suffit à la plus grande. */
+export function tablesLibres(
+  { tables, reservations }: Pick<EtatRestaurant, "tables" | "reservations">,
+  { debut, personnes, sauf }: { debut: number; personnes: number; sauf?: string },
+): TableSalle[] {
+  const prises = new Set(
+    reservations.filter((r) => r.id !== sauf && occupe(r) && Math.abs(r.debut - debut) < DUREE_REPAS).map((r) => r.tableId),
+  );
+  return tables.filter((t) => t.places >= personnes && !prises.has(t.id)).sort((a, b) => a.places - b.places);
+}
+
+/** Deux appareils sans Internet peuvent promettre la même table : on le montre, quelqu'un tranche. */
+export const enConflit = (r: Reservation, toutes: Reservation[]) =>
+  occupe(r) && toutes.some((a) => a.id !== r.id && a.tableId === r.tableId && occupe(a) && Math.abs(a.debut - r.debut) < DUREE_REPAS);
+
+/** La réservation à annoncer sur le plan : celle attendue bientôt, ou en retard. */
+export const reservationProche = (tableId: string, toutes: Reservation[], maintenant: number) =>
+  toutes.find((r) => r.tableId === tableId && r.etat === "attendue" && Math.abs(r.debut - maintenant) < DUREE_REPAS);
+
+/** « En retard » se calcule, et ne se note pas : personne n'a à y penser. */
+export const enRetard = (r: Reservation, maintenant: number) => r.etat === "attendue" && maintenant - r.debut > HEURE / 4;
 
 export interface Zone {
   nom: string;

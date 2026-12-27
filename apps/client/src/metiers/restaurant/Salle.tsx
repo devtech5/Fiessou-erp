@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { formaterF, nouvelId } from "@fiessou/noyau";
+import { formaterF, nouvelId, reservationProche } from "@fiessou/noyau";
 
 import { Erreur, grouper, useAction, type PropsEcran } from "../../outils.tsx";
 import { remplirExemple } from "./exemple.ts";
@@ -8,7 +8,7 @@ import { ETATS, etatTable, hauteurSalle, Onglets, sallesDe, TableVue, type EtatT
 import { useRythmeCuisine } from "./rythme.ts";
 
 export function Salle({ etat }: PropsEcran) {
-  const { tables, lignes, plats } = etat.restaurant!;
+  const { tables, lignes, plats, reservations } = etat.restaurant!;
   const salles = sallesDe(tables);
   const [choisie, definirSalle] = useState(salles[0] ?? "");
   const salle = salles.includes(choisie) ? choisie : (salles[0] ?? "");
@@ -18,12 +18,13 @@ export function Salle({ etat }: PropsEcran) {
 
   const ici = tables.filter((t) => t.salle === salle);
   const de = (id: string) => lignes.filter((l) => l.tableId === id);
+  const reservee = (id: string) => reservationProche(id, reservations, Date.now());
   const hauteur = hauteurSalle(ici);
   const emporter = grouper(
     lignes.filter((l) => !l.tableId),
     (l) => l.commandeId,
   );
-  const compte = (e: EtatTable) => tables.filter((t) => etatTable(de(t.id)) === e).length;
+  const compte = (e: EtatTable) => tables.filter((t) => etatTable(de(t.id), reservee(t.id)) === e).length;
   return (
     <>
       <div className="entre">
@@ -40,7 +41,14 @@ export function Salle({ etat }: PropsEcran) {
       <Onglets noms={salles} actif={salle} choisir={definirSalle} titre="Salles" />
       <div className="salle" style={{ aspectRatio: `1000 / ${hauteur}` }}>
         {ici.map((t) => (
-          <TableVue key={t.id} table={t} lignes={de(t.id)} hauteur={hauteur} onClick={() => (location.hash = `table-${t.id}`)} />
+          <TableVue
+            key={t.id}
+            table={t}
+            lignes={de(t.id)}
+            reservation={reservee(t.id)}
+            hauteur={hauteur}
+            onClick={() => (location.hash = `table-${t.id}`)}
+          />
         ))}
       </div>
       <section className="pile">

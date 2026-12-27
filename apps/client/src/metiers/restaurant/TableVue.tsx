@@ -1,15 +1,22 @@
 import type { ButtonHTMLAttributes } from "react";
 
-import { formaterF, type Forme, type LigneCommande, type TableSalle } from "@fiessou/noyau";
+import { heure } from "../../outils.tsx";
+import { formaterF, type Forme, type LigneCommande, type Reservation, type TableSalle } from "@fiessou/noyau";
 
 /** Dimensions en millièmes de la largeur de la salle. */
 export const TAILLES_TABLE: Record<Forme, [number, number]> = { ronde: [210, 210], carree: [230, 230], longue: [400, 220] };
 
-export type EtatTable = "libre" | "occupee" | "prete" | "servie";
-export const ETATS: Record<EtatTable, string> = { libre: "Libre", occupee: "En préparation", prete: "À servir", servie: "Servie" };
+export type EtatTable = "libre" | "reservee" | "occupee" | "prete" | "servie";
+export const ETATS: Record<EtatTable, string> = {
+  libre: "Libre",
+  reservee: "Réservée",
+  occupee: "En préparation",
+  prete: "À servir",
+  servie: "Servie",
+};
 
-export function etatTable(lignes: LigneCommande[]): EtatTable {
-  if (lignes.length === 0) return "libre";
+export function etatTable(lignes: LigneCommande[], reservation?: Reservation): EtatTable {
+  if (lignes.length === 0) return reservation ? "reservee" : "libre";
   if (lignes.some((l) => l.etat === "pret")) return "prete";
   return lignes.some((l) => l.etat === "prepare") ? "occupee" : "servie";
 }
@@ -32,12 +39,14 @@ function chaises({ forme, places }: Pick<TableSalle, "forme" | "places">): [numb
 export function TableVue({
   table,
   lignes = [],
+  reservation,
   hauteur,
   ...reste
-}: { table: TableSalle; lignes?: LigneCommande[]; hauteur: number } & ButtonHTMLAttributes<HTMLButtonElement>) {
+}: { table: TableSalle; lignes?: LigneCommande[]; reservation?: Reservation; hauteur: number } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const [l, h] = TAILLES_TABLE[table.forme];
-  const etat = etatTable(lignes);
+  const etat = etatTable(lignes, reservation);
   const total = lignes.filter((x) => !x.soldee).reduce((s, x) => s + x.prix * x.quantite, 0);
+  const sous = total > 0 ? total.toLocaleString("fr-FR") : etat === "reservee" ? heure(reservation!.debut) : null;
   const r = table.forme === "longue" ? 18 : Math.max(10, Math.min(24, 130 / table.places));
   return (
     <button
@@ -45,7 +54,7 @@ export function TableVue({
       type="button"
       className={`table ${etat}`}
       style={{ left: `${table.x / 10}%`, top: `${(table.y / hauteur) * 100}%`, width: `${l / 10}%` }}
-      aria-label={`Table ${table.nom}, ${table.places} places, ${ETATS[etat]}${total > 0 ? `, ${formaterF(total)}` : ""}`}
+      aria-label={`Table ${table.nom}, ${table.places} places, ${ETATS[etat]}${total > 0 ? `, ${formaterF(total)}` : ""}${etat === "reservee" ? ` à ${heure(reservation!.debut)}` : ""}`}
     >
       <svg viewBox={`0 0 ${l} ${h}`} aria-hidden="true">
         {chaises(table).map(([x, y], i) => (
@@ -56,12 +65,12 @@ export function TableVue({
         ) : (
           <rect className="plateau" x="38" y="38" width={l - 76} height={h - 76} rx="16" />
         )}
-        <text className="numero" x={l / 2} y={total > 0 ? h / 2 - 2 : h / 2 + 18} textAnchor="middle">
+        <text className="numero" x={l / 2} y={sous ? h / 2 - 2 : h / 2 + 18} textAnchor="middle">
           {table.nom}
         </text>
-        {total > 0 && (
+        {sous && (
           <text className="somme" x={l / 2} y={h / 2 + 36} textAnchor="middle">
-            {total.toLocaleString("fr-FR")}
+            {sous}
           </text>
         )}
       </svg>

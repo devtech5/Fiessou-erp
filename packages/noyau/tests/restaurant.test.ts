@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { Depot, SANS_MARQUE, dessinerPlan, jourDe, nouvelId, schemaOperation, type Corps, type Entreprise } from "../src/index.ts";
+import {
+  Depot,
+  SANS_MARQUE,
+  dessinerPlan,
+  enConflit,
+  reservationProche,
+  tablesLibres,
+  jourDe,
+  nouvelId,
+  schemaOperation,
+  type Corps,
+  type Entreprise,
+} from "../src/index.ts";
 import { baseMemoire } from "./aide.ts";
 
 const [table, voisine, garba, bissap] = [nouvelId(), nouvelId(), nouvelId(), nouvelId()];
@@ -130,6 +142,44 @@ describe("restaurant", () => {
   it("refuse une commande sans table ni nom", () => {
     const op = { id: nouvelId(), type: "commande.bon", faiteLe: Date.now(), corps: { ...bon(), tableId: null } };
     expect(schemaOperation.safeParse(op).success).toBe(false);
+  });
+
+  it("propose la plus petite table libre, et montre une table promise deux fois", async () => {
+    const depot = await restaurant();
+    const grande = nouvelId();
+    await depot.ajouter("table.enregistree", {
+      tableId: grande,
+      nom: "2",
+      salle: "Salle",
+      places: 8,
+      forme: "longue",
+      x: 500,
+      y: 500,
+      retire: false,
+    });
+    const debut = new Date().setHours(20, 0, 0, 0);
+    const H = 3_600_000;
+    const reserver = (heure: number, tableId: string) => {
+      const reservationId = nouvelId();
+      return depot
+        .ajouter("reservation.enregistree", { reservationId, nom: "Koné", telephone: null, personnes: 2, debut: heure, tableId, note: "" })
+        .then(() => reservationId);
+    };
+    const a = await reserver(debut, table);
+    let r = await lire(depot);
+    expect(tablesLibres(r, { debut: debut + H, personnes: 2 }).map((t) => t.nom)).toEqual(["2"]);
+    expect(tablesLibres(r, { debut: debut + 2 * H, personnes: 2 }).map((t) => t.nom)).toEqual(["1", "2"]);
+    expect(tablesLibres(r, { debut, personnes: 6 }).map((t) => t.nom)).toEqual(["2"]);
+    expect(tablesLibres(r, { debut, personnes: 2, sauf: a }).map((t) => t.nom)).toEqual(["1", "2"]);
+
+    await reserver(debut + H, table);
+    r = await lire(depot);
+    expect(r.reservations.map((x) => enConflit(x, r.reservations))).toEqual([true, true]);
+    await depot.ajouter("reservation.etat", { reservationId: a, etat: "annulee" });
+    r = await lire(depot);
+    expect(r.reservations.map((x) => enConflit(x, r.reservations))).toEqual([false]);
+    expect(reservationProche(table, r.reservations, debut)?.id).toBe(r.reservations[0]!.id);
+    expect(reservationProche(table, r.reservations, debut - 5 * H)).toBeUndefined();
   });
 
   it("dessine un plan où aucune table n'en touche une autre", () => {

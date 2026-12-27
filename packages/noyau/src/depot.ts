@@ -90,7 +90,7 @@ export interface Etat {
 }
 
 /** À augmenter quand une table déduite change : elle est alors refaite depuis le journal. */
-const VERSION = 5;
+const VERSION = 7;
 const DEDUITES = ["article", "stock", "client", "ecriture", ...EXTENSIONS.flatMap((x) => Object.keys(x.tables))];
 
 const TABLES = [
@@ -553,7 +553,7 @@ export class Depot {
         jour: { encaisse, depense, ecritures },
         clients: await this.clients(),
         bureau: entreprise && avecDemandes(entreprise) ? await lireBureau(this.base, debutDuMois(debutJour)) : null,
-        restaurant: entreprise && aRestaurant(entreprise) ? await lireRestaurant(this.base, jourDe(debutJour)) : null,
+        restaurant: entreprise && aRestaurant(entreprise) ? await lireRestaurant(this.base, jourDe(debutJour), debutJour) : null,
         attente: await this.compterAttente(),
         refus: await this.base.lire<{ id: string; raison: string }>(`SELECT id, refus AS raison FROM operation WHERE refus IS NOT NULL`),
         derniereSynchro: Number(await this.meta("synchro")) || null,

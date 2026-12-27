@@ -27,6 +27,7 @@ export const aRestaurant = (e: Pick<Entreprise, "metier">) => e.metier === "rest
 export const MODULES: readonly Module[] = [
   { cle: "salle", nom: "La salle", roles: SERVICE, pour: aRestaurant },
   { cle: "cuisine", nom: "Cuisine et bar", roles: SERVICE, pour: aRestaurant },
+  { cle: "reservations", nom: "Réservations", roles: SERVICE, pour: aRestaurant },
   { cle: "carte", nom: "Le menu", roles: SERVICE, pour: aRestaurant },
   { cle: "vendre", nom: "Vendre", roles: VENTE },
   { cle: "demandes", nom: "Demandes d’argent", roles: TOUS, pour: avecDemandes },
