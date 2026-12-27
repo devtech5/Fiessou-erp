@@ -75,6 +75,7 @@ export async function demarrer() {
   changer({ phase: "pret" });
   // Demande au navigateur de ne pas effacer la base pour gagner de la place.
   void navigator.storage?.persist?.();
+  if (vue.compte) void actualiserCompte().catch(() => undefined);
   void synchroMaintenant();
   setInterval(() => document.visibilityState === "visible" && void synchroMaintenant(), RYTHME);
   addEventListener("online", () => void synchroMaintenant());

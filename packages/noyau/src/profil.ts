@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { Personne } from "./personnel.ts";
+
 export const METIERS = {
   boutique: "Boutique, magasin",
   restaurant: "Maquis, restaurant",
@@ -46,6 +48,8 @@ export interface Compte {
   telephone: string | null;
   telephoneVerifie: boolean;
   entreprises: Entreprise[];
+  /** Vide pour qui n'est propriétaire d'aucune activité. */
+  personnel: Personne[];
 }
 
 /** L'e-mail et le numéro sont tous deux obligatoires et vérifiés. */

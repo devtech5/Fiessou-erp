@@ -75,7 +75,7 @@ export function Depense() {
         Montant en F
         <input className="montant" name="montant" inputMode="numeric" autoComplete="off" required />
       </label>
-      <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+      <fieldset>
         <legend>Pour quoi ?</legend>
         {MOTIFS.map((m, i) => (
           <label key={m} className="option">

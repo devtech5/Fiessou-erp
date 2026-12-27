@@ -45,6 +45,9 @@ export function Activites({ compte }: { compte: Compte }) {
             <button className="bouton creux large" onClick={() => definirAjout(true)}>
               Ajouter une activité
             </button>
+            <a className="bouton creux large" href="#personnel">
+              Mon personnel
+            </a>
           </>
         )}
       </main>
@@ -93,7 +96,7 @@ function Ajout({ premiere, fermer, entrer }: { premiere: boolean; fermer: () => 
 }
 
 const Choix = ({ titre, nom, options }: { titre: string; nom: string; options: [string, string][] }) => (
-  <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+  <fieldset>
     <legend>
       <h2>{titre}</h2>
     </legend>

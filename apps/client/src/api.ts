@@ -1,4 +1,4 @@
-import type { Compte, Depassement, Envoi, Metier, Reponse, Taille } from "@fiessou/noyau";
+import type { Compte, Depassement, Envoi, Metier, Personne, Reponse, Taille } from "@fiessou/noyau";
 
 /** Vide sur le web : même adresse que la page. Les versions installées donneront l'adresse du serveur. */
 const SERVEUR: string = import.meta.env.VITE_SERVEUR ?? "";
@@ -64,6 +64,7 @@ export const api = {
   codeMotDePasse: (email: string) => appeler("/auth/email-otp/request-password-reset", { email }),
   changerMotDePasse: (email: string, otp: string, password: string) => appeler("/auth/email-otp/reset-password", { email, otp, password }),
   creerActivite: (id: string, d: { nom: string; metier: Metier; taille: Taille }) => appeler<Compte>(`/entreprises/${id}`, d, "PUT"),
+  enregistrerPersonne: ({ id, ...fiche }: Personne) => appeler<Compte>(`/personnel/${id}`, fiche, "PUT"),
   regler: (id: string, depassement: Depassement) => appeler<Compte>(`/entreprises/${id}`, { depassement }, "PATCH"),
   synchro: (id: string, envoi: Envoi) => appeler<Reponse>(`/entreprises/${id}/synchro`, envoi),
   retirerAppareil: (id: string, appareil: string) => appeler(`/entreprises/${id}/appareils/${appareil}/retirer`, {}),

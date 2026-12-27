@@ -119,3 +119,44 @@ describe("plusieurs activités", () => {
     expect((await b.appeler(`/entreprises/${id}`, activite, "PUT")).status).toBe(404);
   });
 });
+
+describe("personnel commun", () => {
+  const fiche = (affectations: { entrepriseId: string; poste: string }[], reste: object = {}) => ({
+    nom: "Fatou",
+    telephone: "+2250102030405",
+    affectations,
+    payeePar: affectations[0]!.entrepriseId,
+    ...reste,
+  });
+
+  it("une personne a une seule fiche, plusieurs activités et un seul payeur", async () => {
+    const c = await compteVerifie(app);
+    const [com, vtc] = [await c.creerActivite("Communication"), await c.creerActivite("VTC")];
+    const id = nouvelId();
+    const mettre = (f: object, cle = id) => c.appeler(`/personnel/${cle}`, f, "PUT");
+    expect((await mettre(fiche([{ entrepriseId: com, poste: "Assistante" }]))).status).toBe(200);
+    const r = await mettre(fiche([{ entrepriseId: com, poste: "Assistante" }, { entrepriseId: vtc, poste: "Chauffeur" }]));
+    const compte = (await r.json()) as Compte;
+    expect(compte.personnel).toHaveLength(1);
+    expect(compte.personnel[0]).toMatchObject({ id, payeePar: com });
+    expect(compte.personnel[0]!.affectations).toHaveLength(2);
+
+    // Le payeur doit être une activité où la personne travaille.
+    expect((await mettre(fiche([{ entrepriseId: com, poste: "A" }], { payeePar: vtc }))).status).toBe(400);
+    // Le même numéro ne crée pas une seconde fiche.
+    const double = await mettre(fiche([{ entrepriseId: vtc, poste: "Chauffeur" }]), nouvelId());
+    expect(double.status).toBe(400);
+    expect(await double.text()).toContain("Fatou a déjà ce numéro");
+  });
+
+  it("n'accepte ni l'activité, ni la fiche d'un autre compte", async () => {
+    const [a, b] = [await compteVerifie(app), await compteVerifie(app)];
+    const [chezA, chezB] = [await a.creerActivite(), await b.creerActivite()];
+    const id = nouvelId();
+    expect((await a.appeler(`/personnel/${id}`, fiche([{ entrepriseId: chezA, poste: "Vendeuse" }]), "PUT")).status).toBe(200);
+    expect((await b.appeler(`/personnel/${nouvelId()}`, fiche([{ entrepriseId: chezA, poste: "Vendeuse" }]), "PUT")).status).toBe(400);
+    expect((await b.appeler(`/personnel/${id}`, fiche([{ entrepriseId: chezB, poste: "Vendeuse" }]), "PUT")).status).toBe(400);
+    expect(((await (await a.appeler("/compte")).json()) as Compte).personnel).toMatchObject([{ id, affectations: [{ entrepriseId: chezA }] }]);
+    expect(((await (await b.appeler("/compte")).json()) as Compte).personnel).toEqual([]);
+  });
+});

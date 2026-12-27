@@ -2,14 +2,16 @@ import { and, asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { csrf } from "hono/csrf";
+import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 
-import { compteVerifie, schemaEnvoi, schemaNouvelleEntreprise, schemaReglages, type Compte } from "@fiessou/noyau";
+import { compteVerifie, schemaEnvoi, schemaNouvelleEntreprise, schemaPersonne, schemaReglages, type Compte } from "@fiessou/noyau";
 
 import type { Base } from "./base.ts";
 import { creerComptes } from "./comptes.ts";
 import type { Messager } from "./messager.ts";
+import { enregistrerPersonne, lirePersonnel } from "./personnel.ts";
 import * as schema from "./schema.ts";
 import { retirerAppareil, traiterEnvoi, versEntreprise } from "./synchro.ts";
 
@@ -21,6 +23,7 @@ export interface Options {
   messager: Messager;
 }
 
+type Env = { Variables: { utilisateur: { id: string } } };
 type Role = (typeof schema.membre.$inferSelect)["role"];
 
 const refuser = (status: 400 | 401 | 403 | 404, message: string): never => {
@@ -35,7 +38,7 @@ export function creerApplication({ base, adresse, secret, messager }: Options) {
     return lu.success ? lu.data : refuser(400, "Demande incomplète ou mal formée");
   };
 
-  const api = new Hono<{ Variables: { utilisateur: { id: string } } }>();
+  const api = new Hono<Env>();
   api.use(csrf({ origin: new URL(adresse).origin }));
   api.use(bodyLimit({ maxSize: 2 * 1024 * 1024 }));
   api.use(async (c, suite) => {
@@ -61,16 +64,23 @@ export function creerApplication({ base, adresse, secret, messager }: Options) {
       telephone: u!.phoneNumber,
       telephoneVerifie: u!.phoneNumberVerified,
       entreprises: activites.map((a) => versEntreprise(a.entreprise)),
+      personnel: await lirePersonnel(base, id),
     };
   };
 
   api.get("/compte", async (c) => c.json(await compte(c.var.utilisateur.id)));
 
   // Au-delà de ce point, l'e-mail et le numéro doivent être vérifiés.
-  api.use("/entreprises/*", async (c, suite) => {
-    if (!compteVerifie(await compte(c.var.utilisateur.id))) return refuser(403, "Vérifiez d’abord votre e-mail et votre numéro");
+  const exigerVerifie = createMiddleware<Env>(async (c, suite) => {
+    const [u] = await base
+      .select({ emailVerifie: schema.user.emailVerified, telephoneVerifie: schema.user.phoneNumberVerified })
+      .from(schema.user)
+      .where(eq(schema.user.id, c.var.utilisateur.id));
+    if (!compteVerifie(u!)) return refuser(403, "Vérifiez d’abord votre e-mail et votre numéro");
     await suite();
   });
+  api.use("/entreprises/*", exigerVerifie);
+  api.use("/personnel/*", exigerVerifie);
 
   /** Refuse de la même façon une activité inconnue et celle d'un autre compte. */
   const exigerRole = async (utilisateurId: string, entrepriseId: string, ...roles: Role[]) => {
@@ -102,6 +112,15 @@ export function creerApplication({ base, adresse, secret, messager }: Options) {
     const reglages = await lireCorps(c.req.raw, schemaReglages);
     await exigerRole(c.var.utilisateur.id, c.req.param("id"), "proprietaire");
     await base.update(schema.entreprise).set(reglages).where(eq(schema.entreprise.id, c.req.param("id")));
+    return c.json(await compte(c.var.utilisateur.id));
+  });
+
+  api.put("/personnel/:id", async (c) => {
+    const fiche = await lireCorps(c.req.raw, schemaPersonne);
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success) return refuser(400, "Identifiant mal formé");
+    const refus = await enregistrerPersonne(base, c.var.utilisateur.id, { id: id.data, ...fiche });
+    if (refus) return refuser(400, refus);
     return c.json(await compte(c.var.utilisateur.id));
   });
 

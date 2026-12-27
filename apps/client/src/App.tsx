@@ -6,6 +6,7 @@ import { Acces } from "./ecrans/Acces.tsx";
 import { Activites } from "./ecrans/Activites.tsx";
 import { Articles } from "./ecrans/Articles.tsx";
 import { Credits, Depense, Jour } from "./ecrans/Jour.tsx";
+import { Personnel } from "./ecrans/Personnel.tsx";
 import { Reglages } from "./ecrans/Reglages.tsx";
 import { Vendre } from "./ecrans/Vendre.tsx";
 import { useVue, type Vue } from "./magasin.ts";
@@ -34,6 +35,7 @@ export function App() {
 
   if (vue.phase !== "pret") return <Attente phase={vue.phase} />;
   if (!compte || !compteVerifie(compte)) return <Acces compte={compte} />;
+  if (ecran === "personnel" && compte.entreprises.length > 0) return <Personnel compte={compte} courante={vue.courante} />;
   if (!vue.courante || ecran === "activites") return <Activites compte={compte} />;
   if (!etat) return <Attente phase="ouverture" />;
 

@@ -313,7 +313,7 @@ export class StockInsuffisant extends Error {
   constructor(nom: string, disponible: number, stock: number) {
     super(
       stock > disponible
-        ? `${nom} : cette caisse peut encore en vendre ${disponible}. Le reste est gardé pour une autre caisse.`
+        ? `${nom} : ${disponible > 0 ? `cette caisse peut encore en vendre ${disponible}` : "cette caisse a fini sa part"}. Le reste est gardé pour une autre caisse.`
         : `${nom} : il en reste ${disponible}.`,
     );
   }

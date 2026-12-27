@@ -11,7 +11,14 @@ export function Reglages({ etat, vue }: PropsEcran) {
   if (vue.sessionFinie) return <Connexion />;
   return (
     <>
-      <a href="#activites">Mes activités</a>
+      <nav className="rang" aria-label="Compte">
+        <a className="bouton creux pousse" href="#activites">
+          Mes activités
+        </a>
+        <a className="bouton creux pousse" href="#personnel">
+          Mon personnel
+        </a>
+      </nav>
       <div className="serre">
         <h1>{etat.attente > 0 ? `${etat.attente} opération${etat.attente > 1 ? "s" : ""} à envoyer` : "Tout est à jour"}</h1>
         {etat.derniereSynchro && (
@@ -30,7 +37,7 @@ export function Reglages({ etat, vue }: PropsEcran) {
           {etat.refus.length} opération{etat.refus.length > 1 ? "s ont été refusées" : " a été refusée"} par le serveur : {etat.refus[0]!.raison}
         </p>
       )}
-      <fieldset disabled={enCours} style={{ border: 0, padding: 0, margin: 0 }}>
+      <fieldset disabled={enCours}>
         <legend>
           <h2>Quand une caisse a fini sa part du stock</h2>
         </legend>

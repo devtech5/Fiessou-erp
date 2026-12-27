@@ -149,3 +149,29 @@ export const part = pgTable(
   },
   (t) => [primaryKey({ columns: [t.entrepriseId, t.appareilId, t.articleId] })],
 );
+
+/** Fiche unique d'une personne, commune à toutes les activités du compte propriétaire. */
+export const personne = pgTable(
+  "personne",
+  {
+    id: uuid().primaryKey(),
+    compteId: text("compte_id").notNull().references(() => user.id),
+    nom: text().notNull(),
+    telephone: text(),
+    /** La seule activité qui la paie. */
+    payeePar: uuid("payee_par").notNull().references(() => entreprise.id),
+    creeLe: cree(),
+  },
+  // Deux fiches du même compte ne partagent pas un numéro : c'est la même personne.
+  (t) => [uniqueIndex().on(t.compteId, t.telephone)],
+);
+
+export const affectation = pgTable(
+  "affectation",
+  {
+    personneId: uuid("personne_id").notNull().references(() => personne.id, { onDelete: "cascade" }),
+    entrepriseId: uuid("entreprise_id").notNull().references(() => entreprise.id),
+    poste: text().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.personneId, t.entrepriseId] }), index().on(t.entrepriseId)],
+);

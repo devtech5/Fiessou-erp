@@ -26,6 +26,8 @@ gardée dans `apps/serveur/.donnees/`.
 - Un montant est un entier de francs CFA.
 - Le stock est la somme des mouvements. Aucune caisse n'écrase le chiffre d'une autre.
 - L'appareil crée les identifiants. Une opération envoyée deux fois ne compte qu'une fois.
+- Le compte se crée par e-mail, puis un numéro mobile obligatoire y est associé. En développement, les codes s'affichent dans la console du serveur.
+- Une personne a une seule fiche, commune à toutes les activités du compte. Une seule activité la paie.
 - Toute table métier porte `entreprise_id`, et toute requête filtre dessus.
 
 ## Ancien code
