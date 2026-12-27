@@ -75,8 +75,9 @@ Un mode à part montre le Restaurant et l'Entreprise avec des données inventée
 Il n'a pas de base à créer : tout vit en mémoire et repart à neuf au démarrage,
 chaque nuit à 3 h (UTC), ou avec « Remettre les exemples à zéro ».
 
-On entre avec un code, puis on choisit un personnage. Personne ne peut créer de
-compte et aucun message n'est envoyé. Les exemples sont dans
+On entre avec un code, puis on choisit un personnage. « Essayer l'inscription »
+ouvre le vrai parcours, du compte à la licence, sans rien envoyer ni payer : les
+codes s'affichent à l'écran. Les exemples sont dans
 `apps/serveur/src/exemples/`.
 
 Le `Dockerfile` construit cette démonstration, et rien d'autre. Dans Dokploy :

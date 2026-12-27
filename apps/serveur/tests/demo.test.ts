@@ -49,3 +49,17 @@ it("ouvre chaque personnage, refuse les inscriptions, et repart à neuf", async 
   expect((await appeler("/demo/remise-a-zero", {}, porte)).status).toBe(200);
   expect((await appeler("/compte", undefined, session)).status).toBe(401);
 }, 120_000);
+
+it("laisse essayer l'inscription, et ne montre ses codes qu'à ce visiteur", async () => {
+  const porte = cookies(await appeler("/demo/code", { code: CODE }));
+  const essayer = async () => `${porte}; ${cookies(await appeler("/demo/essai", {}, porte))}`;
+  const [moi, autre] = [await essayer(), await essayer()];
+  expect((await appeler("/auth/inscription/code", { email: "essai@exemple.ci" }, moi)).status).toBe(200);
+  const lus = async (cookie: string) => (await (await appeler("/demo/messages", undefined, cookie)).json()) as { texte: string }[];
+  const code = (await lus(moi))[0]!.texte.match(/\d{6}/)![0];
+  expect(await lus(autre)).toEqual([]);
+  expect((await appeler("/auth/inscription/verifier", { email: "essai@exemple.ci", code }, moi)).status).toBe(200);
+  // Choisir un personnage ferme l'essai.
+  const r = await appeler("/demo/personnage", { cle: "awa-patron" }, moi);
+  expect(r.headers.getSetCookie().some((c) => /^fiessou-essai=;.*Max-Age=0/.test(c))).toBe(true);
+});

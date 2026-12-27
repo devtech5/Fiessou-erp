@@ -50,6 +50,8 @@ export interface Options {
   exemple?: boolean;
   /** Tant que le mobile money n'est pas relié : le client simule son paiement. Jamais en production. */
   paiementEssai?: boolean;
+  /** Rappels et ménage, chaque heure. Inutiles aux exemples et à la démonstration. */
+  entretien?: boolean;
   /** Adresses des administrateurs de Fiessou : prix et paiements reçus. */
   administrateurs?: readonly string[];
   /** Place pour les fichiers de chaque entreprise, en octets. */
@@ -62,12 +64,12 @@ const refuser = (status: 400 | 401 | 403 | 404, message: string): never => {
   throw new HTTPException(status, { message });
 };
 
-export function creerApplication({ base, adresse, secret, messager, exemple = false, paiementEssai = false, administrateurs = [], quotaFichiers = QUOTA }: Options) {
+export function creerApplication({ base, adresse, secret, messager, exemple = false, paiementEssai = false, entretien = !exemple, administrateurs = [], quotaFichiers = QUOTA }: Options) {
   const gardien = creerGardien({ base, secret, messager, exemple });
   const licences = creerLicences({ base, messager, exemple, essai: paiementEssai });
   const cles = creerCles(gardien, adresse);
   const auth = creerComptes({ adresse, secret, gardien, cles });
-  if (!exemple)
+  if (entretien)
     setInterval(() => {
       void gardien.entretenir().catch(console.error);
       void licences.rappeler().catch(console.error);

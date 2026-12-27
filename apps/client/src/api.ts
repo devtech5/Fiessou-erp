@@ -1,6 +1,26 @@
-import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON } from "@simplewebauthn/browser";
+import type {
+  AuthenticationResponseJSON,
+  PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+  RegistrationResponseJSON,
+} from "@simplewebauthn/browser";
 
-import type { Administration, Compte, Enseigne, Envoi, Fichier, MaLicence, Metier, NouvelleCommande, Offre, Personne, Reglages, Reponse, Securite, Taille } from "@fiessou/noyau";
+import type {
+  Administration,
+  Compte,
+  Enseigne,
+  Envoi,
+  Fichier,
+  MaLicence,
+  Metier,
+  NouvelleCommande,
+  Offre,
+  Personne,
+  Reglages,
+  Reponse,
+  Securite,
+  Taille,
+} from "@fiessou/noyau";
 
 /** Vide sur le web : même adresse que la page. Les versions installées donneront l'adresse du serveur. */
 const SERVEUR: string = import.meta.env.VITE_SERVEUR ?? "";
@@ -76,6 +96,13 @@ async function demander<T>(chemin: string, requete: RequestInit): Promise<T> {
   if (reponse.status === 401) throw new SessionFinie("Connectez-vous de nouveau pour envoyer vos ventes.");
   if (reponse.status === 404) throw new AccesRetire(contenu.message ?? "Activité introuvable");
   throw new Error(contenu.message ?? "Cette demande n’a pas pu aboutir.");
+}
+
+/** Un message que Fiessou aurait envoyé. */
+export interface MessageEssai {
+  id: string;
+  pour: string;
+  texte: string;
 }
 
 export interface Personnage {
@@ -169,6 +196,8 @@ export const api = {
     code: (code: string) => appeler("/demo/code", { code }),
     personnages: () => appeler<Personnage[]>("/demo"),
     entrer: (cle: string) => appeler("/demo/personnage", { cle }),
+    essayer: () => appeler("/demo/essai", {}),
+    messages: () => appeler<MessageEssai[]>("/demo/messages"),
     remettreAZero: () => appeler("/demo/remise-a-zero", {}),
   },
   retirerAppareil: (id: string, appareil: string) => appeler(`/entreprises/${id}/appareils/${appareil}/retirer`, {}),

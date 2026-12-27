@@ -1,18 +1,23 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { setTimeout as attendre } from "node:timers/promises";
 
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { getCookie, setCookie } from "hono/cookie";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
 import { z } from "zod";
 
+import { creerApplication } from "./application.ts";
 import { ouvrirBase } from "./base.ts";
 import { semerEntreprise } from "./exemples/entreprise.ts";
+import type { Messager } from "./messager.ts";
 import { creerPlateau, type Personnage } from "./exemples/plateau.ts";
 import { semerRestaurant } from "./exemples/restaurant.ts";
 
 const CLE = "fiessou-demo";
+/** Présent tant que le visiteur essaie l'inscription au lieu de jouer un personnage. */
+const ESSAI = "fiessou-essai";
 const JOUR = 86_400_000;
 /** 3 heures du matin à Abidjan, qui vit à l'heure UTC. */
 const jourDeDemo = () => Math.floor((Date.now() - 3 * 3_600_000) / JOUR);
@@ -20,23 +25,50 @@ const jourDeDemo = () => Math.floor((Date.now() - 3 * 3_600_000) / JOUR);
 /**
  * La démonstration : des entreprises inventées, dans une base en mémoire.
  *
- * Un code ouvre la porte, puis on choisit un personnage. Aucun compte ne se
- * crée et aucun message ne part. Remettre à zéro, c'est ouvrir une base neuve :
+ * Un code ouvre la porte, puis on choisit un personnage, ou l'on essaie
+ * l'inscription et l'achat. Aucun message ne part : l'essai affiche au visiteur
+ * ceux qu'il aurait reçus. Remettre à zéro, c'est ouvrir une base neuve :
  * rien de ce qui a été saisi ne reste.
  */
 export async function creerDemo({ adresse, code }: { adresse: string; code: string }) {
   if (code.length < 12) throw new Error("DEMO_CODE doit avoir 12 caractères au moins.");
+  const COOKIE = { httpOnly: true, secure: adresse.startsWith("https:"), sameSite: "Lax", path: "/", maxAge: 7 * 24 * 3600 } as const;
   // Changent à chaque démarrage : le code est alors redemandé.
   const [secret, jeton] = [randomBytes(32).toString("hex"), randomBytes(32).toString("hex")];
   const empreinte = (t: string) => createHash("sha256").update(t).digest();
   const pareil = (a: string, b: string) => timingSafeEqual(empreinte(a), empreinte(b));
 
+  const visiteur = new AsyncLocalStorage<string>();
+  const messages = new Map<string, { id: string; pour: string; texte: string }[]>();
+  const montrer = async (pour: string, texte: string) => {
+    const qui = visiteur.getStore();
+    if (!qui) return;
+    messages.set(qui, [{ id: randomUUID(), pour, texte }, ...(messages.get(qui) ?? [])].slice(0, 5));
+    // La mémoire reste petite, même si beaucoup de visiteurs essaient.
+    if (messages.size > 200) messages.delete(messages.keys().next().value!);
+  };
+  const messager: Messager = {
+    email: (adresse, objet, texte) => montrer(`E-mail à ${adresse}`, `${objet} : ${texte}`),
+    telephone: (numero, texte, canal) => montrer(`${canal === "sms" ? "SMS" : "WhatsApp"} au ${numero}`, texte),
+  };
+
   const ouvrir = async () => {
     const base = await ouvrirBase(undefined);
     const plateau = creerPlateau({ base, adresse, secret });
     const personnages: Personnage[] = [...(await semerRestaurant(plateau)), ...(await semerEntreprise(plateau))];
+    // Le parcours réel, avec toutes ses protections, dans la même base en mémoire.
+    const essai = creerApplication({
+      base,
+      adresse,
+      secret,
+      messager,
+      paiementEssai: true,
+      entretien: false,
+      // Aucun administrateur : les codes s'affichent, son adresse serait à qui la tape.
+      quotaFichiers: 20 * 1024 * 1024,
+    });
     const fermer = () => (base as unknown as { $client: { close(): Promise<void> } }).$client.close();
-    return { app: plateau.app, personnages, fermer, jour: jourDeDemo() };
+    return { app: plateau.app, essai, personnages, fermer, jour: jourDeDemo() };
   };
   let courante = await ouvrir();
   let enCours: Promise<void> | null = null;
@@ -63,7 +95,7 @@ export async function creerDemo({ adresse, code }: { adresse: string; code: stri
       await attendre(1000);
       return c.json({ message: "Ce n’est pas le bon code." }, 400);
     }
-    setCookie(c, CLE, jeton, { httpOnly: true, secure: adresse.startsWith("https:"), sameSite: "Lax", path: "/", maxAge: 7 * 24 * 3600 });
+    setCookie(c, CLE, jeton, COOKIE);
     return c.json({ ok: true });
   });
   app.use("/api/*", async (c, suite) => {
@@ -78,6 +110,7 @@ export async function creerDemo({ adresse, code }: { adresse: string; code: stri
     const cookies = await p.entrer().catch(() => null);
     // Son accès a pu être retiré pendant un essai.
     if (!cookies) return c.json({ message: "Cette personne n’a plus d’accès. Remettez les exemples à zéro." }, 409);
+    deleteCookie(c, ESSAI, { path: "/", secure: COOKIE.secure });
     for (const cookie of cookies) c.header("set-cookie", cookie, { append: true });
     return c.json({ ok: true });
   });
@@ -85,7 +118,16 @@ export async function creerDemo({ adresse, code }: { adresse: string; code: stri
     await remettreAZero();
     return c.json({ ok: true });
   });
-  // On entre par un personnage, et seulement ainsi : ni inscription, ni code, ni mot de passe à changer.
+  app.post("/api/demo/essai", (c) => {
+    setCookie(c, ESSAI, randomUUID(), COOKIE);
+    return c.json({ ok: true });
+  });
+  app.get("/api/demo/messages", (c) => c.json(messages.get(getCookie(c, ESSAI) ?? "") ?? []));
+  app.all("/api/*", (c, suite) => {
+    const qui = getCookie(c, ESSAI);
+    return qui ? visiteur.run(qui, () => courante.essai.fetch(c.req.raw)) : suite();
+  });
+  // Hors de l'essai, on entre par un personnage et seulement ainsi.
   const ferme = (c: Context) => c.json({ message: "Cette étape n’est pas ouverte dans la démonstration." }, 403);
   app.all("/api/auth/*", (c, suite) => (c.req.path === "/api/auth/sign-out" ? suite() : ferme(c)));
   app.post("/api/compte/mot-de-passe", ferme);

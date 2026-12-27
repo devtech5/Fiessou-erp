@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
-import { api, SessionFinie, type Personnage } from "../api.ts";
+import { api, SessionFinie, type MessageEssai, type Personnage } from "../api.ts";
+import { fermerEssai, ouvrirEssai } from "../demo.ts";
 import { actualiserCompte, quitterPersonnage, useVue } from "../magasin.ts";
 import { Erreur, grouper, useAction } from "../outils.tsx";
 import { Formulaire } from "./Acces.tsx";
@@ -75,6 +76,25 @@ export function Demo() {
                 </div>
               </section>
             ))}
+            <section className="pile">
+              <h2>Nouveau client</h2>
+              <p className="doux serre">
+                Essayez l’inscription, le double facteur, l’achat et l’activation d’une licence. Rien n’est envoyé ni payé : les codes
+                s’affichent en haut de l’écran. Inventez l’e-mail et le numéro, car ces comptes s’effacent chaque nuit.
+              </p>
+              <button
+                className="bouton large"
+                disabled={enCours}
+                onClick={() =>
+                  void lancer(async () => {
+                    await api.demo.essayer();
+                    ouvrirEssai();
+                  })
+                }
+              >
+                Essayer l’inscription
+              </button>
+            </section>
             {aZero ? (
               <div className="message">
                 <p>Tout ce qui a été saisi dans la démonstration sera effacé, sur tous les appareils.</p>
@@ -121,3 +141,60 @@ export function ChangerDePersonnage() {
     </button>
   );
 }
+
+/** Pendant l'essai : les messages que le visiteur aurait reçus, et la sortie. */
+export function BandeauEssai() {
+  const [messages, definirMessages] = useState<MessageEssai[]>([]);
+  const { enCours, lancer } = useAction();
+  useEffect(() => {
+    const lire = async () => {
+      if (document.hidden) return;
+      try {
+        definirMessages(await api.demo.messages());
+      } catch (e) {
+        // La démonstration a redémarré : le code d'entrée est redemandé.
+        if (e instanceof SessionFinie) fermerEssai();
+      }
+    };
+    void lire();
+    const rythme = setInterval(() => void lire(), 2000);
+    return () => clearInterval(rythme);
+  }, []);
+  const [dernier, ...avant] = messages;
+  return (
+    <aside className="essai" aria-live="polite">
+      <div>
+        <strong>Essai, rien n’est envoyé</strong>
+        <button
+          className="lien"
+          disabled={enCours}
+          onClick={() =>
+            void lancer(async () => {
+              await quitterPersonnage();
+              fermerEssai();
+            })
+          }
+        >
+          Quitter l’essai
+        </button>
+      </div>
+      {dernier && <Recu message={dernier} />}
+      {avant.length > 0 && (
+        <details>
+          <summary>Messages précédents</summary>
+          {avant.map((m) => (
+            <Recu key={m.id} message={m} />
+          ))}
+        </details>
+      )}
+    </aside>
+  );
+}
+
+const Recu = ({ message }: { message: MessageEssai }) => (
+  <p>
+    <b>{message.pour}</b>
+    <br />
+    {message.texte}
+  </p>
+);
