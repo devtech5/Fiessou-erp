@@ -215,8 +215,38 @@ input[type="color"] { width: 46px; min-height: 46px; padding: 4px; }
 .personnage { margin-left: auto; flex: none; min-height: 40px; border: 1.5px solid currentColor; border-radius: 12px; background: none; color: inherit; font-size: 14px; font-weight: 600; padding: 0 12px; }
 .reglages + .personnage { margin-left: 0; }
 .definition { font-size: 14px; color: var(--doux); }
-.cote h2 { font-size: 13px; color: var(--doux); padding: 12px 14px 0; }
-.cote { display: none; }
+
+/* Le menu, aux couleurs du client. */
+.ouvrir-menu { flex: none; width: 44px; height: 44px; margin-left: -10px; border: 0; background: none; color: inherit; display: grid; place-items: center; }
+.menu { display: grid; align-content: start; gap: 2px; padding: 14px 12px; background: var(--ciel); color: var(--sur-ciel); }
+.menu :is(a, summary) { min-height: 48px; padding: 6px 12px; border-radius: 16px; display: flex; align-items: center; gap: 13px; color: inherit; text-decoration: none; line-height: 1.25; list-style: none; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu summary { font-weight: 600; }
+.menu summary > span { flex: 1; }
+.menu small { min-width: 26px; padding: 1px 7px; border-radius: 10px; background: color-mix(in srgb, currentColor 14%, transparent); font-size: 13px; text-align: center; }
+.menu .icone { flex: none; }
+.menu summary .icone:last-child { width: 17px; height: 17px; }
+.menu details[open] > summary .icone:last-child { transform: rotate(90deg); }
+.menu details > div { display: grid; gap: 2px; margin: 2px 0 8px 22px; padding-left: 8px; border-left: 1.5px solid color-mix(in srgb, currentColor 28%, transparent); }
+.menu a[aria-current] { background: var(--carte); color: var(--action); font-weight: 600; }
+.menu .signature { color: inherit; padding-top: 14px; }
+.tiroir { inset: 0 auto 0 0; width: min(320px, 86vw); height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0 28px 28px 0; background: var(--ciel); overflow-y: auto; overscroll-behavior: contain; }
+.tiroir::backdrop { background: rgb(10 26 30 / .5); }
+.tiroir .menu { min-height: 100%; padding: calc(14px + env(safe-area-inset-top, 0px)) 12px calc(18px + env(safe-area-inset-bottom, 0px)); }
+.maison { display: flex; align-items: center; gap: 11px; padding: 10px 4px 10px 12px; margin-bottom: 10px; border-radius: 20px; background: var(--carte); color: var(--encre); }
+.maison strong { flex: 1; font-size: 17px; line-height: 1.2; overflow-wrap: anywhere; }
+.maison button { flex: none; width: 44px; height: 44px; border: 0; background: none; display: grid; place-items: center; }
+.pied-menu { display: grid; gap: 2px; margin-top: 10px; padding-top: 10px; border-top: 1.5px solid color-mix(in srgb, currentColor 28%, transparent); }
+
+.cote-a-cote { display: grid; gap: 20px 24px; align-items: start; }
+.familles { columns: 3 310px; column-gap: 16px; }
+.familles > section { break-inside: avoid; margin-bottom: 16px; }
+.familles h2 { display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--doux); }
+.tuiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+.tuiles a { border-radius: 18px; padding: 10px 4px; display: grid; justify-items: center; align-content: start; gap: 6px; color: var(--encre); text-align: center; text-decoration: none; font-size: 14px; font-weight: 500; line-height: 1.25; }
+.tuiles .doux { font-size: 12.5px; font-weight: 400; }
+.tuiles .pastille-icone { width: 54px; height: 54px; border-radius: 18px; }
+.tuiles .icone { width: 25px; height: 25px; }
 .muet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .icone { display: block; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .pastille-icone { flex: none; width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; background: var(--teinte); color: var(--action); }
@@ -234,10 +264,11 @@ input[type="color"] { width: 46px; min-height: 46px; padding: 4px; }
 .jours .ce-jour i { background: var(--accent); }
 
 .quai { position: fixed; inset: auto 14px calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 4; max-width: 532px; margin-inline: auto; display: flex; gap: 6px; padding: 7px; border-radius: 28px; background: var(--carte); box-shadow: var(--ombre); }
-.quai a { flex: 1; min-height: 52px; border-radius: 21px; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--encre); font-size: 14px; font-weight: 500; text-align: center; text-decoration: none; line-height: 1.15; }
+.quai :is(a, button) { flex: 1; border: 0; background: none; min-height: 52px; border-radius: 21px; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--encre); font-size: 14px; font-weight: 500; text-align: center; text-decoration: none; line-height: 1.15; }
 .quai a[aria-current] { color: var(--action); font-weight: 700; }
 .quai .geste { flex: 1.8; padding-inline: 8px; background: var(--plein); color: var(--sur-plein); font-size: 15px; font-weight: 600; }
-.quai .geste .icone { flex: none; width: 19px; height: 19px; stroke-width: 2.6; }
+.quai .icone { flex: none; width: 19px; height: 19px; }
+.quai .geste .icone { stroke-width: 2.6; }
 
 .feuille { inset: auto 0 0; width: 100%; max-width: 560px; max-height: 92dvh; margin: 0 auto; padding: 12px 18px calc(18px + env(safe-area-inset-bottom, 0px)); border: 0; border-radius: 32px 32px 0 0; background: var(--fond); color: inherit; overflow-y: auto; }
 .feuille::before { content: ""; display: block; width: 44px; height: 5px; margin: 0 auto 14px; border-radius: 5px; background: var(--trait); }
@@ -267,7 +298,8 @@ input[type="color"] { width: 46px; min-height: 46px; padding: 4px; }
 .doigt.reconnu > span::after { border-color: currentColor; }
 
 /* L'argent du jour se fond dans l'en-tête : une seule couleur, celle du client. */
-@media (max-width: 899px) {
+@media (max-width: 699px) {
+  .familles { display: none; }
   .grand-ecran, .gros:not(:has(> :not(.grand-ecran))) { display: none; }
   .avec-quai > main { padding-bottom: 120px; }
   .avec-cote > main > :is(.caisse, .fini):first-child, .avec-cote > main > .etroit:first-child > .fini:first-child { margin: -23px max(-16px, calc(50% - 50vw)) 0; border-radius: 0 0 30px 30px; padding-top: 14px; }
@@ -275,15 +307,17 @@ input[type="color"] { width: 46px; min-height: 46px; padding: 4px; }
 
 /* Les mouvements disent ce qui vient de se passer. Aucun ne joue si le téléphone en demande moins. */
 @media (prefers-reduced-motion: no-preference) {
-  :is(.bouton, .gros a, .choix button, .quai a, .pave button, .articles button, .a-choisir button, .moyens button, .doigt > span) { transition: transform .16s var(--ressort); }
-  :is(.bouton, .gros a, .choix button, .quai a, .pave button, .articles button, .a-choisir button, .moyens button):active:not(:disabled) { transform: scale(.96); }
+  :is(.bouton, .gros a, .choix button, .quai :is(a, button), .tuiles a, .pave button, .articles button, .a-choisir button, .moyens button, .doigt > span) { transition: transform .16s var(--ressort); }
+  :is(.bouton, .gros a, .choix button, .quai :is(a, button), .tuiles a, .pave button, .articles button, .a-choisir button, .moyens button):active:not(:disabled) { transform: scale(.96); }
   .doigt:active > span { transform: scale(.93); }
   .doigt.attend:not(.reconnu) > span::after { animation: tourner .8s linear infinite; }
   .compte b, .encaisser .nombre { animation: poser .3s var(--ressort); }
   .jours i { animation: pousser .42s var(--ressort) backwards; }
   .quai { animation: monter .36s var(--ressort) backwards; }
   .feuille[open] { animation: monter .34s cubic-bezier(.2, .8, .2, 1); }
-  .feuille[open]::backdrop { animation: paraitre .2s; }
+  .tiroir[open] { animation: glisser .3s cubic-bezier(.2, .8, .2, 1); }
+  .menu summary .icone:last-child { transition: transform .2s; }
+  :is(.feuille, .tiroir)[open]::backdrop { animation: paraitre .2s; }
   .coche { animation: poser .4s var(--ressort) backwards; }
   .coche path { animation: tracer .3s .25s backwards; }
   .doigt .coche path { animation: tracer .22s .08s backwards; }
@@ -293,24 +327,47 @@ input[type="color"] { width: 46px; min-height: 46px; padding: 4px; }
 @keyframes tourner { to { transform: rotate(1turn); } }
 @keyframes poser { from { transform: scale(.4); } }
 @keyframes pousser { from { transform: scaleY(.04); } }
+@keyframes glisser { from { transform: translateX(-100%); } }
 @keyframes monter { from { transform: translateY(110%); } }
 @keyframes monter-peu { from { transform: translateY(40px); opacity: 0; } }
 @keyframes paraitre { from { opacity: 0; } }
 @keyframes tracer { from { stroke-dashoffset: 1; } }
 @keyframes sortir { from { transform: translateY(-102%); } }
 
-@media (min-width: 900px) {
-  .avec-cote { display: grid; grid-template-columns: 240px 1fr; align-items: start; }
+/* Tablette : le menu étroit, une icône et un nom, à côté de la page. */
+@media (min-width: 700px) {
+  .avec-cote { display: grid; grid-template: auto 1fr / 104px 1fr; min-height: 100dvh; background: var(--ciel); }
   .avec-cote > .entete { grid-column: 1 / -1; }
   .avec-cote > .entete > div { max-width: none; }
-  .cote { display: grid; gap: 4px; padding: 22px 12px; position: sticky; top: 0; max-height: 100vh; overflow-y: auto; }
-  .cote a { min-height: 46px; padding: 0 14px; display: flex; align-items: center; border-radius: 12px; color: inherit; text-decoration: none; }
-  .cote a[aria-current] { background: var(--carte); color: var(--action); font-weight: 600; }
-  .avec-cote > main { width: 100%; max-width: 680px; margin-block: 0; }
-  .avec-cote.large > main { max-width: 1100px; }
+  /* La page s'emboîte dans l'en-tête et le menu, d'une seule couleur. */
+  .avec-cote::before { content: ""; grid-area: 2 / 2; border-radius: 28px 0 0; background: var(--page); }
+  .avec-cote > main { grid-area: 2 / 2; position: relative; width: 100%; max-width: 760px; margin-block: 0; padding-inline: 24px; align-content: start; }
+  .avec-cote:is(.large, .accueil) > main { max-width: 1240px; }
+  .cote { grid-area: 2 / 1; align-self: start; position: sticky; top: 0; max-height: 100dvh; overflow-y: auto; scrollbar-width: none; }
+  .etroite { display: grid; gap: 4px; padding: 8px 6px 20px; color: var(--sur-ciel); }
+  .etroite > * { min-height: 62px; padding: 8px 0; border: 0; border-radius: 18px; background: none; color: inherit; display: grid; justify-items: center; align-content: center; gap: 4px; font-size: 12.5px; letter-spacing: -.015em; font-weight: 500; line-height: 1.15; text-align: center; text-decoration: none; overflow-wrap: anywhere; hyphens: auto; }
+  .etroite [aria-current] { background: var(--carte); color: var(--action); font-weight: 600; }
   .gros { grid-template-columns: repeat(3, 1fr); }
-  .quai { display: none; }
-  .avec-quai .barre { bottom: 10px; }
+  .gros:has(> .premier) { grid-template-columns: 2fr 1fr; }
+  .gros > .premier, .gros:has(> .premier) > .large { grid-column: auto; min-height: 92px; }
+  .gros > .premier:only-child { grid-column: 1 / -1; }
+  .gros > .large:nth-child(3) { grid-column: auto; min-height: 88px; }
+}
+
+/* Ordinateur : le menu complet reste ouvert, et les chiffres se rangent côte à côte. */
+@media (min-width: 1100px) {
+  .avec-cote { grid-template-columns: 272px 1fr; }
+  .avec-cote > main { padding-inline: 36px; }
+  .accueil > main { grid-template-columns: 1fr 1fr; }
+  .accueil > main > * { grid-column: 1 / -1; }
+  .accueil > main > .caisse:has(+ .moitie) { grid-column: 1; align-content: center; }
+  .accueil > main > .caisse + .moitie { grid-column: 2; }
+  .accueil > main > .caisse + .nombres { grid-template-columns: 1fr 1fr; }
+  .accueil > main > .caisse + .nombres a { align-content: center; }
+  .cote-a-cote:has(> :nth-child(2)) { grid-template-columns: 3fr 2fr; }
+  .accueil .gros { grid-template-columns: repeat(4, 1fr); }
+  .accueil .gros:has(> .premier) { grid-template-columns: 2fr 1fr; }
+  .accueil .gros:has(> .large:nth-child(3)) { grid-template-columns: repeat(3, 1fr); }
 }
 
 @media print {

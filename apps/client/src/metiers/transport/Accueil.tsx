@@ -25,9 +25,7 @@ import { acteur, adresseDe, Encaisser, EtatFiche, Gestes } from "../entreprise/R
 import { LigneTrajet, ListeTrajets, moment, monChauffeur, parHeure, texte } from "./commun.tsx";
 
 const Modules = ({ etat, sauf = [] }: { etat: Etat; sauf?: string[] }) => (
-  <section className="pile petit-ecran">
-    <ListeModules modules={modulesPour(etat.entreprise!).filter((m) => !sauf.includes(m.cle))} resume={resumesEntreprise(etat)} />
-  </section>
+  <ListeModules modules={modulesPour(etat.entreprise!).filter((m) => !sauf.includes(m.cle))} resume={resumesEntreprise(etat)} />
 );
 
 /** Le régulateur voit d'abord ce qui n'a pas de chauffeur, puis ce qui roule. */

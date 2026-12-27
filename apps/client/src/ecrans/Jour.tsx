@@ -96,7 +96,7 @@ function Semaine({ etat }: Pick<PropsEcran, "etat">) {
   // Un seul jour ne se compare à rien.
   if (montants.filter((m) => m > 0).length < 2) return null;
   return (
-    <section className="carte">
+    <section className="carte moitie">
       <div className="entre">
         <h2>Cette semaine</h2>
         <span className="doux">{formaterF(montants.reduce((s, m) => s + m, 0))}</span>
@@ -115,14 +115,6 @@ function Semaine({ etat }: Pick<PropsEcran, "etat">) {
     </section>
   );
 }
-
-/** Tous les modules sur un écran, depuis la barre du bas. */
-export const ToutModules = ({ etat, vue }: PropsEcran) => (
-  <>
-    <h1>Modules</h1>
-    <ListeModules modules={modulesPour(etat.entreprise!)} resume={resumes({ etat, vue })} />
-  </>
-);
 
 const pluriel = (n: number, nom: string) => `${n} ${nom}${n > 1 ? "s" : ""}`;
 

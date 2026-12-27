@@ -82,7 +82,7 @@ export function AccueilDirection({ etat, vue }: PropsEcran) {
         </p>
       )}
       <Argent bureau={bureau} />
-      <nav className="nombres" aria-label="En bref">
+      <nav className="nombres moitie" aria-label="En bref">
         <a href="#demandes" className={aValider.length > 0 ? "attend" : ""}>
           <b>{aValider.length}</b>
           <span className="doux">bons à approuver</span>
@@ -107,30 +107,28 @@ export function AccueilDirection({ etat, vue }: PropsEcran) {
           </a>
         )}
       </nav>
-      <section className="pile">
-        <h2>Bons à approuver</h2>
-        <ListeDemandes demandes={aValider} entreprise={e} bureau={bureau} vide="Aucun bon à approuver." />
-      </section>
-      {services.length > 0 && (
+      <div className="cote-a-cote">
         <section className="pile">
-          <h2>Dépenses du mois par service</h2>
-          <div>
-            {services.map((s) => (
-              <div key={s.nom} className="service">
-                <div>
-                  {s.nom} <b>{formaterF(s.montant)}</b>
-                </div>
-                <i style={{ width: `${Math.round((100 * s.montant) / services[0]!.montant)}%` }} />
-              </div>
-            ))}
-          </div>
+          <h2>Bons à approuver</h2>
+          <ListeDemandes demandes={aValider} entreprise={e} bureau={bureau} vide="Aucun bon à approuver." />
         </section>
-      )}
-      {/* Sur grand écran, le menu de gauche les montre déjà. */}
-      <section className="pile petit-ecran">
-        <h2>Modules</h2>
-        <Modules etat={etat} sauf={[]} />
-      </section>
+        {services.length > 0 && (
+          <section className="pile">
+            <h2>Dépenses du mois par service</h2>
+            <div>
+              {services.map((s) => (
+                <div key={s.nom} className="service">
+                  <div>
+                    {s.nom} <b>{formaterF(s.montant)}</b>
+                  </div>
+                  <i style={{ width: `${Math.round((100 * s.montant) / services[0]!.montant)}%` }} />
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+      <Modules etat={etat} sauf={[]} />
     </>
   );
 }
@@ -182,10 +180,7 @@ export function AccueilEmploye({ etat, vue }: PropsEcran) {
           vide="Vos bons de caisse s’afficheront ici."
         />
       </section>
-      <section className="pile petit-ecran">
-        <h2>Modules</h2>
-        <Modules etat={etat} sauf={["demandes"]} />
-      </section>
+      <Modules etat={etat} sauf={["demandes"]} />
     </>
   );
 }

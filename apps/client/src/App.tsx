@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
-import { modulesPour, parGroupe, peutEntrer, type Enseigne, type Entreprise } from "@fiessou/noyau";
+import { modulesPour, peutEntrer, type Enseigne, type Entreprise, type Groupe } from "@fiessou/noyau";
 
 import { DEMO } from "./demo.ts";
 import { Acces } from "./ecrans/Acces.tsx";
@@ -10,9 +10,10 @@ import { Administration } from "./ecrans/Administration.tsx";
 import { Clients } from "./ecrans/Clients.tsx";
 import { Comptes } from "./ecrans/Comptes.tsx";
 import { ChangerDePersonnage, Demo } from "./ecrans/Demo.tsx";
-import { Embleme, MaMarque, Signature } from "./ecrans/Enseigne.tsx";
+import { Embleme, MaMarque } from "./ecrans/Enseigne.tsx";
+import { MenuComplet, MenuEtroit, Tiroir, useAppareil } from "./ecrans/Menu.tsx";
 import { Definition } from "./ecrans/Modules.tsx";
-import { Depense, Jour, ToutModules } from "./ecrans/Jour.tsx";
+import { Depense, Jour } from "./ecrans/Jour.tsx";
 import { Activite, MonCompte, Parametres, Synchro } from "./ecrans/Parametres.tsx";
 import { BandeauLicence, Licence } from "./ecrans/Licence.tsx";
 import { Personnel } from "./ecrans/Personnel.tsx";
@@ -39,7 +40,6 @@ const ECRANS: Ecrans = {
   articles: { ecran: Articles, roles: GESTION },
   comptes: { ecran: Comptes, roles: BUREAU },
   personnel: { ecran: Personnel, roles: PATRON },
-  modules: { ecran: ToutModules, roles: TOUS },
   parametres: { ecran: Parametres, roles: TOUS },
   activite: { ecran: Activite, roles: PATRON, module: "parametres" },
   marque: { ecran: MaMarque, roles: PATRON, module: "parametres" },
@@ -203,14 +203,14 @@ export function App() {
   );
 }
 
-/** En-tête, barre de connexion, et sur grand écran la liste des modules à gauche. */
+/** En-tête, barre de connexion, et le menu : en tiroir sur téléphone, étroit sur tablette, complet sur ordinateur. */
 function Cadre({
   vue,
   titre,
   entreprise,
   enseigne = null,
   large = false,
-  actif,
+  actif = "",
   attente = 0,
   children,
 }: {
@@ -225,11 +225,19 @@ function Cadre({
   children: React.ReactNode;
 }) {
   const barre = texteBarre(vue, attente);
-  const quai = entreprise && (actif === "" || actif === "modules");
+  const appareil = useAppareil();
+  const [tiroir, definirTiroir] = useState<{ ouverte?: Groupe } | null>(null);
+  const accueil = !!entreprise && actif === "";
+  const quai = accueil && appareil === "telephone";
   return (
-    <div className={`${quai ? "avec-quai" : ""} ${barre ? "avec-barre" : ""} ${entreprise ? "avec-cote" : ""} ${large ? "large" : ""}`}>
+    <div className={`${quai ? "avec-quai" : ""} ${barre ? "avec-barre" : ""} ${entreprise ? "avec-cote" : ""} ${accueil ? "accueil" : ""} ${large ? "large" : ""}`}>
       <header className="entete">
         <div>
+          {entreprise && appareil === "telephone" && (
+            <button className="ouvrir-menu" aria-label="Menu" aria-haspopup="dialog" onClick={() => definirTiroir({})}>
+              <Icone nom="menu" />
+            </button>
+          )}
           <a className="logo" href="#" aria-label="Accueil">
             <Embleme enseigne={enseigne} />
           </a>
@@ -249,29 +257,18 @@ function Cadre({
           {DEMO && <ChangerDePersonnage />}
         </div>
       </header>
-      {entreprise && (
-        <nav className="cote" aria-label="Menu">
-          <a href="#" aria-current={actif === "" ? "page" : undefined}>
-            Accueil
-          </a>
-          {parGroupe(modulesPour(entreprise)).map(({ groupe, modules }) => (
-            <Fragment key={groupe}>
-              {groupe && <h2>{groupe}</h2>}
-              {modules.map((m) => (
-                <a key={m.cle} href={`#${m.cle}`} aria-current={actif === m.cle ? "page" : undefined}>
-                  {m.nom}
-                </a>
-              ))}
-            </Fragment>
-          ))}
-          <Signature />
-        </nav>
+      {entreprise && appareil === "ordinateur" && <MenuComplet entreprise={entreprise} actif={actif} />}
+      {entreprise && appareil === "tablette" && (
+        <MenuEtroit entreprise={entreprise} actif={actif} ouvrir={(ouverte) => definirTiroir({ ouverte })} />
       )}
       <main className="pile">
         {children}
         {entreprise && <Definition module={modulesPour(entreprise).find((m) => m.cle === actif)} />}
       </main>
-      {quai && <Quai entreprise={entreprise} actif={actif} />}
+      {quai && <Quai entreprise={entreprise} ouvrirMenu={() => definirTiroir({})} />}
+      {entreprise && tiroir && (
+        <Tiroir entreprise={entreprise} enseigne={enseigne} actif={actif} ouverte={tiroir.ouverte} fermer={() => definirTiroir(null)} />
+      )}
       <div role="status">{barre && <p className={vue.enLigne ? "barre verte" : "barre"}>{barre}</p>}</div>
     </div>
   );
@@ -285,12 +282,13 @@ function gestePrincipal(e: Entreprise) {
   return modules.some((m) => m.cle === "demandes") ? { nom: "Bon de caisse", adresse: "demandes-nouvelle", dessin: "plus" as const } : null;
 }
 
-/** Sur téléphone, l'accueil, le geste principal et tous les modules restent sous le pouce. */
-function Quai({ entreprise, actif }: { entreprise: Entreprise; actif: string }) {
+/** Sur l'accueil du téléphone, le geste principal et le menu restent sous le pouce. */
+function Quai({ entreprise, ouvrirMenu }: { entreprise: Entreprise; ouvrirMenu: () => void }) {
   const geste = gestePrincipal(entreprise);
   return (
     <nav className="quai" aria-label="Navigation">
-      <a href="#" aria-current={actif === "" ? "page" : undefined}>
+      <a href="#" aria-current="page">
+        <Icone nom="maison" />
         Accueil
       </a>
       {geste && (
@@ -299,9 +297,11 @@ function Quai({ entreprise, actif }: { entreprise: Entreprise; actif: string }) 
           {geste.nom}
         </a>
       )}
-      <a href="#modules" aria-current={actif === "modules" ? "page" : undefined}>
-        Modules
-      </a>
+      <button aria-haspopup="dialog" onClick={ouvrirMenu}>
+        <Icone nom="menu" />
+        {/* Dans un restaurant, « Menu » est déjà la carte des plats. */}
+        {modulesPour(entreprise).some((m) => m.cle === "carte") ? "Modules" : "Menu"}
+      </button>
     </nav>
   );
 }

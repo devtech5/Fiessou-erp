@@ -65,8 +65,18 @@ export function Montant({ valeur, cle }: { valeur: number; cle?: string }) {
   );
 }
 
-/** Un choix qui monte du bas, près du pouce. Un appui à côté, ou Échap, le referme. */
-export function Feuille({ titre, fermer, children }: { titre: string; fermer: () => void; children: ReactNode }) {
+/** Un choix qui monte du bas, près du pouce, ou un tiroir qui vient de la gauche. Un appui à côté, ou Échap, le referme. */
+export function Feuille({
+  titre,
+  forme = "feuille",
+  fermer,
+  children,
+}: {
+  titre: string;
+  forme?: "feuille" | "tiroir";
+  fermer: () => void;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     if (!ref.current!.open) ref.current!.showModal();
@@ -74,7 +84,7 @@ export function Feuille({ titre, fermer, children }: { titre: string; fermer: ()
   return (
     <dialog
       ref={ref}
-      className="feuille"
+      className={forme}
       aria-label={titre}
       onCancel={(e) => {
         e.preventDefault();
@@ -82,7 +92,7 @@ export function Feuille({ titre, fermer, children }: { titre: string; fermer: ()
       }}
       onClick={(e) => e.target === ref.current && fermer()}
     >
-      <div className="pile">{children}</div>
+      {forme === "tiroir" ? children : <div className="pile">{children}</div>}
     </dialog>
   );
 }

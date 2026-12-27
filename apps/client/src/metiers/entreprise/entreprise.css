@@ -24,9 +24,8 @@ select, textarea { font: inherit; color: inherit; width: 100%; min-height: 50px;
 .etapes { display: grid; gap: 14px; border-left: 3px solid var(--trait); padding-left: 16px; }
 .papier .visas { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; margin-top: 4mm; }
 .papier .visas div { border-top: 1px solid #000; padding-top: 1mm; min-height: 14mm; }
-@media (min-width: 900px) {
+@media (min-width: 700px) {
   .nombres { grid-template-columns: repeat(4, 1fr); }
-  .petit-ecran { display: none; }
 }
 .somme { display: grid; gap: 10px; }
 .somme li { display: flex; justify-content: space-between; gap: 14px; }

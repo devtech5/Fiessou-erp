@@ -1,3 +1,5 @@
+import type { Groupe } from "@fiessou/noyau";
+
 /** Un dessin au trait par idée. Plusieurs modules partagent le même. */
 const TRAITS = {
   table: "M3 9h18M5 9v10M19 9v10M9 9l1-4h4l1 4",
@@ -38,6 +40,12 @@ const TRAITS = {
   depart: "M5 21V4h12l-2 4 2 4H5",
   reglages: "M4 7h9M17 7h3M4 17h3M11 17h9M15 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4M9 19a2 2 0 1 1 0-4 2 2 0 0 1 0 4",
   plus: "M12 5v14M5 12h14",
+  maison: "M3 11l9-8 9 8M5 9v12h14V9M10 21v-6h4v6",
+  menu: "M4 6h16M4 12h16M4 18h16",
+  croix: "M6 6l12 12M18 6L6 18",
+  chevron: "M9 6l6 6-6 6",
+  echange: "M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4",
+  bouclier: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z",
   empreinte: "M5 13c-.5-6 3-9 7-9s7.5 3 7 9M8 19c.5-2 .5-4 .5-6 0-2.5 1.5-3.7 3.5-3.7s3.5 1.2 3.5 3.7c0 3-.3 5-1 7M12 13c0 3-.2 5.5-1 8",
 };
 type Trait = keyof typeof TRAITS;
@@ -115,6 +123,22 @@ export const DESSINS: Record<string, Trait> = {
   donnees: "dossier",
   guide: "livre",
   parametres: "reglages",
+};
+
+export const DESSINS_GROUPES: Record<Groupe, Trait> = {
+  Pilotage: "courbe",
+  Restaurant: "couverts",
+  "Mobile money": "telephone",
+  Transport: "voiture",
+  Commerce: "etiquette",
+  Terrain: "casque",
+  Actifs: "outil",
+  "Ressources humaines": "personnes",
+  Finance: "banque",
+  Équipe: "bulle",
+  Archives: "dossier",
+  Sécurité: "bouclier",
+  Administration: "reglages",
 };
 
 export const Icone = ({ nom }: { nom: Trait }) => (
