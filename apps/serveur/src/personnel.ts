@@ -22,7 +22,7 @@ export async function lirePersonnel(base: Base, compteId: string): Promise<Perso
       salaire: p.salaire,
       affectations: [],
     };
-    fiche.affectations.push({ entrepriseId: a.entrepriseId, poste: a.poste, acces: a.acces });
+    fiche.affectations.push({ entrepriseId: a.entrepriseId, poste: a.poste, service: a.service, acces: a.acces });
     fiches.set(p.id, fiche);
   }
   return [...fiches.values()];

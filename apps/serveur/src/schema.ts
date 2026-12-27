@@ -206,6 +206,7 @@ export const affectation = pgTable(
       .notNull()
       .references(() => entreprise.id),
     poste: text().notNull(),
+    service: text(),
     acces: text().$type<Acces>(),
   },
   (t) => [primaryKey({ columns: [t.personneId, t.entrepriseId] }), index().on(t.entrepriseId)],

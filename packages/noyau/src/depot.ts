@@ -1,11 +1,24 @@
 import { bilan } from "./bilan.ts";
 import { nouvelId } from "./ids.ts";
+import {
+  avecDemandes,
+  estEntreprise,
+  histoireDe,
+  libelleDemande,
+  lireAvance,
+  lireBureau,
+  MOTIF_AVANCE,
+  refusDemande,
+  type Bureau,
+  type OperationEntreprise,
+  type Qui,
+} from "./metiers/entreprise.ts";
 import { EXTENSIONS } from "./metiers/index.ts";
 import { lireRestaurant, type EtatRestaurant } from "./metiers/restaurant.ts";
 import { aRestaurant } from "./modules.ts";
 import { MOYENS } from "./champs.ts";
 import { effetsStock, schemaOperation, type Corps, type Operation, type TypeOperation } from "./operations.ts";
-import { peutNoter, peutVoir } from "./droits.ts";
+import { peutNoter, peutVoir, voitTout } from "./droits.ts";
 import type { Entreprise } from "./profil.ts";
 import { numeroTicket, type Ticket } from "./ticket.ts";
 import { nomComplet } from "./variantes.ts";
@@ -65,6 +78,8 @@ export interface Etat {
   articles: Article[];
   jour: { encaisse: number; depense: number; ecritures: Ecriture[] };
   clients: Client[];
+  /** Null tant que l'activité est trop petite pour en avoir besoin. */
+  bureau: Bureau | null;
   /** Null si l'activité n'a pas de restaurant. */
   restaurant: EtatRestaurant | null;
   attente: number;
@@ -75,7 +90,7 @@ export interface Etat {
 }
 
 /** À augmenter quand une table déduite change : elle est alors refaite depuis le journal. */
-const VERSION = 4;
+const VERSION = 5;
 const DEDUITES = ["article", "stock", "client", "ecriture", ...EXTENSIONS.flatMap((x) => Object.keys(x.tables))];
 
 const TABLES = [
@@ -100,6 +115,11 @@ const TABLES = [
   `CREATE INDEX IF NOT EXISTS ecriture_client ON ecriture (client_id) WHERE client_id IS NOT NULL`,
 ];
 
+const quiEst = (e: Entreprise): Qui => ({ role: e.role, personneId: e.moi?.id ?? null });
+const debutDuMois = (jour: number) => {
+  const j = new Date(jour);
+  return new Date(j.getFullYear(), j.getMonth(), 1).getTime();
+};
 type Quelquun = { id: string; nom: string };
 type LigneOperation = { id: string; type: string; corps: string; faite_le: number };
 const lireOperation = (l: LigneOperation): Operation =>
@@ -165,17 +185,16 @@ export class Depot {
 
   /** Un rôle qui change retire de l'appareil ce qu'on n'a plus le droit de voir, ou redemande ce qui manquait. */
   private async ranger(entreprise: Entreprise) {
-    const avant = (await this.entreprise())?.role;
+    const avant = await this.entreprise();
     await this.ecrireMeta("entreprise", JSON.stringify(entreprise));
-    if (!avant || avant === entreprise.role) return;
-    if (avant === "vendeur") await this.ecrireMeta("rang", "0");
-    else if (entreprise.role === "vendeur") {
-      const types = await this.base.lire<{ type: string }>(`SELECT DISTINCT type FROM operation`);
-      for (const { type } of types)
-        if (!peutVoir("vendeur", type))
-          await this.base.ecrire(`DELETE FROM operation WHERE type = ? AND appareil_id <> ?`, [type, (await this.meta("appareil"))!]);
-      await this.reconstruire();
-    }
+    const apres = quiEst(entreprise);
+    if (!avant || (avant.role === apres.role && (avant.moi?.id ?? null) === apres.personneId)) return;
+    const ici = (await this.meta("appareil"))!;
+    for (const l of await this.base.lire<LigneOperation>(`SELECT id, type, corps, faite_le FROM operation WHERE appareil_id <> ?`, [ici]))
+      if (!peutVoir(apres, { type: l.type, corps: JSON.parse(l.corps) })) await this.base.ecrire(`DELETE FROM operation WHERE id = ?`, [l.id]);
+    // Qui voyait tout a déjà reçu tout ce qui lui reste permis.
+    if (!voitTout(avant.role)) await this.ecrireMeta("rang", "0");
+    await this.reconstruire();
   }
 
   private async entreprise(): Promise<Entreprise | null> {
@@ -212,8 +231,10 @@ export class Depot {
 
   private async inscrire(type: TypeOperation, corps: Corps<TypeOperation>, forcer = false): Promise<string> {
     const op = schemaOperation.parse({ id: nouvelId(), type, corps, faiteLe: Date.now() });
-    const role = (await this.entreprise())?.role;
-    if (role && !peutNoter(role, op.type)) throw new Error("Votre accès ne permet pas de faire cela.");
+    const entreprise = await this.entreprise();
+    if (entreprise && !peutNoter(entreprise.role, op.type)) throw new Error("Votre accès ne permet pas de faire cela.");
+    if (entreprise && estEntreprise(op)) await this.verifierDemande(op, quiEst(entreprise));
+    if (op.type === "demande.faite") op.corps.numero = await this.prochainNumero("compteur_demande", "D");
     if (op.type === "vente") {
       if (!forcer) await this.verifierParts(op);
       op.corps.numero = await this.prochainNumero();
@@ -231,12 +252,21 @@ export class Depot {
     return op.id;
   }
 
-  private async prochainNumero(): Promise<string | null> {
+  private async verifierDemande(op: OperationEntreprise, qui: Qui) {
+    const suite = await this.base.lire<LigneOperation>(
+      `SELECT * FROM operation WHERE type LIKE 'demande.%' AND refus IS NULL AND json_extract(corps, '$.demandeId') = ?`,
+      [(op.corps as { demandeId?: string }).demandeId ?? null],
+    );
+    const refus = refusDemande(op, qui, histoireDe(suite.map(lireOperation)));
+    if (refus) throw new Error(`${refus}.`);
+  }
+
+  private async prochainNumero(cle = "compteur", prefixe = ""): Promise<string | null> {
     const caisse = await this.meta("caisse");
     if (!caisse) return null;
-    const compteur = Number((await this.meta("compteur")) ?? 0) + 1;
-    await this.ecrireMeta("compteur", String(compteur));
-    return numeroTicket(Number(caisse), compteur);
+    const compteur = Number((await this.meta(cle)) ?? 0) + 1;
+    await this.ecrireMeta(cle, String(compteur));
+    return prefixe + numeroTicket(Number(caisse), compteur);
   }
 
   photo(articleId: string): Promise<string | null> {
@@ -331,6 +361,15 @@ export class Depot {
           { motif: op.corps.motif, personne: op.corps.personne },
         );
         break;
+      case "demande.payee": {
+        const { genre, motif, demandeur, montant, moyen } = op.corps;
+        const avance = genre === "avance";
+        await ecrire("depense", libelleDemande(op.corps), montant, MOYENS[moyen], {
+          motif: avance ? MOTIF_AVANCE : motif,
+          personne: avance ? demandeur : null,
+        });
+        break;
+      }
       case "credit.regle":
         await ecrire("reglement", `Payé par ${op.corps.client.nom}`, op.corps.montant, MOYENS[op.corps.moyen], { client: op.corps.client });
         break;
@@ -496,6 +535,11 @@ export class Depot {
     return this.transaction(() => this.lireJournal(filtre));
   }
 
+  /** L'avance encore due par une personne, et ce qui a été retenu sur son salaire depuis `debut`. */
+  avance(personneId: string, debut: number) {
+    return this.transaction(() => lireAvance(this.base, personneId, debut));
+  }
+
   etat(debutJour: number): Promise<Etat> {
     return this.transaction(async () => {
       const entreprise = await this.entreprise();
@@ -507,6 +551,7 @@ export class Depot {
         articles: await this.articles(),
         jour: { encaisse, depense, ecritures },
         clients: await this.clients(),
+        bureau: entreprise && avecDemandes(entreprise) ? await lireBureau(this.base, debutDuMois(debutJour)) : null,
         restaurant: entreprise && aRestaurant(entreprise) ? await lireRestaurant(this.base, jourDe(debutJour)) : null,
         attente: await this.compterAttente(),
         refus: await this.base.lire<{ id: string; raison: string }>(`SELECT id, refus AS raison FROM operation WHERE refus IS NOT NULL`),

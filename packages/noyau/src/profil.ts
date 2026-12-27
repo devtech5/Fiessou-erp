@@ -56,6 +56,20 @@ export interface Entreprise {
   adresse: string | null;
   /** Le rôle, dans cette activité, de la personne connectée. */
   role: Role;
+  /** La fiche de la personne connectée, si elle fait partie du personnel de cette activité. */
+  moi: Collegue | null;
+  /** Qui travaille ici. Vide pour qui n'a pas à le savoir. */
+  equipe: Collegue[];
+}
+
+/** Ce que les collègues voient d'une fiche : ni numéro, ni salaire. */
+export interface Collegue {
+  id: string;
+  nom: string;
+  poste: string;
+  service: string | null;
+  /** Une avance ne se demande que là où l'on est payé. */
+  payeeIci: boolean;
 }
 
 /** Le compte Fiessou : une personne, et toutes ses activités. */

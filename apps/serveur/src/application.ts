@@ -13,13 +13,14 @@ import {
   schemaNouvelleEntreprise,
   schemaPersonne,
   schemaReglages,
+  type Collegue,
   type Compte,
   type Role,
 } from "@fiessou/noyau";
 
 import type { Base } from "./base.ts";
 import { creerComptes, sansEmail } from "./comptes.ts";
-import { rolesDe } from "./droits.ts";
+import { lireEquipe, rolesDe, type Place } from "./droits.ts";
 import type { Messager } from "./messager.ts";
 import { enregistrerPersonne, lirePersonnel } from "./personnel.ts";
 import * as schema from "./schema.ts";
@@ -68,6 +69,8 @@ export function creerApplication({ base, adresse, secret, messager }: Options) {
             .from(schema.entreprise)
             .where(inArray(schema.entreprise.id, [...roles.keys()]))
             .orderBy(asc(schema.entreprise.creeLe), asc(schema.entreprise.id));
+    const equipes = new Map<string, Collegue[]>();
+    for (const e of activites) equipes.set(e.id, await lireEquipe(base, e.id));
     return {
       id,
       nom: u!.name,
@@ -75,7 +78,7 @@ export function creerApplication({ base, adresse, secret, messager }: Options) {
       emailVerifie: u!.emailVerified,
       telephone: u!.phoneNumber,
       telephoneVerifie: u!.phoneNumberVerified,
-      entreprises: activites.map((e) => versEntreprise(e, roles.get(e.id)!)),
+      entreprises: activites.map((e) => versEntreprise(e, roles.get(e.id)!, equipes.get(e.id)!)),
       personnel: await lirePersonnel(base, id),
     };
   };
@@ -95,12 +98,12 @@ export function creerApplication({ base, adresse, secret, messager }: Options) {
   });
   api.use("/personnel/*", exigerVerifie);
 
-  /** Refuse de la même façon une activité inconnue et celle d'un autre compte. */
-  const exigerRole = async (utilisateurId: string, entrepriseId: string, ...roles: Role[]): Promise<Role> => {
-    const role = (await rolesDe(base, utilisateurId)).get(entrepriseId);
-    if (!role) return refuser(404, "Activité introuvable");
-    if (!roles.includes(role)) return refuser(403, "Seul le propriétaire peut faire cela");
-    return role;
+  /** Refuse de la même façon une activité inconnue et celle d'un autre compte. Sans rôle précisé, tout accès convient. */
+  const exigerRole = async (utilisateurId: string, entrepriseId: string, ...roles: Role[]): Promise<Place> => {
+    const place = (await rolesDe(base, utilisateurId)).get(entrepriseId);
+    if (!place) return refuser(404, "Activité introuvable");
+    if (roles.length > 0 && !roles.includes(place.role)) return refuser(403, "Seul le propriétaire peut faire cela");
+    return place;
   };
 
   api.put("/entreprises/:id", exigerVerifie, async (c) => {
@@ -143,14 +146,14 @@ export function creerApplication({ base, adresse, secret, messager }: Options) {
 
   api.post("/entreprises/:id/synchro", async (c) => {
     const envoi = await lireCorps(c.req.raw, schemaEnvoi);
-    const role = await exigerRole(c.var.utilisateur.id, c.req.param("id"), "proprietaire", "gerant", "vendeur");
-    return c.json(await traiterEnvoi(base, c.req.param("id"), { id: c.var.utilisateur.id, role }, envoi));
+    const place = await exigerRole(c.var.utilisateur.id, c.req.param("id"));
+    return c.json(await traiterEnvoi(base, c.req.param("id"), { id: c.var.utilisateur.id, ...place }, envoi));
   });
 
   api.post("/entreprises/:id/appareils/:appareil/retirer", async (c) => {
     const appareil = z.uuid().safeParse(c.req.param("appareil"));
     if (!appareil.success) return refuser(400, "Appareil inconnu");
-    const role = await exigerRole(c.var.utilisateur.id, c.req.param("id"), "proprietaire", "gerant", "vendeur");
+    const { role } = await exigerRole(c.var.utilisateur.id, c.req.param("id"));
     // Un employé qui se déconnecte rend le stock réservé à son propre appareil, et seulement celui-là.
     await retirerAppareil(base, c.req.param("id"), appareil.data, role === "proprietaire" ? undefined : c.var.utilisateur.id);
     return c.json({ ok: true });

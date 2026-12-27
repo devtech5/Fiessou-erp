@@ -4,8 +4,13 @@ import type { Role } from "@fiessou/noyau";
 
 import type { PropsEcran } from "../outils.tsx";
 
-export const TOUS: Role[] = ["proprietaire", "gerant", "vendeur"];
 export const GESTION: Role[] = ["proprietaire", "gerant"];
+/** Qui sert les clients au comptoir ou en salle. */
+export const SERVICE: Role[] = [...GESTION, "vendeur"];
+/** Qui voit les comptes. */
+export const BUREAU: Role[] = [...GESTION, "comptable"];
+export const VENTE: Role[] = [...BUREAU, "vendeur"];
+export const TOUS: Role[] = [...VENTE, "employe", "gardien"];
 export const PATRON: Role[] = ["proprietaire"];
 
 export interface Ecran {

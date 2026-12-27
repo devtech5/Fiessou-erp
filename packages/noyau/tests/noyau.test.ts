@@ -12,6 +12,7 @@ import {
   StockInsuffisant,
   texteTicket,
   versCsv,
+  type Entreprise,
   type Reponse,
 } from "../src/index.ts";
 import { baseMemoire } from "./aide.ts";
@@ -25,7 +26,9 @@ const entreprise = {
   telephone: null,
   adresse: null,
   role: "proprietaire",
-} as const;
+  moi: null,
+  equipe: [],
+} satisfies Entreprise;
 const reponse = (r: Partial<Reponse> = {}): Reponse => ({
   recues: [],
   refusees: [],

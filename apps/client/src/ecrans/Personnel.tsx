@@ -161,10 +161,10 @@ function Fiche({
 }) {
   const [id] = useState(() => personne?.id ?? nouvelId());
   const siennes = compte.entreprises.filter((e) => e.role === "proprietaire");
-  const [postes, definirPostes] = useState<Record<string, { poste: string; acces: Acces | null }>>(() =>
+  const [postes, definirPostes] = useState<Record<string, { poste: string; service: string | null; acces: Acces | null }>>(() =>
     personne
-      ? Object.fromEntries(personne.affectations.map((a) => [a.entrepriseId, { poste: a.poste, acces: a.acces }]))
-      : { [siennes.find((e) => e.id === courante)?.id ?? siennes[0]!.id]: { poste: "", acces: null } },
+      ? Object.fromEntries(personne.affectations.map((a) => [a.entrepriseId, { poste: a.poste, service: a.service, acces: a.acces }]))
+      : { [siennes.find((e) => e.id === courante)?.id ?? siennes[0]!.id]: { poste: "", service: null, acces: null } },
   );
   const [payeur, definirPayeur] = useState(personne?.payeePar ?? "");
   const { enCours, erreur, lancer } = useAction();
@@ -211,7 +211,7 @@ function Fiche({
                 checked={a.id in postes}
                 onChange={(e) => {
                   const { [a.id]: _, ...autres } = postes;
-                  definirPostes(e.target.checked ? { ...autres, [a.id]: { poste: "", acces: null } } : autres);
+                  definirPostes(e.target.checked ? { ...autres, [a.id]: { poste: "", service: null, acces: null } } : autres);
                 }}
               />
               {a.nom}
