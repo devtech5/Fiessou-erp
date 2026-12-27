@@ -17,13 +17,13 @@ const Bonjour = ({ etat, vue }: PropsEcran) => {
 };
 
 const PasOuvert = () => (
-  <p>Rien n’est ouvert pour vous dans cette activité en ce moment. Demandez à votre patron de vérifier votre accès.</p>
+  <p>Rien n’est ouvert pour vous dans cette entreprise en ce moment. Demandez à votre responsable de vérifier votre accès.</p>
 );
 
 function Argent({ bureau }: { bureau: Bureau }) {
   return (
     <section className="caisse">
-      <span>Argent disponible</span>
+      <span>Trésorerie disponible</span>
       {departNote(bureau) ? (
         <>
           <b>{formaterF(somme(bureau.soldes))}</b>
@@ -36,10 +36,10 @@ function Argent({ bureau }: { bureau: Bureau }) {
                 </li>
               ))}
           </ul>
-          <a href="#caisse">Voir la caisse et la banque</a>
+          <a href="#caisse">Voir la trésorerie</a>
         </>
       ) : (
-        <a href="#caisse">Dites combien vous avez aujourd’hui pour commencer</a>
+        <a href="#caisse">Saisir les soldes de départ</a>
       )}
     </section>
   );
@@ -81,15 +81,15 @@ export function AccueilDirection({ etat, vue }: PropsEcran) {
       <nav className="nombres" aria-label="En bref">
         <a href="#demandes" className={aValider.length > 0 ? "attend" : ""}>
           <b>{aValider.length}</b>
-          <span className="doux">à valider</span>
+          <span className="doux">bons à approuver</span>
         </a>
         <a href="#demandes">
           <b>{formaterF(somme(aPayer))}</b>
-          <span className="doux">validé, à payer</span>
+          <span className="doux">à décaisser</span>
         </a>
         <a href="#comptes">
           <b>{formaterF(bureau.depenseMois)}</b>
-          <span className="doux">dépensé ce mois-ci</span>
+          <span className="doux">dépenses du mois</span>
         </a>
         {grande ? (
           <a href="#visiteurs">
@@ -99,17 +99,17 @@ export function AccueilDirection({ etat, vue }: PropsEcran) {
         ) : (
           <a href="#avances">
             <b>{formaterF(avances)}</b>
-            <span className="doux">d’avances en cours</span>
+            <span className="doux">avances en cours</span>
           </a>
         )}
       </nav>
       <section className="pile">
-        <h2>À valider</h2>
-        <ListeDemandes demandes={aValider} entreprise={e} bureau={bureau} vide="Rien n’attend votre décision." />
+        <h2>Bons à approuver</h2>
+        <ListeDemandes demandes={aValider} entreprise={e} bureau={bureau} vide="Aucun bon à approuver." />
       </section>
       {services.length > 0 && (
         <section className="pile">
-          <h2>Demandes payées ce mois-ci, par service</h2>
+          <h2>Dépenses du mois par service</h2>
           <div>
             {services.map((s) => (
               <div key={s.nom} className="service">
@@ -124,7 +124,7 @@ export function AccueilDirection({ etat, vue }: PropsEcran) {
       )}
       {/* Sur grand écran, le menu de gauche les montre déjà. */}
       <section className="pile petit-ecran">
-        <h2>Les services</h2>
+        <h2>Modules</h2>
         <Modules etat={etat} sauf={[]} />
       </section>
     </>
@@ -142,14 +142,14 @@ export function AccueilComptable({ etat, vue }: PropsEcran) {
       <VisiteurAttend bureau={bureau} entreprise={e} />
       <Argent bureau={bureau} />
       <section className="pile">
-        <h2>À payer{aPayer.length > 0 && ` : ${formaterF(somme(aPayer))}`}</h2>
+        <h2>À décaisser{aPayer.length > 0 && ` : ${formaterF(somme(aPayer))}`}</h2>
         <ListeDemandes
           demandes={aPayer}
           entreprise={e}
           bureau={bureau}
-          vide="Rien à payer. Une demande arrive ici dès que la direction la valide."
+          vide="Aucun bon à décaisser. Un bon arrive ici dès son approbation."
         />
-        {attend > 0 && <p className="doux">{pluriel(attend, "demande")} chez la direction.</p>}
+        {attend > 0 && <p className="doux">{pluriel(attend, "bon")} en attente d’approbation.</p>}
       </section>
       <Modules etat={etat} sauf={["caisse"]} />
     </>
@@ -165,16 +165,16 @@ export function AccueilEmploye({ etat, vue }: PropsEcran) {
       <Bonjour etat={etat} vue={vue} />
       <VisiteurAttend bureau={bureau} entreprise={e} />
       <a className="bouton large" href="#demandes-nouvelle">
-        Demander de l’argent
+        Demander un bon de caisse
       </a>
       <MonAvance bureau={bureau} entreprise={e} />
       <section className="pile">
-        <h2>Mes demandes</h2>
+        <h2>Mes bons de caisse</h2>
         <ListeDemandes
           demandes={[...miennes.filter(enCours), ...miennes.filter((d) => !enCours(d))].slice(0, 20)}
           entreprise={e}
           bureau={bureau}
-          vide="Vos demandes et leur réponse s’afficheront ici."
+          vide="Vos bons de caisse s’afficheront ici."
         />
       </section>
       <a href="#parametres">Paramètres et déconnexion</a>
@@ -200,8 +200,8 @@ export function resumesEntreprise(b: Bureau): Record<string, string> {
   const ouvertes = b.demandes.filter(enCours).length;
   const presents = b.visites.filter((v) => v.depart === null).length;
   return {
-    demandes: ouvertes > 0 ? `${ouvertes} en cours` : "Rien en attente",
-    caisse: departNote(b) ? formaterF(somme(b.soldes)) : "Où est l’argent",
+    demandes: ouvertes > 0 ? `${ouvertes} en cours` : "Aucun en cours",
+    caisse: departNote(b) ? formaterF(somme(b.soldes)) : "Caisses et banques",
     avances: b.avances.length > 0 ? pluriel(b.avances.length, "personne") : "Aucune en cours",
     visiteurs: `${presents} sur place`,
   };

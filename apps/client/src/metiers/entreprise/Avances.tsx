@@ -21,17 +21,17 @@ export function Avances({ etat }: PropsEcran) {
         <h1>Avances au personnel</h1>
         <p>
           {bureau.avances.length === 0
-            ? "Personne ne doit d’avance."
-            : `Encore à retenir : ${formaterF(bureau.avances.reduce((s, a) => s + a.reste, 0))}.`}
+            ? "Aucune avance en cours."
+            : `Reste à retenir : ${formaterF(bureau.avances.reduce((s, a) => s + a.reste, 0))}.`}
         </p>
       </div>
       {e.role === "comptable" ? (
         <a className="bouton large" href="#demandes-nouvelle">
-          Demander une avance pour quelqu’un
+          Demander une avance
         </a>
       ) : (
         <button className="bouton large" onClick={() => definirDonne(true)}>
-          Donner une avance
+          Accorder une avance
         </button>
       )}
       {bureau.avances.length > 0 && (
@@ -43,20 +43,18 @@ export function Avances({ etat }: PropsEcran) {
               {retient === a.id ? (
                 <Retenir avance={a} fermer={() => definirRetient(null)} />
               ) : (
-                <button className="bouton creux" aria-label={`Noter une retenue pour ${a.nom}`} onClick={() => definirRetient(a.id)}>
-                  Noter une retenue
+                <button className="bouton creux" aria-label={`Saisir une retenue pour ${a.nom}`} onClick={() => definirRetient(a.id)}>
+                  Saisir une retenue
                 </button>
               )}
             </li>
           ))}
         </ul>
       )}
-      {e.role === "proprietaire" && (
-        <p className="doux">En payant un salaire depuis la fiche d’une personne, Fiessou propose de lui-même la retenue.</p>
-      )}
+      {e.role === "proprietaire" && <p className="doux">La retenue est proposée sur le prochain bulletin de paie.</p>}
       {donnees.length > 0 && (
         <section className="pile">
-          <h2>Avances données</h2>
+          <h2>Avances accordées</h2>
           <ul className="liste">
             {donnees.map((d) => (
               <li key={d.id}>
@@ -85,7 +83,7 @@ function Retenir({ avance, fermer }: { avance: Bureau["avances"][number]; fermer
         e.preventDefault();
         const montant = entier(new FormData(e.currentTarget).get("montant"));
         void lancer(async () => {
-          if (montant === 0) throw new Error("Tapez le montant retenu.");
+          if (montant === 0) throw new Error("Indiquez le montant retenu.");
           if (montant > avance.reste) throw new Error(`${avance.nom} ne doit plus que ${formaterF(avance.reste)}.`);
           await noter("avance.retenue", { personne: { id: avance.id, nom: avance.nom }, montant });
           fermer();
@@ -118,12 +116,12 @@ function Donner({ bureau, entreprise, fermer }: { bureau: Bureau; entreprise: En
   const { enCours, erreur, lancer } = useAction();
   return (
     <>
-      <h1>Donner une avance</h1>
+      <h1>Accorder une avance</h1>
       {equipe.length === 0 ? (
         <p>Ajoutez d’abord votre personnel, dans Personnel.</p>
       ) : (
         <>
-          <ChoixCollegue titre="À qui ?" equipe={equipe} choisi={qui} choisir={definirQui} />
+          <ChoixCollegue titre="Bénéficiaire" equipe={equipe} choisi={qui} choisir={definirQui} />
           <label className="champ">
             Montant en F
             <input
@@ -134,7 +132,7 @@ function Donner({ bureau, entreprise, fermer }: { bureau: Bureau; entreprise: En
               onChange={(e) => definirMontant(entier(e.target.value))}
             />
           </label>
-          <h2>Payé avec quoi ?</h2>
+          <h2>Mode de règlement</h2>
           <Erreur texte={erreur} />
           <PayerAvec
             bureau={bureau}
@@ -142,8 +140,8 @@ function Donner({ bureau, entreprise, fermer }: { bureau: Bureau; entreprise: En
             occupe={enCours}
             payer={(moyen) =>
               void lancer(async () => {
-                if (!qui) throw new Error("Choisissez la personne.");
-                if (montant === 0) throw new Error("Tapez le montant.");
+                if (!qui) throw new Error("Choisissez le bénéficiaire.");
+                if (montant === 0) throw new Error("Indiquez le montant.");
                 const demande = {
                   demandeId: nouvelId(),
                   genre: "avance",

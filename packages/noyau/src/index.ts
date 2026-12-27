@@ -1,6 +1,13 @@
 export * from "./argent.ts";
 export { MOYENS, MOYENS_COMPTOIR, schemaLigne, type Ligne, type Moyen } from "./champs.ts";
+export * from "./calendrier.ts";
 export * from "./metiers/entreprise.ts";
+export type { Qui } from "./metiers/extension.ts";
+export * from "./metiers/bareme.ts";
+export * from "./metiers/factures.ts";
+export * from "./metiers/index.ts";
+export * from "./metiers/paie.ts";
+export * from "./metiers/presences.ts";
 export * from "./metiers/restaurant.ts";
 export * from "./depot.ts";
 export * from "./ids.ts";

@@ -2,6 +2,9 @@ import { z } from "zod";
 
 import { id, libelle, montant, moyen, quelquun, schemaLigne, type Ligne } from "./champs.ts";
 import { corpsEntreprise } from "./metiers/entreprise.ts";
+import { corpsFactures } from "./metiers/factures.ts";
+import { corpsPaie } from "./metiers/paie.ts";
+import { corpsPresences } from "./metiers/presences.ts";
 import { corpsRestaurant } from "./metiers/restaurant.ts";
 import { schemaTelephone } from "./telephone.ts";
 
@@ -70,6 +73,9 @@ const corps = {
   "credit.regle": z.object({ client: quelquun, montant: montant.min(1), moyen }),
   // Chaque métier apporte ses propres opérations.
   ...corpsEntreprise,
+  ...corpsPresences,
+  ...corpsPaie,
+  ...corpsFactures,
   ...corpsRestaurant,
 } as const;
 
@@ -89,6 +95,9 @@ export const schemaOperation = z.discriminatedUnion(
 /** Effet d'une opération sur le stock, article par article. */
 export function effetsStock(op: Operation): { articleId: string; ecart: number; suivi: boolean }[] {
   if (op.type === "stock.mouvement") return [{ articleId: op.corps.articleId, ecart: op.corps.ecart, suivi: true }];
-  if (op.type !== "vente") return [];
+  // Une facture sort la marchandise, son annulation la fait revenir.
+  if (op.type === "piece.annulee")
+    return op.corps.lignes.flatMap((l) => (l.articleId ? [{ articleId: l.articleId, ecart: l.quantite, suivi: false }] : []));
+  if (op.type !== "vente" && !(op.type === "piece.emise" && op.corps.genre === "facture")) return [];
   return op.corps.lignes.flatMap((l) => (l.articleId ? [{ articleId: l.articleId, ecart: -l.quantite, suivi: false }] : []));
 }

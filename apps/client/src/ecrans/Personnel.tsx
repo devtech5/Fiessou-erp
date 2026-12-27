@@ -67,7 +67,7 @@ export function Personnel({ vue }: { vue: Vue }) {
   return (
     <>
       <div className="serre">
-        <h1>Mon personnel</h1>
+        <h1>Personnel</h1>
         <p className="doux">Une seule fiche par personne, même si elle travaille dans plusieurs activités.</p>
       </div>
       <button
@@ -77,7 +77,7 @@ export function Personnel({ vue }: { vue: Vue }) {
           definirChoix("nouvelle");
         }}
       >
-        Ajouter une personne
+        Nouveau collaborateur
       </button>
       {groupes.map(([service, personnes]) => (
         <section key={service} className="pile">
@@ -196,7 +196,7 @@ function Salaire({ personne, payeur }: { personne: Personne; payeur: string }) {
         </form>
       ) : (
         <button className="bouton large" onClick={() => definirOuvert(true)}>
-          Noter un versement
+          Saisir un versement
         </button>
       )}
     </section>
@@ -274,7 +274,7 @@ function Fiche({
             {a.id in postes && (
               <div className="pile retrait">
                 <label className="champ">
-                  <span className="doux">Son poste chez {a.nom}</span>
+                  <span className="doux">Poste chez {a.nom}</span>
                   <input
                     required
                     pattern=".*\S.*"
@@ -286,7 +286,7 @@ function Fiche({
                 </label>
                 {grandeEntreprise(a) && (
                   <label className="champ">
-                    <span className="doux">Son service (facultatif)</span>
+                    <span className="doux">Service (facultatif)</span>
                     <input
                       list="services"
                       maxLength={80}
@@ -297,7 +297,7 @@ function Fiche({
                   </label>
                 )}
                 <fieldset>
-                  <legend className="doux">Peut-elle ouvrir l’application ?</legend>
+                  <legend className="doux">Accès à l’application</legend>
                   {[null, ...accesPour(a)].map((acces) => (
                     <label key={acces ?? "non"} className="option">
                       <input
@@ -307,7 +307,7 @@ function Fiche({
                         onChange={() => definirPostes({ ...postes, [a.id]: { ...postes[a.id]!, acces } })}
                       />
                       <span>
-                        {acces ? ACCES[acces].nom : "Non"}
+                        {acces ? ACCES[acces].nom : "Aucun accès"}
                         {acces && <span className="doux bloc">{ACCES[acces].detail}</span>}
                       </span>
                     </label>
@@ -326,7 +326,7 @@ function Fiche({
       {choisies.length > 1 && (
         <fieldset>
           <legend>
-            <h2>Qui paie son salaire ?</h2>
+            <h2>Employeur payeur</h2>
           </legend>
           {choisies.map((a) => (
             <label key={a.id} className="option">
@@ -337,7 +337,7 @@ function Fiche({
         </fieldset>
       )}
       <label className="champ">
-        Salaire par mois en F (facultatif)
+        Salaire mensuel brut en F (facultatif)
         <input name="salaire" inputMode="numeric" autoComplete="off" defaultValue={personne?.salaire ?? ""} />
       </label>
       {choisies.some((a) => postes[a.id]!.acces) && (

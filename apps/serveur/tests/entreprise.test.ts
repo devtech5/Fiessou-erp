@@ -1,46 +1,15 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { Depot, nouvelId, synchroniser, type Acces, type Compte, type Corps, type Envoi, type Reponse } from "@fiessou/noyau";
+import { Depot, nouvelId, type Corps } from "@fiessou/noyau";
 
 import { baseMemoire } from "../../../packages/noyau/tests/aide.ts";
-import { codes, compteVerifie, navigateur, ouvrirApplication, type Application } from "./aide.ts";
+import { ouvrirApplication, type Application } from "./aide.ts";
+import { societe } from "./societe.ts";
 
 let app: Application;
 beforeAll(async () => {
   app = await ouvrirApplication();
 }, 60_000);
-
-let suite = 0;
-/** Une société avec son patron, et un appareil par personne. */
-async function societe() {
-  const patron = await compteVerifie(app);
-  const id = nouvelId();
-  await patron.appeler(`/entreprises/${id}`, { nom: "Lagune Services", metier: "bureau", taille: "entreprise" }, "PUT");
-  const depot = await Depot.ouvrir(baseMemoire());
-  const synchro = () => synchroniser(depot, (x) => patron.synchro(id, x));
-  await synchro();
-
-  const embaucher = async (nom: string, acces: Acces, service: string | null = null) => {
-    const personneId = nouvelId();
-    const telephone = `+22505${String(++suite).padStart(8, "0")}`;
-    const fiche = { nom, telephone, affectations: [{ entrepriseId: id, poste: nom, service, acces }], payeePar: id, salaire: 150_000 };
-    expect((await patron.appeler(`/personnel/${personneId}`, fiche, "PUT")).status).toBe(200);
-    const n = navigateur(app);
-    await n.appeler("/auth/phone-number/send-otp", { phoneNumber: telephone });
-    expect((await n.appeler("/auth/phone-number/verify", { phoneNumber: telephone, code: codes.get(telephone) })).status).toBe(200);
-    const sien = await Depot.ouvrir(baseMemoire());
-    const envoyer = async (envoi: Envoi) => {
-      const r = await n.appeler(`/entreprises/${id}/synchro`, envoi);
-      if (!r.ok) throw new Error(String(r.status));
-      return (await r.json()) as Reponse;
-    };
-    const synchroSienne = () => synchroniser(sien, envoyer);
-    await synchroSienne();
-    const compte = async () => (await (await n.appeler("/compte")).json()) as Compte;
-    return { moi: { id: personneId, nom }, depot: sien, synchro: synchroSienne, envoyer, compte };
-  };
-  return { id, patron, depot, synchro, embaucher };
-}
 
 const demande = (demandeur: { id: string; nom: string }, plus: Partial<Corps<"demande.faite">> = {}): Corps<"demande.faite"> => ({
   demandeId: nouvelId(),
@@ -61,7 +30,7 @@ const paiement = (d: Corps<"demande.faite">): Corps<"demande.payee"> => ({
 
 describe("demandes d'argent", () => {
   it("va de l'employé à la direction, puis à la comptable, et devient une dépense", async () => {
-    const s = await societe();
+    const s = await societe(app);
     const serge = await s.embaucher("Serge", "employe", "Transport");
     const nadege = await s.embaucher("Nadège", "comptable", "Comptabilité");
     const d = demande(serge.moi, { detail: "Livraison Bouaké" });
@@ -69,11 +38,11 @@ describe("demandes d'argent", () => {
     await serge.synchro();
     await s.synchro();
     expect((await s.depot.etat(0)).bureau!.demandes).toMatchObject([
-      { demandeur: { nom: "Serge" }, service: "Transport", montant: 75_000, statut: "attente", numero: expect.stringMatching(/^D/) },
+      { demandeur: { nom: "Serge" }, service: "Transport", montant: 75_000, statut: "attente", numero: expect.stringMatching(/^BC/) },
     ]);
     // La comptable ne peut pas payer avant la décision, ni décider elle-même.
     await nadege.synchro();
-    await expect(nadege.depot.ajouter("demande.payee", paiement(d))).rejects.toThrow("pas validé");
+    await expect(nadege.depot.ajouter("demande.payee", paiement(d))).rejects.toThrow("pas encore approuvé");
     const decision = { demandeId: d.demandeId, demandeur: serge.moi, accord: true };
     await expect(nadege.depot.ajouter("demande.decidee", decision)).rejects.toThrow("accès");
 
@@ -95,7 +64,7 @@ describe("demandes d'argent", () => {
   });
 
   it("n'accepte qu'une décision et qu'un paiement, même pris hors ligne", async () => {
-    const s = await societe();
+    const s = await societe(app);
     const serge = await s.embaucher("Serge", "employe");
     const awa = await s.embaucher("Awa", "gerant");
     const nadege = await s.embaucher("Nadège", "comptable");
@@ -121,7 +90,7 @@ describe("demandes d'argent", () => {
   });
 
   it("ne montre à un employé que ses demandes, et refuse qu'il demande pour un autre", async () => {
-    const s = await societe();
+    const s = await societe(app);
     const serge = await s.embaucher("Serge", "employe");
     const mariam = await s.embaucher("Mariam", "employe");
     await mariam.depot.ajouter("demande.faite", demande(mariam.moi, { genre: "avance", motif: "Avance sur salaire" }));
@@ -141,19 +110,19 @@ describe("demandes d'argent", () => {
   });
 
   it("personne ne valide sa propre demande, sauf le propriétaire", async () => {
-    const s = await societe();
+    const s = await societe(app);
     const awa = await s.embaucher("Awa", "gerant");
     const d = demande(awa.moi);
     await awa.depot.ajouter("demande.faite", d);
     await expect(awa.depot.ajouter("demande.decidee", { demandeId: d.demandeId, demandeur: awa.moi, accord: true })).rejects.toThrow(
-      "sa propre demande",
+      "son propre bon",
     );
   });
 });
 
 describe("avances et visiteurs", () => {
   it("suit une avance jusqu'à sa retenue sur le salaire", async () => {
-    const s = await societe();
+    const s = await societe(app);
     const serge = await s.embaucher("Serge", "employe");
     await s.synchro();
     const d = demande(serge.moi, { genre: "avance", motif: "Avance sur salaire", montant: 50_000 });
@@ -172,7 +141,7 @@ describe("avances et visiteurs", () => {
   });
 
   it("montre le registre au gardien, et son visiteur à l'employé", async () => {
-    const s = await societe();
+    const s = await societe(app);
     const adama = await s.embaucher("Adama", "gardien");
     const serge = await s.embaucher("Serge", "employe");
     const mariam = await s.embaucher("Mariam", "employe");
@@ -189,7 +158,7 @@ describe("avances et visiteurs", () => {
   });
 
   it("un employé ne retient aucun article en stock", async () => {
-    const s = await societe();
+    const s = await societe(app);
     const articleId = nouvelId();
     await s.depot.ajouter("article.enregistre", { articleId, nom: "Ramette", prix: 3000, retire: false });
     await s.depot.ajouter("stock.mouvement", { articleId, ecart: 6, motif: "entree" });
