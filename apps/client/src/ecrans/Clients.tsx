@@ -33,8 +33,8 @@ export function Clients({ etat }: PropsEcran) {
   return (
     <>
       <div className="serre">
-        <h1>Mes clients</h1>
-        {du > 0 && <p>On vous doit {formaterF(du)}.</p>}
+        <h1>Clients</h1>
+        {du > 0 && <p>Créances en cours : {formaterF(du)}</p>}
       </div>
       <button className="bouton large" onClick={() => definirChoix("nouveau")}>
         Ajouter un client
@@ -55,7 +55,7 @@ export function Clients({ etat }: PropsEcran) {
             <li key={c.id}>
               <div className="pousse">
                 {c.nom}
-                <p className="doux">{c.depuis ? `Doit depuis le ${date(c.depuis)}` : (c.telephone ?? "Ne doit rien")}</p>
+                <p className="doux">{c.depuis ? `Créance depuis le ${date(c.depuis)}` : (c.telephone ?? "Aucune créance")}</p>
               </div>
               {c.du > 0 && <b>{formaterF(c.du)}</b>}
               <button className="bouton creux" aria-label={`Ouvrir ${c.nom}`} onClick={() => definirChoix(c.id)}>
@@ -96,13 +96,13 @@ function Fiche({ client, entreprise, fermer }: { client: Client; entreprise: str
               target="_blank"
               rel="noreferrer"
             >
-              Rappeler sur WhatsApp
+              Relancer sur WhatsApp
             </a>
           )}
         </>
       )}
       <section className="pile">
-        <h2>Ses achats</h2>
+        <h2>Historique des achats</h2>
         {historique.length === 0 ? (
           <p className="doux">Aucun achat à son nom.</p>
         ) : (
@@ -149,7 +149,7 @@ function Paiement({ client }: { client: Client }) {
         });
       }}
     >
-      <h2>Doit {formaterF(client.du)}. Combien paie ce client ?</h2>
+      <h2>Solde dû : {formaterF(client.du)}. Nouveau règlement</h2>
       <label className="champ">
         Montant en F
         <input className="montant" name="montant" inputMode="numeric" autoComplete="off" defaultValue={client.du} required />
@@ -253,7 +253,7 @@ export function ChoixClient({
         <ChampsClient client={null} />
         <Erreur texte={erreur} />
         <button className="bouton large" disabled={occupe || enCours}>
-          Noter le crédit
+          Enregistrer le crédit
         </button>
         {clients.length > 0 && (
           <button type="button" className="lien" onClick={() => definirNouveau(false)}>
@@ -278,7 +278,7 @@ export function ChoixClient({
         {chercher(clients, recherche).map((c) => (
           <button key={c.id} disabled={occupe} onClick={() => choisir({ id: c.id, nom: c.nom })}>
             {c.nom}
-            {c.du > 0 && <span className="doux">Doit déjà {formaterF(c.du)}</span>}
+            {c.du > 0 && <span className="doux">Solde dû : {formaterF(c.du)}</span>}
           </button>
         ))}
       </div>

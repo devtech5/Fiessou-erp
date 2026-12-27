@@ -28,7 +28,7 @@ export function Reservations({ etat }: PropsEcran) {
     <>
       <h1>Réservations</h1>
       <button className="bouton large" onClick={() => definirChoix("nouvelle")}>
-        Noter une réservation
+        Nouvelle réservation
       </button>
       <Erreur texte={erreur} />
       {reservations.length === 0 && (
@@ -71,7 +71,7 @@ export function Reservations({ etat }: PropsEcran) {
                   </>
                 ) : (
                   <>
-                    <span className="doux">{r.etat === "arrivee" ? "Arrivé" : "Pas venu"}</span>
+                    <span className="doux">{r.etat === "arrivee" ? "Arrivé" : "Absent"}</span>
                     <button className="lien" disabled={enCours} onClick={() => void venue(r, "attendue")}>
                       Remettre en attente
                     </button>
@@ -152,11 +152,11 @@ function Fiche({ reservation, etat, fermer }: { reservation: Reservation | null;
         </datalist>
       </label>
       <label className="champ">
-        Son numéro (facultatif)
+        Téléphone (facultatif)
         <input type="tel" value={telephone} onChange={(e) => definirTelephone(e.target.value)} autoComplete="off" />
       </label>
       <div className="champ">
-        <span id="combien">Combien de personnes ?</span>
+        <span id="combien">Nombre de couverts</span>
         <div className="compteur" role="group" aria-labelledby="combien">
           <button type="button" aria-label="Une personne de moins" disabled={combien <= 1} onClick={() => definirCombien(combien - 1)}>
             −
@@ -186,7 +186,7 @@ function Fiche({ reservation, etat, fermer }: { reservation: Reservation | null;
       {debut !== null && (
         <fieldset>
           <legend>
-            <h2>Quelle table ?</h2>
+            <h2>Table</h2>
           </legend>
           {libres.length === 0 && (
             <p className="doux">
@@ -236,7 +236,7 @@ function Fiche({ reservation, etat, fermer }: { reservation: Reservation | null;
           )}
           <div className="rang">
             <button type="button" className="bouton creux pousse" disabled={enCours} onClick={() => void finir("absente")}>
-              Il n’est pas venu
+              Client absent
             </button>
             <button type="button" className="bouton creux pousse" disabled={enCours} onClick={() => void finir("annulee")}>
               Annuler la réservation

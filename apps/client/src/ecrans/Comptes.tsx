@@ -73,18 +73,18 @@ export function Comptes({ etat }: PropsEcran) {
         </button>
       </div>
       <section className="caisse">
-        <span>Encaissé moins dépensé</span>
+        <span>Solde de la période</span>
         <b>{formaterF(b.reste)}</b>
       </section>
-      <Tableau titre="Encaissé" total={b.encaisse} lignes={b.parMoyen} vide="Rien d’encaissé sur cette période." />
-      <Tableau titre="Dépensé" total={b.depense} lignes={b.parMotif} vide="Aucune dépense sur cette période." />
+      <Tableau titre="Recettes" total={b.encaisse} lignes={b.parMoyen} vide="Aucune recette sur cette période." />
+      <Tableau titre="Dépenses" total={b.depense} lignes={b.parMotif} vide="Aucune dépense sur cette période." />
       {(b.aCredit > 0 || du > 0) && (
         <section className="serre">
-          <h2>Crédits</h2>
-          {b.aCredit > 0 && <p>Vendu à crédit sur cette période : {formaterF(b.aCredit)}.</p>}
+          <h2>Créances clients</h2>
+          {b.aCredit > 0 && <p>Ventes à crédit de la période : {formaterF(b.aCredit)}.</p>}
           {du > 0 && (
             <p>
-              On vous doit {formaterF(du)} en tout. <a href="#clients">Voir qui</a>
+              Créances en cours : {formaterF(du)}. <a href="#clients">Voir les clients</a>
             </p>
           )}
         </section>
@@ -92,7 +92,7 @@ export function Comptes({ etat }: PropsEcran) {
       {ecritures && ecritures.length > 0 && (
         <>
           <button className="bouton creux large" onClick={telecharger}>
-            Télécharger pour Excel
+            Exporter vers Excel
           </button>
           <details>
             <summary>Voir les {ecritures.length} lignes</summary>
@@ -103,7 +103,7 @@ export function Comptes({ etat }: PropsEcran) {
                     {e.libelle}
                     <p className="doux">
                       {date(e.le)} à {heure(e.le)}, {e.moyen}
-                      {e.auteur && `, noté par ${e.auteur}`}
+                      {e.auteur && `, saisi par ${e.auteur}`}
                     </p>
                   </div>
                   <b>

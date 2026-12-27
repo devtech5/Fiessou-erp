@@ -20,7 +20,7 @@ export function Carte({ etat }: PropsEcran) {
   return (
     <>
       <div className="entre">
-        <h1>Le menu</h1>
+        <h1>Menu</h1>
         {gestion && plats.length > 0 && (
           <button className="bouton" onClick={() => definirChoix("nouveau")}>
             Ajouter un plat
@@ -32,7 +32,7 @@ export function Carte({ etat }: PropsEcran) {
           <p>Ajoutez vos plats et vos boissons, avec leur photo et leur prix. Prenez la photo avec votre téléphone.</p>
           {gestion && (
             <button className="bouton large" onClick={() => definirChoix("nouveau")}>
-              Ajouter mon premier plat
+              Ajouter un plat
             </button>
           )}
         </>
@@ -136,7 +136,7 @@ function Fiche({ plat, fermer }: { plat: Plat | null; fermer: () => void }) {
       </label>
       <fieldset>
         <legend>
-          <h2>Dans quelle partie du menu ?</h2>
+          <h2>Rubrique</h2>
         </legend>
         <div className="pastilles larges">
           {[...new Set([...RUBRIQUES, rubrique])].map((r) => (
@@ -148,7 +148,7 @@ function Fiche({ plat, fermer }: { plat: Plat | null; fermer: () => void }) {
       </fieldset>
       <fieldset key={rubrique}>
         <legend>
-          <h2>Qui le prépare ?</h2>
+          <h2>Poste de préparation</h2>
         </legend>
         {(Object.keys(POSTES) as Poste[]).map((p) => (
           <label key={p} className="option">

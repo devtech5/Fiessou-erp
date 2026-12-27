@@ -41,13 +41,13 @@ export function Vendre({ etat }: PropsEcran) {
         retour={() => definirPaie(false)}
         texteRetour="Modifier la vente"
         suite={recommencer}
-        texteSuite="Vente suivante"
+        texteSuite="Nouvelle vente"
       />
     );
 
   return (
     <>
-      <h1>{clavier ? "Quel montant ?" : ouvert ? ouvert.nom : "Que vendez-vous ?"}</h1>
+      <h1>{clavier ? "Montant de la vente" : ouvert ? ouvert.nom : "Nouvelle vente"}</h1>
       {!clavier && ouvert && (
         <>
           <p className="doux">Choisissez la pointure ou la taille. {formaterF(ouvert.prix)}</p>
@@ -115,7 +115,7 @@ export function Vendre({ etat }: PropsEcran) {
       )}
       {etat.articles.length > 0 && (
         <button className="lien" onClick={() => definirClavier(!clavier)}>
-          {clavier ? "Choisir dans mes articles" : "Taper un montant"}
+          {clavier ? "Choisir un article" : "Montant libre"}
         </button>
       )}
       <div className="colle">
@@ -146,7 +146,7 @@ function Tuile({
       <button className={n > 0 ? "pris" : ""} onClick={() => ajuster(1)}>
         <strong>{n > 0 ? `${n} × ${titre}` : titre}</strong>
         {prix !== undefined && <span>{formaterF(prix)}</span>}
-        {reste !== null && <span className="doux">{reste > 0 ? `${reste} à vendre ici` : "Stock fini ici"}</span>}
+        {reste !== null && <span className="doux">{reste > 0 ? `${reste} en stock ici` : "Rupture de stock"}</span>}
       </button>
       {n > 0 && (
         <button className="moins" onClick={() => ajuster(-1)}>

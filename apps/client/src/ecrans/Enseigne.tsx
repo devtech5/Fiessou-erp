@@ -82,7 +82,7 @@ export function MaMarque({ etat, enseigne }: PropsEcran) {
         }}
       >
         <div className="serre">
-          <h1>Mon logo et mes couleurs</h1>
+          <h1>Identité visuelle</h1>
           <p className="doux">Vous et votre personnel les verrez partout, dès l’écran de connexion.</p>
         </div>
         <div className="vitrine">

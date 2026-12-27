@@ -56,7 +56,7 @@ export function Encaisser({
   return (
     <>
       <div className="serre">
-        <h1>{credit ? "Qui vous doit cet argent ?" : "Comment le client paie ?"}</h1>
+        <h1>{credit ? "Vente à crédit : quel client ?" : "Mode de règlement"}</h1>
         <p className="total">{formaterF(total)}</p>
       </div>
       {refus && (
@@ -113,12 +113,12 @@ function Finie({
   return (
     <>
       <div className="message bien" role="status">
-        <h1>Vente notée</h1>
+        <h1>Vente enregistrée</h1>
         <p>{formaterF(total)}</p>
       </div>
       {especes && (
         <section className="pile">
-          <h2>{donne === null ? "Le client donne combien ?" : `À rendre : ${formaterF(donne - total)}`}</h2>
+          <h2>{donne === null ? "Montant reçu" : `Monnaie à rendre : ${formaterF(donne - total)}`}</h2>
           <div className="choix">
             {billetsPour(total).map((b) => (
               <button key={b} aria-pressed={donne === b} onClick={() => definirDonne(b)}>

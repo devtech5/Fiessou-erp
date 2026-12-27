@@ -15,9 +15,9 @@ export function Articles({ etat }: PropsEcran) {
   if (rayon) return <Fiche key={rayon.cle} rayon={rayon} fermer={fermer} />;
   return (
     <>
-      <h1>Mes articles</h1>
+      <h1>Stock</h1>
       <button className="bouton large" onClick={() => definirChoix("nouveau")}>
-        Ajouter un article
+        Nouvel article
       </button>
       {rayons.length === 0 ? (
         <p className="doux">Vous pouvez aussi vendre sans article, en tapant juste le montant.</p>
@@ -94,7 +94,7 @@ function Nouveau({ fermer }: { fermer: () => void }) {
       <NomEtPrix />
       <fieldset>
         <legend>
-          <h2>A-t-il des pointures ou des tailles ?</h2>
+          <h2>Pointures ou tailles</h2>
         </legend>
         {(Object.keys(GENRES) as (keyof typeof GENRES)[]).map((g) => (
           <label key={g} className="option">
@@ -116,14 +116,14 @@ function Nouveau({ fermer }: { fermer: () => void }) {
       )}
       {genre === "sans" ? (
         <label className="champ">
-          Combien en avez-vous ? (facultatif)
+          Stock initial (facultatif)
           <input name="stock-" inputMode="numeric" autoComplete="off" />
         </label>
       ) : (
         choisies.length > 0 && (
           <fieldset>
             <legend>
-              <h2>Combien de chaque ? (facultatif)</h2>
+              <h2>Stock initial (facultatif)</h2>
             </legend>
             <div className="quantites">
               {choisies.map((v) => (
@@ -238,8 +238,8 @@ function Fiche({ rayon, fermer }: { rayon: Rayon; fermer: () => void }) {
       <Erreur texte={erreur} />
       <form className="pile" onSubmit={bouger}>
         <div className="serre">
-          <h2>{rayon.articles.some((a) => a.suivi) ? resumeStock(rayon) : "Stock pas encore compté"}</h2>
-          {reserve > 0 && <p className="doux">Dont {reserve} gardés pour vos autres appareils.</p>}
+          <h2>{rayon.articles.some((a) => a.suivi) ? resumeStock(rayon) : "Stock non inventorié"}</h2>
+          {reserve > 0 && <p className="doux">Dont {reserve} réservés à vos autres caisses.</p>}
         </div>
         <div className={modeleId ? "quantites" : ""}>
           {articles.map((a) => (
@@ -252,11 +252,11 @@ function Fiche({ rayon, fermer }: { rayon: Rayon; fermer: () => void }) {
         <div className="rang">
           {compte && (
             <button className="bouton creux pousse" value="entree" disabled={enCours}>
-              J’en ai reçu
+              Entrée en stock
             </button>
           )}
           <button className="bouton creux pousse" value="comptage" disabled={enCours}>
-            J’ai compté
+            Inventaire
           </button>
         </div>
       </form>
@@ -284,7 +284,7 @@ function Fiche({ rayon, fermer }: { rayon: Rayon; fermer: () => void }) {
           void enregistrer(String(f.get("nom")), entier(f.get("prix")));
         }}
       >
-        <h2>Nom et prix</h2>
+        <h2>Désignation et prix</h2>
         <NomEtPrix rayon={rayon} />
         <button className="bouton creux" disabled={enCours}>
           Enregistrer
@@ -295,7 +295,7 @@ function Fiche({ rayon, fermer }: { rayon: Rayon; fermer: () => void }) {
           Retour
         </button>
         <button className="lien" disabled={enCours} onClick={() => void enregistrer(rayon.nom, rayon.prix, true)}>
-          Ne plus vendre cet article
+          Retirer de la vente
         </button>
       </div>
     </>

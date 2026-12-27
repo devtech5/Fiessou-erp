@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 
-import { modulesPour, peutEntrer, type Enseigne, type Entreprise } from "@fiessou/noyau";
+import { modulesPour, parGroupe, peutEntrer, type Enseigne, type Entreprise } from "@fiessou/noyau";
 
 import { Acces } from "./ecrans/Acces.tsx";
 import { Activites } from "./ecrans/Activites.tsx";
@@ -8,6 +8,7 @@ import { Articles } from "./ecrans/Articles.tsx";
 import { Clients } from "./ecrans/Clients.tsx";
 import { Comptes } from "./ecrans/Comptes.tsx";
 import { Embleme, MaMarque, Signature } from "./ecrans/Enseigne.tsx";
+import { Definition } from "./ecrans/Modules.tsx";
 import { Depense, Jour } from "./ecrans/Jour.tsx";
 import { Activite, MonCompte, Parametres, Synchro } from "./ecrans/Parametres.tsx";
 import { Personnel } from "./ecrans/Personnel.tsx";
@@ -172,15 +173,23 @@ function Cadre({
           <a href="#" aria-current={actif === "" ? "page" : undefined}>
             Accueil
           </a>
-          {modulesPour(entreprise).map((m) => (
-            <a key={m.cle} href={`#${m.cle}`} aria-current={actif === m.cle ? "page" : undefined}>
-              {m.nom}
-            </a>
+          {parGroupe(modulesPour(entreprise)).map(({ groupe, modules }) => (
+            <Fragment key={groupe}>
+              {groupe && <h2>{groupe}</h2>}
+              {modules.map((m) => (
+                <a key={m.cle} href={`#${m.cle}`} aria-current={actif === m.cle ? "page" : undefined}>
+                  {m.nom}
+                </a>
+              ))}
+            </Fragment>
           ))}
           <Signature />
         </nav>
       )}
-      <main className="pile">{children}</main>
+      <main className="pile">
+        {children}
+        {entreprise && <Definition module={modulesPour(entreprise).find((m) => m.cle === actif)} />}
+      </main>
       <div role="status">{barre && <p className={vue.enLigne ? "barre verte" : "barre"}>{barre}</p>}</div>
     </div>
   );

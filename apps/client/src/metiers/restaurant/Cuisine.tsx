@@ -63,7 +63,7 @@ export function Cuisine({ etat }: PropsEcran) {
                 ))}
               </ul>
               <button className="bouton large" disabled={enCours} onClick={() => changer(bonId, "pret")}>
-                C’est prêt
+                Prêt
               </button>
             </section>
           );

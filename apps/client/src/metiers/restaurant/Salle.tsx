@@ -28,7 +28,7 @@ export function Salle({ etat }: PropsEcran) {
   return (
     <>
       <div className="entre">
-        <h1>La salle</h1>
+        <h1>Salle</h1>
         {gestion && <a href="#plan">Modifier le plan</a>}
       </div>
       <ul className="legende">
@@ -82,7 +82,7 @@ function Depart({ gestion, vide }: { gestion: boolean; vide: boolean }) {
   return (
     <>
       <div className="serre">
-        <h1>Votre salle, table par table</h1>
+        <h1>Plan de salle</h1>
         <p>
           {gestion
             ? "Répondez à quelques questions et le plan se dessine tout seul."
@@ -92,7 +92,7 @@ function Depart({ gestion, vide }: { gestion: boolean; vide: boolean }) {
       {gestion && (
         <>
           <a className="bouton large" href="#plan">
-            Dessiner ma salle
+            Créer le plan de salle
           </a>
           {vide && (
             <button className="bouton creux large" disabled={enCours} onClick={() => void lancer(remplirExemple)}>

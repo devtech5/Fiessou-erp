@@ -127,7 +127,7 @@ export function Commande({ etat, argument }: PropsEcran) {
     const libres = tables.filter((t) => !lignes.some((l) => l.tableId === t.id));
     return (
       <div className="etroit pile">
-        <h1>Vers quelle table ?</h1>
+        <h1>Transférer la commande</h1>
         <div className="choix">
           {libres.map((t) => (
             <button
@@ -227,7 +227,7 @@ function Suivi({
                   )}
                   {aAnnuler === l.id && (
                     <div className="message pleine">
-                      <p>Pourquoi l’annuler ?</p>
+                      <p>Motif de l’annulation</p>
                       <div className="rang">
                         {["Erreur de commande", "Le client a changé d’avis", "Plat épuisé"].map((motif) => (
                           <button
@@ -250,7 +250,7 @@ function Suivi({
             </ul>
             {etat === "pret" && (
               <button className="bouton" disabled={enCours} onClick={() => void lancer(() => noter("bon.etat", { bonId, etat: "servi" }))}>
-                C’est servi
+                Marquer servi
               </button>
             )}
           </section>
@@ -267,7 +267,7 @@ function Suivi({
       )}
       {deplacer && dues.length > 0 && (
         <button className="lien" onClick={deplacer}>
-          Changer de table
+          Transférer la table
         </button>
       )}
     </div>
@@ -319,7 +319,7 @@ function Menu({
           void lancer(() => envoyer(choix));
         }}
       >
-        <h1>{titre} : c’est bien ça ?</h1>
+        <h1>{titre} : vérifiez la commande</h1>
         {nom && (
           <label className="champ">
             Nom du client
@@ -402,7 +402,7 @@ function Menu({
       </ul>
       <div className="colle">
         <button className="bouton large" disabled={nombre === 0} onClick={() => definirRelire(true)}>
-          {nombre === 0 ? "Touchez les plats demandés" : `Relire la commande (${nombre})`}
+          {nombre === 0 ? "Choisissez les plats" : `Relire la commande (${nombre})`}
         </button>
       </div>
     </>
@@ -432,7 +432,7 @@ function Addition({
     <div className="etroit pile">
       <div className="serre">
         <h1>Addition, {titre}</h1>
-        <p className="doux">Chacun paie sa part ? Décochez ce que cette personne ne paie pas.</p>
+        <p className="doux">Addition séparée : décochez ce que cette personne ne règle pas.</p>
       </div>
       <ul className="liste">
         {lignes.map((l) => (

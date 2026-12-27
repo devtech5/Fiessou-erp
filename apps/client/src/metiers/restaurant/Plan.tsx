@@ -45,7 +45,7 @@ function Questions({ anciennes, occupee, fini }: { anciennes: TableSalle[]; occu
       }}
     >
       <div className="serre">
-        <h1>Décrivez votre salle</h1>
+        <h1>Plan de salle</h1>
         <p className="doux">Nous dessinons le plan. Vous pourrez ensuite déplacer chaque table et changer ses chaises.</p>
       </div>
       {zones.map((z, i) => (
@@ -171,7 +171,7 @@ function Dessin({ tables, occupees, refaire }: { tables: TableSalle[]; occupees:
     <>
       <div className="entre">
         <div className="serre">
-          <h1>Le plan de la salle</h1>
+          <h1>Plan de salle</h1>
           <p className="doux">Glissez une table pour la déplacer. Touchez-la pour la changer.</p>
         </div>
         <a className="bouton" href="#salle">

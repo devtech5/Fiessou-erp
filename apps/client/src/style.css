@@ -169,6 +169,8 @@ label:has(> .cache:focus-visible) { outline: 3px solid var(--orange); outline-of
 input[type="color"] { width: 46px; min-height: 46px; padding: 4px; }
 .qr { width: 190px; justify-self: center; }
 .qr svg { display: block; width: 100%; border-radius: 10px; }
+.definition { font-size: 14px; color: var(--doux); }
+.cote h2 { font-size: 13px; color: var(--doux); padding: 12px 14px 0; }
 .cote { display: none; }
 @media (min-width: 900px) {
   .avec-cote { display: grid; grid-template-columns: 240px 1fr; align-items: start; }
