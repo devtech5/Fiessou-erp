@@ -1,14 +1,19 @@
 import { useState, type FormEvent } from "react";
 
-import { comparerVariantes, formaterF, nouvelId, POINTURES, TAILLES_VETEMENT } from "@fiessou/noyau";
+import { avecNegoce, comparerVariantes, formaterF, nouvelId, POINTURES, TAILLES_VETEMENT } from "@fiessou/noyau";
 
 import { noterTout } from "../magasin.ts";
 import { entier, Erreur, useAction, type PropsEcran } from "../outils.tsx";
-import { enRayons, type Rayon } from "../rayon.ts";
+import { Bareme, FicheDetaillee } from "../metiers/negoce/FicheDetaillee.tsx";
+import { chercherArticles, enRayons, sousSeuil, type Rayon } from "../rayon.ts";
 
 export function Articles({ etat }: PropsEcran) {
   const [choix, definirChoix] = useState<string | null>(null);
+  const [recherche, definirRecherche] = useState("");
+  const [aRacheter, definirARacheter] = useState(false);
+  const bas = etat.articles.filter(sousSeuil);
   const rayons = enRayons(etat.articles);
+  const montres = enRayons(chercherArticles(aRacheter ? bas : etat.articles, recherche));
   const rayon = rayons.find((r) => r.cle === choix);
   const fermer = () => definirChoix(null);
   if (choix === "nouveau") return <Nouveau fermer={fermer} />;
@@ -19,17 +24,31 @@ export function Articles({ etat }: PropsEcran) {
       <button className="bouton large" onClick={() => definirChoix("nouveau")}>
         Nouvel article
       </button>
+      {etat.articles.length > 8 && (
+        <label className="champ">
+          Nom, référence ou code-barres
+          <input type="search" value={recherche} onChange={(e) => definirRecherche(e.target.value)} autoComplete="off" />
+        </label>
+      )}
+      {bas.length > 0 && (
+        <button className="lien" aria-pressed={aRacheter} onClick={() => definirARacheter(!aRacheter)}>
+          {aRacheter ? "Voir tous les articles" : `Voir les articles à racheter (${bas.length})`}
+        </button>
+      )}
+      {rayons.length > 0 && montres.length === 0 && <p className="doux">Aucun article ne correspond.</p>}
       {rayons.length === 0 ? (
         <p className="doux">Vous pouvez aussi vendre sans article, en tapant juste le montant.</p>
       ) : (
         <ul className="liste">
-          {rayons.map((r) => (
+          {montres.map((r) => (
             <li key={r.cle}>
               <div className="pousse">
                 {r.nom}
                 <p className="doux">
-                  {formaterF(r.prix)}, {resumeStock(r)}
+                  {[r.articles[0]!.detail?.reference, r.articles[0]!.detail?.marque, formaterF(r.prix), resumeStock(r)].filter(Boolean).join(", ")}
                 </p>
+                {r.articles.some((a) => a.perime > 0) && <span className="etat attente">Périmé en stock</span>}
+                {r.articles.some(sousSeuil) && <span className="etat attente">À racheter</span>}
               </div>
               <button className="bouton creux" aria-label={`Ouvrir ${r.nom}`} onClick={() => definirChoix(r.cle)}>
                 Ouvrir
@@ -38,6 +57,7 @@ export function Articles({ etat }: PropsEcran) {
           ))}
         </ul>
       )}
+      {rayons.length > 0 && avecNegoce(etat.entreprise!) && <Bareme etat={etat} />}
     </>
   );
 }
@@ -182,7 +202,8 @@ function Fiche({ rayon, fermer }: { rayon: Rayon; fermer: () => void }) {
   const [ajout, definirAjout] = useState<string[] | null>(null);
   const { articles, modeleId } = rayon;
   const compte = articles.some((a) => a.suivi);
-  const reserve = articles.reduce((s, a) => s + (a.suivi ? Math.max(0, a.stock - a.disponible) : 0), 0);
+  const reserve = articles.reduce((s, a) => s + (a.suivi ? Math.max(0, a.stock - a.disponible - a.perime) : 0), 0);
+  const perime = articles.reduce((s, a) => s + a.perime, 0);
 
   const enregistrer = (nom: string, prix: number, retire = false) =>
     lancer(async () => {
@@ -239,6 +260,11 @@ function Fiche({ rayon, fermer }: { rayon: Rayon; fermer: () => void }) {
       <form className="pile" onSubmit={bouger}>
         <div className="serre">
           <h2>{rayon.articles.some((a) => a.suivi) ? resumeStock(rayon) : "Stock non inventorié"}</h2>
+          {perime > 0 && (
+            <p className="doux">
+              Dont {perime} {perime > 1 ? "périmés, qui ne se vendent" : "périmé, qui ne se vend"} pas.
+            </p>
+          )}
           {reserve > 0 && <p className="doux">Dont {reserve} réservés à vos autres caisses.</p>}
         </div>
         <div className={modeleId ? "quantites" : ""}>
@@ -290,6 +316,7 @@ function Fiche({ rayon, fermer }: { rayon: Rayon; fermer: () => void }) {
           Enregistrer
         </button>
       </form>
+      <FicheDetaillee rayon={rayon} />
       <div className="rang">
         <button className="lien" onClick={fermer}>
           Retour

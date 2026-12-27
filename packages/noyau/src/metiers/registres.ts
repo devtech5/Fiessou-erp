@@ -119,6 +119,8 @@ export interface Registre {
   solde?: { registre: string; lien: string; quantite: string; sens: string; seuil: string };
   /** À la réception, les articles des lignes entrent en stock. */
   entreeStock?: { statut: string; lignes: string };
+  /** À l'expédition, ils en sortent. */
+  sortieStock?: { statut: string; lignes: string };
 }
 
 const point = z.object({ texte: libelle, fait: z.boolean() });

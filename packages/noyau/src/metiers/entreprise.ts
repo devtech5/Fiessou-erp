@@ -4,6 +4,7 @@ import { id, libelle, montant, MOYENS, moyen, quelquun } from "../champs.ts";
 import type { Base } from "../depot.ts";
 import type { Acces } from "../droits.ts";
 import type { Entreprise, Metier } from "../profil.ts";
+import { ECART_CAISSE } from "./cloture.ts";
 import { completer, DIRECTION, type Extension, type Qui } from "./extension.ts";
 import { lireSoldes, type Solde } from "./soldes.ts";
 
@@ -16,7 +17,7 @@ import { lireSoldes, type Solde } from "./soldes.ts";
 
 /** Les activités qui vendent un travail ou un projet, plus qu’un article au comptoir. */
 export const BUREAUX: readonly Metier[] = ["bureau", "construction", "communication", "distribution"];
-const EN_EQUIPE: readonly Metier[] = [...BUREAUX, "transport"];
+const EN_EQUIPE: readonly Metier[] = [...BUREAUX, "transport", "medical"];
 /** Dès deux personnes pour un bureau. Un petit commerce ne voit rien de tout cela. */
 export const avecDemandes = (e: Pick<Entreprise, "taille" | "metier">) =>
   e.taille === "entreprise" || (e.taille === "equipe" && EN_EQUIPE.includes(e.metier));
@@ -264,6 +265,8 @@ export interface Bureau {
   visites: Visite[];
   /** Ce qu'il y a dans chaque caisse, depuis le premier jour. */
   soldes: Solde[];
+  /** Vrai dès que quelqu'un a saisi un solde ou un mouvement : un écart de caisse n'en est pas un. */
+  soldesSaisis: boolean;
   fonds: { id: string; de: string | null; vers: string | null; montant: number; motif: string; le: number }[];
   avances: { id: string; nom: string; reste: number }[];
   /** Dépenses du mois passées par une demande, service par service. */
@@ -304,6 +307,7 @@ export async function lireBureau(base: Base, debutMois: number): Promise<Bureau>
     })),
     visites: visites.map(({ hote_id, hote, ...v }) => ({ ...v, hote: hote_id ? { id: hote_id, nom: hote! } : null })),
     soldes: await lireSoldes(base),
+    soldesSaisis: (await base.lire(`SELECT 1 FROM fonds WHERE motif <> ? LIMIT 1`, [ECART_CAISSE])).length > 0,
     fonds: await base.lire(`SELECT id, de, vers, montant, motif, le FROM fonds ORDER BY le DESC, id DESC LIMIT 100`),
     avances: await base.lire(
       `SELECT id, max(nom) AS nom, sum(montant) AS reste FROM (${AVANCES}) GROUP BY id HAVING sum(montant) > 0 ORDER BY 2 COLLATE NOCASE`,

@@ -18,12 +18,18 @@ const noter = (cible: string, texte: string) => {
 };
 
 /** `exemple` : sans appareil à autoriser ni double facteur, pour les tests qui portent sur le métier. */
-export async function ouvrirApplication({ exemple = false, base, paiementEssai = true }: { exemple?: boolean; base?: Base; paiementEssai?: boolean } = {}) {
+export async function ouvrirApplication({
+  exemple = false,
+  stockEntier = false,
+  base,
+  paiementEssai = true,
+}: { exemple?: boolean; stockEntier?: boolean; base?: Base; paiementEssai?: boolean } = {}) {
   return creerApplication({
     base: base ?? (await ouvrirBase(undefined)),
     adresse,
     secret: "secret-de-test-secret-de-test-1234",
     exemple,
+    stockEntier,
     paiementEssai,
     administrateurs: [ADMIN],
     messager: { email: async (a, _, t) => noter(a, t), telephone: async (n, t) => noter(n, t) },

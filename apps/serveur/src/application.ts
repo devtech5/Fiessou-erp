@@ -48,6 +48,8 @@ export interface Options {
   messager: Messager;
   /** Pour les entreprises d'exemple : ni double facteur, ni appareil à autoriser, ni limite d'essais. */
   exemple?: boolean;
+  /** Démonstration : chaque visiteur voit tout le stock, au lieu d'en recevoir une part de plus en plus petite. */
+  stockEntier?: boolean;
   /** Tant que le mobile money n'est pas relié : le client simule son paiement. Jamais en production. */
   paiementEssai?: boolean;
   /** Rappels et ménage, chaque heure. Inutiles aux exemples et à la démonstration. */
@@ -64,7 +66,7 @@ const refuser = (status: 400 | 401 | 403 | 404, message: string): never => {
   throw new HTTPException(status, { message });
 };
 
-export function creerApplication({ base, adresse, secret, messager, exemple = false, paiementEssai = false, entretien = !exemple, administrateurs = [], quotaFichiers = QUOTA }: Options) {
+export function creerApplication({ base, adresse, secret, messager, exemple = false, stockEntier = false, paiementEssai = false, entretien = !exemple, administrateurs = [], quotaFichiers = QUOTA }: Options) {
   const gardien = creerGardien({ base, secret, messager, exemple });
   const licences = creerLicences({ base, messager, exemple, essai: paiementEssai });
   const cles = creerCles(gardien, adresse);
@@ -236,7 +238,7 @@ export function creerApplication({ base, adresse, secret, messager, exemple = fa
   api.post("/entreprises/:id/synchro", async (c) => {
     const envoi = await lireCorps(c.req.raw, schemaEnvoi);
     const place = await exigerRole(c.var.utilisateur, c.req.param("id"));
-    return c.json(await traiterEnvoi(base, c.req.param("id"), { id: c.var.utilisateur.id, ...place }, envoi, licences));
+    return c.json(await traiterEnvoi(base, c.req.param("id"), { id: c.var.utilisateur.id, ...place }, envoi, licences, stockEntier));
   });
 
   /* ---------- Licence : le propriétaire seul, une fois son compte protégé. ---------- */

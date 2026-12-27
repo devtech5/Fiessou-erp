@@ -8,7 +8,7 @@ import { somme } from "./commun.tsx";
 
 const DEPART = "Solde d’ouverture";
 /** Tant que personne n'a dit combien il y avait au départ, le total ne veut rien dire. */
-export const departNote = (b: Pick<Bureau, "fonds">) => b.fonds.length > 0;
+export const departNote = (b: Pick<Bureau, "soldesSaisis">) => b.soldesSaisis;
 
 /** Où est l'argent. Ventes, dépenses et demandes payées font bouger ces chiffres toutes seules. */
 export function Caisse({ etat }: PropsEcran) {
@@ -169,7 +169,15 @@ export function Mouvement({
       {sens !== "sortir" && lieu("vers", "Compte crédité", vers)}
       <label className="champ">
         Motif
-        <input key={sens} name="motif" required pattern=".*\S.*" maxLength={160} defaultValue={sens === "deplacer" ? motif : SENS[sens].motif} autoComplete="off" />
+        <input
+          key={sens}
+          name="motif"
+          required
+          pattern=".*\S.*"
+          maxLength={160}
+          defaultValue={sens === "deplacer" ? motif : SENS[sens].motif}
+          autoComplete="off"
+        />
       </label>
       <Erreur texte={erreur} />
       <button className="bouton large" disabled={enCours}>

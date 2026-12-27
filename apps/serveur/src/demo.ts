@@ -11,6 +11,7 @@ import { z } from "zod";
 import { creerApplication } from "./application.ts";
 import { ouvrirBase } from "./base.ts";
 import { semerEntreprise } from "./exemples/entreprise.ts";
+import { semerMedical } from "./exemples/medical.ts";
 import { semerMobile } from "./exemples/mobile.ts";
 import type { Messager } from "./messager.ts";
 import { creerPlateau, type Personnage } from "./exemples/plateau.ts";
@@ -62,6 +63,7 @@ export async function creerDemo({ adresse, code }: { adresse: string; code: stri
       ...(await semerEntreprise(plateau)),
       ...(await semerTransport(plateau)),
       ...(await semerMobile(plateau)),
+      ...(await semerMedical(plateau)),
     ];
     // Le parcours réel, avec toutes ses protections, dans la même base en mémoire.
     const essai = creerApplication({

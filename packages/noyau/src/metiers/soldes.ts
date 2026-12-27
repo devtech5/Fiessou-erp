@@ -8,7 +8,7 @@ export interface Solde {
 }
 
 /** Une transaction mobile money compte si elle n'est ni annulée, ni refusée, ni en attente d'accord. */
-const FAITES = `mobile_transaction t LEFT JOIN mobile_decision d ON d.id = t.id
+export const FAITES = `mobile_transaction t LEFT JOIN mobile_decision d ON d.id = t.id
   WHERE (t.a_valider = 0 OR d.accord = 1) AND t.id NOT IN (SELECT id FROM mobile_annulation)`;
 
 /** Ce qu'il y a dans chaque caisse, depuis le premier jour : la trésorerie et le mobile money lisent le même chiffre. */

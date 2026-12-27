@@ -2,6 +2,7 @@ import { alerteDe, formaterF, modulesPour, registreDe, statutDe, type Bureau, ty
 
 import { ListeModules } from "../../ecrans/Modules.tsx";
 import type { PropsEcran } from "../../outils.tsx";
+import { resumesNegoce } from "../negoce/resumes.ts";
 import { departNote } from "./Caisse.tsx";
 import { aujourdhui, enCours, peutDecider, peutPayer, pluriel, somme } from "./commun.tsx";
 import { ListeDemandes } from "./Demandes.tsx";
@@ -205,11 +206,12 @@ export function AccueilGardien({ etat, vue }: PropsEcran) {
 /** Les chiffres montrés sur l'accueil commun, sous le nom de chaque module. */
 export function resumesEntreprise(etat: Etat): Record<string, string> {
   const b = etat.bureau;
-  if (!b) return resumesRegistres(etat);
+  if (!b) return { ...resumesRegistres(etat), ...resumesNegoce(etat) };
   const ouvertes = b.demandes.filter(enCours).length;
   const presents = b.visites.filter((v) => v.depart === null).length;
   return {
     ...resumesRegistres(etat),
+    ...resumesNegoce(etat),
     ...(nonLus(etat) > 0 ? { messagerie: `${nonLus(etat)} à lire` } : {}),
     demandes: ouvertes > 0 ? `${ouvertes} en cours` : "Aucun en cours",
     caisse: departNote(b) ? formaterF(somme(b.soldes)) : "Caisses et banques",

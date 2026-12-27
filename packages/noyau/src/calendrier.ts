@@ -59,6 +59,9 @@ export function joursEntre(debut: string, fin: string): string[] {
   return jours;
 }
 
+/** Jours de la première date à la seconde ; négatif si la seconde est avant. */
+export const joursEntreDates = (de: string, a: string) => Math.round((Date.parse(a) - Date.parse(de)) / 86_400_000);
+
 /** Dimanche de Pâques (calendrier grégorien, algorithme de Meeus/Butcher). */
 export function paques(annee: number): string {
   const a = annee % 19;

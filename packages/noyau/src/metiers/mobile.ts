@@ -4,6 +4,7 @@ import { id, libelle, montant, MOYENS, numero, type Moyen } from "../champs.ts";
 import type { Base } from "../depot.ts";
 import type { Entreprise } from "../profil.ts";
 import { normaliserTelephone } from "../telephone.ts";
+import { ECART_CAISSE } from "./cloture.ts";
 import { ecrireFiche, MAJ, type Extension, type Passee } from "./extension.ts";
 import { lireSoldes, type Solde } from "./soldes.ts";
 
@@ -231,7 +232,7 @@ export async function lireMobile(base: Base, debutJour: number, agent?: { nom: s
     reglages: r ? (JSON.parse(r.valeur) as ReglagesMobile) : REGLAGES_MOBILE,
     transactions: await lireTransactions(base, { debut: debutJour, attente: true, ...(agent && { auteur: agent.nom }) }),
     soldes: agent ? null : await lireSoldes(base),
-    ouvert: (await base.lire(`SELECT 1 FROM fonds LIMIT 1`)).length > 0,
+    ouvert: (await base.lire(`SELECT 1 FROM fonds WHERE motif <> ? LIMIT 1`, [ECART_CAISSE])).length > 0,
   };
 }
 

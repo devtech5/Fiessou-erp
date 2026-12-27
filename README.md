@@ -52,6 +52,10 @@ entreprise inventée et affiche ses accès. Arrêtez le serveur avant.
 - Messagerie : un message ne part qu’à ses participants. Le propriétaire lui-même ne lit pas les discussions où il n’est pas.
 - Fichiers joints : 10 Mo au plus, gardés dans la base du serveur (table `fichier`, 500 Mo par entreprise) et sauvegardés avec elle. Le journal n’en garde que le nom et l’empreinte. Un fichier s’ouvre seulement si la fiche ou le message qui le porte est visible, et demande Internet.
 - Pas encore reliés : boîte mail, vidéo de Meeting, images des caméras, envoi automatique WhatsApp. Le champ `exige` d’un module dit ce qui manque, et l’écran l’affiche.
+- Négoce (repris de Holy Suite) : lots et péremptions, dépôts, prix de revient d'un import, bons de livraison, clôture de caisse, créances par ancienneté, commissions, journaux comptables. Les lots s'ouvrent au matériel médical dès une personne ; le reste dépend du métier et de la taille (`avecLots`, `avecNegoce`, `avecCloture`).
+- Un lot n'est pas choisi au comptoir : le premier qui périme est réputé vendu le premier (`repartirLots`). Un lot périmé reste compté mais ne se vend plus.
+- Les écritures comptables ne sont pas enregistrées : `metiers/comptabilite.ts` les déduit du journal, sur le plan SYSCOHADA. Ce qui n'a pas de compte va au 471, et la comptable le classe par une opération diverse. Le stock n'y est pas valorisé.
+- Un vendeur ne reçoit jamais un coût de revient : le serveur ne le lui envoie pas.
 - Module Restaurant : la salle, la cuisine et le menu s'ouvrent pour un restaurant et pour un hôtel. Un plat est un article, avec une photo légère gardée dans le journal. Un paiement solde des lignes de commande, une par une si chacun paie sa part. Seul le gérant ou le propriétaire annule un plat commandé.
 - Une réservation occupe sa table deux heures. « En retard » se calcule et ne se note pas. Deux appareils sans Internet peuvent promettre la même table : l'écran le signale.
 - Module Mobile money (repris de VSN) : il s'ouvre pour un point mobile money. Fiessou tient le registre et n'envoie pas d'argent. Un dépôt ou un retrait déplace l'argent du client entre les espèces et le réseau, jamais dans les recettes ; seule la commission reçue est une recette. Les soldes sont ceux de la trésorerie (`metiers/soldes.ts`). Au-dessus du plafond, un agent attend l'accord du responsable.
@@ -82,7 +86,7 @@ Logiciel propriétaire, tous droits réservés. Voir [LICENSE](./LICENSE).
 
 ## Démonstration
 
-Un mode à part montre le Restaurant et l'Entreprise avec des données inventées.
+Un mode à part montre le Restaurant, l'Entreprise et le négoce médical avec des données inventées.
 Il n'a pas de base à créer : tout vit en mémoire et repart à neuf au démarrage,
 chaque nuit à 3 h (UTC), ou avec « Remettre les exemples à zéro ».
 
