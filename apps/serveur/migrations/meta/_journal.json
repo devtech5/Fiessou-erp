@@ -29,6 +29,13 @@
       "when": 1798362961052,
       "tag": "0003_fichiers",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798374643474,
+      "tag": "0004_securite",
+      "breakpoints": true
     }
   ]
 }

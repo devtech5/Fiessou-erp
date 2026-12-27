@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Role } from "./droits.ts";
 import { schemaCouleur, schemaLogo, type Marque } from "./marque.ts";
 import type { Personne } from "./personnel.ts";
+import type { AppareilEnAttente, Niveau } from "./securite.ts";
 
 export const METIERS = {
   boutique: "Boutique, magasin",
@@ -104,9 +105,12 @@ export interface Compte {
   emailVerifie: boolean;
   telephone: string | null;
   telephoneVerifie: boolean;
+  niveau: Niveau;
   entreprises: Entreprise[];
   /** Vide pour qui n'est propriétaire d'aucune activité. */
   personnel: Personne[];
+  /** Les nouveaux téléphones du personnel, à accepter ou à refuser. */
+  appareilsEnAttente: AppareilEnAttente[];
 }
 
 /** Pour posséder une activité : e-mail et numéro, tous deux vérifiés. */

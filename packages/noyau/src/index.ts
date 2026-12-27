@@ -22,6 +22,7 @@ export * from "./personnel.ts";
 export * from "./marque.ts";
 export * from "./profil.ts";
 export * from "./reprise.ts";
+export * from "./securite.ts";
 export * from "./synchro.ts";
 export * from "./telephone.ts";
 export * from "./ticket.ts";

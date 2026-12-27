@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { Depot, nouvelId, synchroniser, type Acces, type Compte, type Corps, type Envoi, type Reponse } from "@fiessou/noyau";
 
 import { baseMemoire } from "../../../packages/noyau/tests/aide.ts";
-import { codes, compteVerifie, envois, navigateur, ouvrirApplication, type Application } from "./aide.ts";
+import { codes, compteProtege, compteVerifie, envois, MOT_DE_PASSE, navigateur, ouvrirApplication, type Application } from "./aide.ts";
 
 let app: Application;
 beforeAll(async () => {
@@ -31,7 +31,13 @@ async function patronEtEmploye(acces: Acces | null) {
   expect((await donner(acces)).status).toBe(200);
   const n = navigateur(app);
   const demander = () => n.appeler("/auth/phone-number/send-otp", { phoneNumber: telephone });
-  const entrer = () => n.appeler("/auth/phone-number/verify", { phoneNumber: telephone, code: codes.get(telephone) });
+  /** Le patron a envoyé une invitation : le téléphone est accepté d'avance. */
+  const entrer = async () => {
+    const { jeton } = (await (await patron.appeler(`/personnel/${personneId}/invitation`, {})).json()) as { jeton: string };
+    const r = await n.appeler("/auth/phone-number/verify", { phoneNumber: telephone, code: codes.get(telephone) });
+    expect((await n.appeler("/securite/invitation", { jeton })).status).toBe(200);
+    return r;
+  };
   const compte = async () => (await (await n.appeler("/compte")).json()) as Compte;
   const synchro = async (envoi: Envoi) => {
     const r = await n.appeler(`/entreprises/${activite}/synchro`, envoi);
@@ -73,7 +79,7 @@ describe("employés", () => {
   });
 
   it("n'ouvre jamais un compte à mot de passe avec un simple code", async () => {
-    const autre = await compteVerifie(app);
+    const [autre, orange] = [await compteProtege(app), await compteVerifie(app)];
     const patron = await compteVerifie(app);
     const activite = await patron.creerActivite();
     const fiche = {
@@ -87,6 +93,11 @@ describe("employés", () => {
     expect((await n.appeler("/auth/phone-number/send-otp", { phoneNumber: autre.telephone })).status).toBe(409);
     // Cette personne entre avec son e-mail, et trouve l'activité dans son compte.
     expect(((await (await autre.appeler("/compte")).json()) as Compte).entreprises).toMatchObject([{ id: activite, role: "gerant" }]);
+    // Sans double facteur, un accès de gérant reste fermé, mais ses propres activités s'ouvrent toujours.
+    const sienne = await orange.creerActivite();
+    expect((await patron.appeler(`/personnel/${nouvelId()}`, { ...fiche, telephone: orange.telephone }, "PUT")).status).toBe(200);
+    expect(((await (await orange.appeler("/compte")).json()) as Compte).entreprises.map((x) => x.id)).toEqual([sienne]);
+    expect((await orange.appeler(`/entreprises/${activite}/synchro`, { appareil: { id: nouvelId(), nom: "A" }, depuis: 0, tour: null, operations: [] })).status).toBe(404);
   });
 
   it("le serveur refuse ce que le rôle interdit, et cache les dépenses au vendeur", async () => {
@@ -138,7 +149,7 @@ describe("employés", () => {
     const newEmail = `fatou${suite}@exemple.test`;
     expect((await e.appeler("/auth/email-otp/request-email-change", { newEmail })).status).toBe(200);
     expect((await e.appeler("/auth/email-otp/change-email", { newEmail, otp: codes.get(newEmail) })).status).toBe(200);
-    expect((await e.appeler("/compte/mot-de-passe", { motDePasse: "motdepasse" })).status).toBe(200);
+    expect((await e.appeler("/compte/mot-de-passe", { motDePasse: MOT_DE_PASSE })).status).toBe(200);
     expect((await e.appeler(`/entreprises/${nouvelId()}`, { nom: "À moi", metier: "boutique", taille: "solo" }, "PUT")).status).toBe(200);
     expect((await e.compte()).entreprises.map((x) => x.role).sort()).toEqual(["proprietaire", "vendeur"]);
     // Dès lors, le code seul ne suffit plus, et l'e-mail ne change plus avec la seule session.
@@ -147,11 +158,7 @@ describe("employés", () => {
   });
 
   it("refuse une fausse adresse réservée aux employés", async () => {
-    const r = await navigateur(app).appeler("/auth/sign-up/email", {
-      name: "X",
-      email: "2250100000001@sans-email.invalid",
-      password: "motdepasse",
-    });
+    const r = await navigateur(app).appeler("/auth/inscription/code", { email: "2250100000001@sans-email.invalid" });
     expect(r.status).toBe(400);
   });
 });

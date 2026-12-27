@@ -14,7 +14,7 @@ import {
   customType,
 } from "drizzle-orm/pg-core";
 
-import type { Acces, Depassement, Metier, Taille } from "@fiessou/noyau";
+import type { Acces, Depassement, Metier, Taille, TypeEvenement } from "@fiessou/noyau";
 
 const quand = (nom: string) => timestamp(nom, { withTimezone: true });
 const cree = () => quand("cree_le").notNull().defaultNow();
@@ -29,6 +29,10 @@ export const user = pgTable("utilisateur", {
   image: text(),
   phoneNumber: text("telephone").unique(),
   phoneNumberVerified: boolean("telephone_verifie").notNull().default(false),
+  /** Double facteur en place et codes de secours gardés : le compte est vert. */
+  protegeLe: quand("protege_le"),
+  /** Les codes de secours en service. Un nouveau lot remplace l'ancien d'un coup. */
+  lotSecours: uuid("lot_secours"),
   createdAt: cree(),
   updatedAt: modifie(),
 });
@@ -44,6 +48,13 @@ export const session = pgTable(
     expiresAt: quand("expire_le").notNull(),
     ipAddress: text("adresse_ip"),
     userAgent: text("navigateur"),
+    appareilId: uuid("appareil_id"),
+    /** Le double facteur est prouvé, ou l'appareil est déjà connu. */
+    prouvee: boolean().notNull().default(false),
+    /** Dernière preuve d'identité : un changement important en demande une récente. */
+    prouveeLe: quand("prouvee_le"),
+    /** Ouverte par un code e-mail, pour choisir un nouveau mot de passe et rien d'autre. */
+    pourMotDePasse: boolean("pour_mot_de_passe").notNull().default(false),
     createdAt: cree(),
     updatedAt: modifie(),
   },
@@ -84,6 +95,107 @@ export const verification = pgTable(
   },
   (t) => [index().on(t.identifier)],
 );
+
+/** Un navigateur ou un téléphone, reconnu par un jeton gardé dans un cookie que les pages ne lisent pas. */
+export const appareilCompte = pgTable(
+  "appareil_compte",
+  {
+    id: uuid().primaryKey(),
+    utilisateurId: text("utilisateur_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    empreinte: text().notNull(),
+    nom: text().notNull(),
+    /** Déclaré par son propriétaire, ou autorisé par le patron pour un employé. */
+    deConfiance: boolean("de_confiance").notNull().default(false),
+    bloqueLe: quand("bloque_le"),
+    vuLe: quand("vu_le").notNull().defaultNow(),
+    creeLe: cree(),
+  },
+  (t) => [uniqueIndex().on(t.utilisateurId, t.empreinte)],
+);
+
+/** Une clé d'accès : l'empreinte ou le visage, vérifié par l'appareil lui-même. */
+export const cleAcces = pgTable(
+  "cle_acces",
+  {
+    id: text().primaryKey(),
+    utilisateurId: text("utilisateur_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    nom: text().notNull(),
+    clePublique: text("cle_publique").notNull(),
+    compteur: bigint({ mode: "number" }).notNull(),
+    transports: jsonb().$type<string[]>().notNull(),
+    creeLe: cree(),
+  },
+  (t) => [index().on(t.utilisateurId)],
+);
+
+/** L'application de codes. Le secret est chiffré : une copie de la base ne suffit pas. */
+export const applicationCodes = pgTable("application_codes", {
+  utilisateurId: text("utilisateur_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  secret: text().notNull(),
+  confirmeeLe: quand("confirmee_le"),
+  /** Un code de l'application ne sert qu'une fois. */
+  dernierPas: integer("dernier_pas").notNull().default(0),
+});
+
+export const codeSecours = pgTable(
+  "code_secours",
+  {
+    utilisateurId: text("utilisateur_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    lot: uuid().notNull(),
+    rang: integer().notNull(),
+    empreinte: text().notNull(),
+    utiliseLe: quand("utilise_le"),
+  },
+  (t) => [primaryKey({ columns: [t.lot, t.rang] }), index().on(t.utilisateurId)],
+);
+
+/** Ce qui est arrivé au compte, montré à son propriétaire. */
+export const evenementCompte = pgTable(
+  "evenement_compte",
+  {
+    id: uuid().primaryKey(),
+    utilisateurId: text("utilisateur_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    type: text().$type<TypeEvenement>().notNull(),
+    detail: text(),
+    creeLe: cree(),
+  },
+  (t) => [index().on(t.utilisateurId, t.creeLe)],
+);
+
+/** Un changement qui attend, le temps que le vrai propriétaire puisse l'annuler. */
+export const demandeCompte = pgTable(
+  "demande_compte",
+  {
+    id: uuid().primaryKey(),
+    utilisateurId: text("utilisateur_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    type: text().$type<"numero" | "perte">().notNull(),
+    valeur: text(),
+    disponibleLe: quand("disponible_le").notNull(),
+    closeLe: quand("close_le"),
+    creeLe: cree(),
+  },
+  // Une seule demande de chaque sorte à la fois.
+  (t) => [uniqueIndex().on(t.utilisateurId, t.type).where(sql`${t.closeLe} is null`)],
+);
+
+/** Les essais ratés et les envois, comptés par cible. */
+export const essai = pgTable("essai", {
+  cle: text().primaryKey(),
+  nombre: integer().notNull(),
+  finLe: quand("fin_le").notNull(),
+});
 
 /* Fiessou : toute table métier porte l'entreprise, et toute requête filtre dessus. */
 export const entreprise = pgTable("entreprise", {
@@ -236,6 +348,16 @@ export const affectation = pgTable(
   },
   (t) => [primaryKey({ columns: [t.personneId, t.entrepriseId] }), index().on(t.entrepriseId)],
 );
+
+/** Autorise d'avance un seul téléphone d'une personne, pendant 24 heures. */
+export const invitation = pgTable("invitation", {
+  empreinte: text().primaryKey(),
+  personneId: uuid("personne_id")
+    .notNull()
+    .references(() => personne.id, { onDelete: "cascade" }),
+  expireLe: quand("expire_le").notNull(),
+  utiliseeLe: quand("utilisee_le"),
+});
 
 /** Du binaire. PGlite rend un Uint8Array là où PostgreSQL rend un Buffer. */
 const octets = customType<{ data: Buffer; driverData: Uint8Array }>({

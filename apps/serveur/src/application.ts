@@ -10,6 +10,7 @@ import { z } from "zod";
 import {
   compteVerifie,
   FICHIER_MAX,
+  jugerMotDePasse,
   nouvelId,
   schemaEnvoi,
   schemaNouvelleEntreprise,
@@ -21,12 +22,17 @@ import {
 } from "@fiessou/noyau";
 
 import type { Base } from "./base.ts";
-import { creerComptes, sansEmail } from "./comptes.ts";
-import { lireEquipe, rolesDe, type Equipier, type Place } from "./droits.ts";
+import { creerComptes, OUVERTES } from "./comptes.ts";
+import { lireEquipe, type Equipier, type Place } from "./droits.ts";
 import { deposer, lireFichier, QUOTA } from "./fichiers.ts";
 import type { Messager } from "./messager.ts";
 import { enregistrerPersonne, lirePersonnel } from "./personnel.ts";
 import * as schema from "./schema.ts";
+import { creerCles } from "./securite/cles.ts";
+import { nouveauJeton } from "./securite/coffre.ts";
+import { HEURE } from "./securite/essais.ts";
+import { creerGardien, refus, sansEmail, type Utilisateur } from "./securite/gardien.ts";
+import { routesSecurite, type EnvSession } from "./securite/routes.ts";
 import { libererAppareils, retirerAppareil, traiterEnvoi, versEntreprise } from "./synchro.ts";
 
 export interface Options {
@@ -35,20 +41,23 @@ export interface Options {
   adresse: string;
   secret: string;
   messager: Messager;
-  /** Sans limite d'essais de connexion : seulement pour les exemples. */
-  sansLimite?: boolean;
+  /** Pour les entreprises d'exemple : ni double facteur, ni appareil à autoriser, ni limite d'essais. */
+  exemple?: boolean;
   /** Place pour les fichiers de chaque entreprise, en octets. */
   quotaFichiers?: number;
 }
 
-type Env = { Variables: { utilisateur: { id: string } } };
+type Env = EnvSession;
 
 const refuser = (status: 400 | 401 | 403 | 404, message: string): never => {
   throw new HTTPException(status, { message });
 };
 
-export function creerApplication({ base, adresse, secret, messager, sansLimite, quotaFichiers = QUOTA }: Options) {
-  const auth = creerComptes({ base, adresse, secret, messager, sansLimite });
+export function creerApplication({ base, adresse, secret, messager, exemple = false, quotaFichiers = QUOTA }: Options) {
+  const gardien = creerGardien({ base, secret, messager, exemple });
+  const cles = creerCles(gardien, adresse);
+  const auth = creerComptes({ adresse, secret, gardien, cles });
+  if (!exemple) setInterval(() => void gardien.entretenir().catch(console.error), HEURE).unref();
 
   const lireCorps = async <S extends z.ZodType>(requete: Request, forme: S): Promise<z.infer<S>> => {
     const lu = forme.safeParse(await requete.json().catch(() => null));
@@ -61,14 +70,30 @@ export function creerApplication({ base, adresse, secret, messager, sansLimite, 
   api.use((c, suite) => limites[c.req.method === "PUT" && c.req.path.includes("/fichiers/") ? 1 : 0](c, suite));
   api.use(async (c, suite) => {
     const s = await auth.api.getSession({ headers: c.req.raw.headers });
-    if (!s) return refuser(401, "Connectez-vous");
-    c.set("utilisateur", s.user);
+    const u = s && (await gardien.lire(s.user.id));
+    const [session] = s ? await base.select().from(schema.session).where(eq(schema.session.id, s.session.id)) : [];
+    if (!u || !session) return refuser(401, "Connectez-vous");
+    c.set("utilisateur", u);
+    c.set("session", session);
+    await suite();
+  });
+  api.route(
+    "/securite",
+    routesSecurite(gardien, cles, {
+      hacher: async (m) => (await auth.$context).password.hash(m),
+      verifier: async (d) => (await auth.$context).password.verify(d),
+    }),
+  );
+  // Après cette ligne, plus rien ne répond à une session dont il manque une preuve.
+  api.use(async (c, suite) => {
+    const blocage = await gardien.blocageDe(c.var.utilisateur, c.var.session);
+    if (blocage) throw refus(403, "Terminez d’abord la connexion.", "SESSION_BLOQUEE");
     await suite();
   });
 
   const compte = async (id: string): Promise<Compte> => {
-    const [u] = await base.select().from(schema.user).where(eq(schema.user.id, id));
-    const roles = await rolesDe(base, id);
+    const u = (await gardien.lire(id))!;
+    const roles = await gardien.places(u);
     const activites =
       roles.size === 0
         ? []
@@ -81,13 +106,15 @@ export function creerApplication({ base, adresse, secret, messager, sansLimite, 
     for (const e of activites) equipes.set(e.id, await lireEquipe(base, e.id));
     return {
       id,
-      nom: u!.name,
-      email: sansEmail(u!.email) ? null : u!.email,
-      emailVerifie: u!.emailVerified,
-      telephone: u!.phoneNumber,
-      telephoneVerifie: u!.phoneNumberVerified,
+      nom: u.name,
+      email: sansEmail(u.email) ? null : u.email,
+      emailVerifie: u.emailVerified,
+      telephone: u.phoneNumber,
+      telephoneVerifie: u.phoneNumberVerified,
+      niveau: gardien.niveau(u),
       entreprises: activites.map((e) => versEntreprise(e, roles.get(e.id)!, equipes.get(e.id)!)),
       personnel: await lirePersonnel(base, id),
+      appareilsEnAttente: await gardien.appareilsEnAttente(id),
     };
   };
 
@@ -95,7 +122,11 @@ export function creerApplication({ base, adresse, secret, messager, sansLimite, 
 
   /** Un employé entré avec son numéro ajoute un e-mail, puis ce mot de passe, pour ouvrir ses propres activités. */
   api.post("/compte/mot-de-passe", async (c) => {
-    const { motDePasse } = await lireCorps(c.req.raw, z.object({ motDePasse: z.string().min(8).max(128) }));
+    const { motDePasse } = await lireCorps(c.req.raw, z.object({ motDePasse: z.string().max(200) }));
+    const { name, email, protegeLe } = c.var.utilisateur;
+    const raison = jugerMotDePasse(motDePasse, { nom: name, email });
+    if (raison) return refuser(400, raison);
+    if (protegeLe) gardien.exigerPreuve(c.var.session);
     await auth.api.setPassword({ body: { newPassword: motDePasse }, headers: c.req.raw.headers });
     return c.json(await compte(c.var.utilisateur.id));
   });
@@ -107,8 +138,8 @@ export function creerApplication({ base, adresse, secret, messager, sansLimite, 
   api.use("/personnel/*", exigerVerifie);
 
   /** Refuse de la même façon une activité inconnue et celle d'un autre compte. Sans rôle précisé, tout accès convient. */
-  const exigerRole = async (utilisateurId: string, entrepriseId: string, ...roles: Role[]): Promise<Place> => {
-    const place = (await rolesDe(base, utilisateurId)).get(entrepriseId);
+  const exigerRole = async (utilisateur: Utilisateur, entrepriseId: string, ...roles: Role[]): Promise<Place> => {
+    const place = (await gardien.places(utilisateur)).get(entrepriseId);
     if (!place) return refuser(404, "Activité introuvable");
     if (roles.length > 0 && !roles.includes(place.role)) return refuser(403, "Seul le propriétaire peut faire cela");
     return place;
@@ -127,14 +158,14 @@ export function creerApplication({ base, adresse, secret, messager, sansLimite, 
         .returning();
       if (creee) await tx.insert(schema.membre).values({ entrepriseId: id.data, utilisateurId: c.var.utilisateur.id });
     });
-    await exigerRole(c.var.utilisateur.id, id.data, "proprietaire");
+    await exigerRole(c.var.utilisateur, id.data, "proprietaire");
     return c.json(await compte(c.var.utilisateur.id));
   });
 
   api.patch("/entreprises/:id", async (c) => {
     const { logo, ...reglages } = await lireCorps(c.req.raw, schemaReglages);
     const entrepriseId = c.req.param("id");
-    await exigerRole(c.var.utilisateur.id, entrepriseId, "proprietaire");
+    await exigerRole(c.var.utilisateur, entrepriseId, "proprietaire");
     await base.transaction(async (tx) => {
       if (logo === null) await tx.delete(schema.logo).where(eq(schema.logo.entrepriseId, entrepriseId));
       else if (logo)
@@ -162,14 +193,31 @@ export function creerApplication({ base, adresse, secret, messager, sansLimite, 
     return c.json(a);
   });
 
+  /** Un lien pour une seule personne et un seul téléphone, valable 24 heures. Le patron l'envoie lui-même. */
+  api.post("/personnel/:id/invitation", async (c) => {
+    const fiche = (await lirePersonnel(base, c.var.utilisateur.id)).find((p) => p.id === c.req.param("id"));
+    if (!fiche) return refuser(404, "Fiche introuvable");
+    if (!fiche.telephone || !fiche.affectations.some((a) => a.acces)) return refuser(400, "Donnez d’abord un accès et un numéro à cette personne");
+    const jeton = nouveauJeton();
+    await gardien.inviter(fiche.id, jeton);
+    return c.json({ jeton });
+  });
+  api.post("/appareils/:id", exigerVerifie, async (c) => {
+    const { accepter } = await lireCorps(c.req.raw, z.object({ accepter: z.boolean() }));
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success) return refuser(404, "Appareil introuvable");
+    await gardien.deciderAppareil(c.var.utilisateur.id, id.data, accepter);
+    return c.json(await compte(c.var.utilisateur.id));
+  });
+
   api.post("/entreprises/:id/synchro", async (c) => {
     const envoi = await lireCorps(c.req.raw, schemaEnvoi);
-    const place = await exigerRole(c.var.utilisateur.id, c.req.param("id"));
+    const place = await exigerRole(c.var.utilisateur, c.req.param("id"));
     return c.json(await traiterEnvoi(base, c.req.param("id"), { id: c.var.utilisateur.id, ...place }, envoi));
   });
 
   api.put("/entreprises/:id/fichiers/:fichier", async (c) => {
-    await exigerRole(c.var.utilisateur.id, c.req.param("id"));
+    await exigerRole(c.var.utilisateur, c.req.param("id"));
     const id = z.uuid().safeParse(c.req.param("fichier"));
     const nom = z.string().trim().min(1).max(200).safeParse(c.req.query("nom"));
     if (!id.success || !nom.success) return refuser(400, "Fichier mal formé");
@@ -185,7 +233,7 @@ export function creerApplication({ base, adresse, secret, messager, sansLimite, 
   });
 
   api.get("/entreprises/:id/fichiers/:fichier", async (c) => {
-    const { role, moi } = await exigerRole(c.var.utilisateur.id, c.req.param("id"));
+    const { role, moi } = await exigerRole(c.var.utilisateur, c.req.param("id"));
     const id = z.uuid().safeParse(c.req.param("fichier"));
     const f = id.success ? await lireFichier(base, c.req.param("id"), id.data, { role, personneId: moi?.id ?? null }) : null;
     if (!f) return refuser(404, "Fichier introuvable");
@@ -203,7 +251,7 @@ export function creerApplication({ base, adresse, secret, messager, sansLimite, 
   api.post("/entreprises/:id/appareils/:appareil/retirer", async (c) => {
     const appareil = z.uuid().safeParse(c.req.param("appareil"));
     if (!appareil.success) return refuser(400, "Appareil inconnu");
-    const { role } = await exigerRole(c.var.utilisateur.id, c.req.param("id"));
+    const { role } = await exigerRole(c.var.utilisateur, c.req.param("id"));
     // Un employé qui se déconnecte rend le stock réservé à son propre appareil, et seulement celui-là.
     await retirerAppareil(base, c.req.param("id"), appareil.data, role === "proprietaire" ? undefined : c.var.utilisateur.id);
     return c.json({ ok: true });
@@ -211,7 +259,9 @@ export function creerApplication({ base, adresse, secret, messager, sansLimite, 
 
   const app = new Hono();
   app.get("/api/sante", (c) => c.json({ ok: true }));
-  app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
+  app.on(["GET", "POST"], "/api/auth/*", (c) =>
+    OUVERTES.has(c.req.path.slice("/api/auth".length)) ? auth.handler(c.req.raw) : refuser(404, "Adresse inconnue"),
+  );
   /**
    * L'enseigne d'une entreprise, avant la connexion : le lien d'invitation porte
    * son identifiant, impossible à deviner. Rien ici ne dépend d'un e-mail ou d'un
@@ -232,6 +282,7 @@ export function creerApplication({ base, adresse, secret, messager, sansLimite, 
   app.route("/api", api);
   app.onError((erreur, c) => {
     if (erreur instanceof APIError) return c.json(erreur.body ?? {}, erreur.statusCode as 400);
+    if (erreur instanceof HTTPException && erreur.res) return erreur.res;
     if (erreur instanceof HTTPException) return c.json({ message: erreur.message || "Demande refusée" }, erreur.status);
     console.error(erreur);
     return c.json({ message: "Le serveur a rencontré un problème. Réessayez." }, 500);

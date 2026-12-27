@@ -3,8 +3,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { Depot, nouvelId, synchroniser, type Compte } from "@fiessou/noyau";
 
 import { baseMemoire } from "../../../packages/noyau/tests/aide.ts";
-import { codes, compteVerifie, envois, inscrit, navigateur, ouvrirApplication, type Application } from "./aide.ts";
+import { codes, compteVerifie, envois, inscrit, MOT_DE_PASSE, navigateur, ouvrirApplication, type Application } from "./aide.ts";
 
+const lire = async <T>(r: Promise<Response>) => (await (await r).json()) as T;
 let app: Application;
 beforeAll(async () => {
   app = await ouvrirApplication();
@@ -13,14 +14,9 @@ beforeAll(async () => {
 const activite = { nom: "Boutique", metier: "boutique", taille: "solo" };
 
 describe("inscription", () => {
-  it("exige l'e-mail vérifié, puis le numéro vérifié, avant toute activité", async () => {
+  it("exige le numéro vérifié avant toute activité", async () => {
     const c = await inscrit(app);
     const creer = async () => (await c.appeler(`/entreprises/${nouvelId()}`, activite, "PUT")).status;
-    expect(await creer()).toBe(403);
-    const avant = envois.length;
-    expect((await c.demanderCode()).status).toBe(403);
-    expect(envois.length).toBe(avant);
-    expect((await c.verifierEmail()).status).toBe(200);
     expect(await creer()).toBe(403);
     expect((await c.demanderCode()).status).toBe(200);
     expect((await c.verifierTelephone()).status).toBe(200);
@@ -38,7 +34,6 @@ describe("inscription", () => {
   it("refuse un numéro fixe, un numéro mal écrit et un numéro déjà pris", async () => {
     const autre = await compteVerifie(app);
     const c = await inscrit(app);
-    await c.verifierEmail();
     expect((await c.demanderCode("+2252722123456")).status).toBe(400);
     expect((await c.demanderCode("0707123456")).status).toBe(400);
     await c.demanderCode(autre.telephone);
@@ -47,7 +42,6 @@ describe("inscription", () => {
 
   it("bloque un code après trois erreurs", async () => {
     const c = await inscrit(app);
-    await c.verifierEmail();
     await c.demanderCode();
     const bon = codes.get(c.telephone)!;
     const faux = bon === "000000" ? "111111" : "000000";
@@ -55,37 +49,40 @@ describe("inscription", () => {
     expect((await c.verifierTelephone(c.telephone, bon)).ok).toBe(false);
   });
 
-  it("demande le mot de passe pour changer un numéro vérifié, et prévient par e-mail", async () => {
+  it("ne remplace jamais un numéro vérifié par un simple code", async () => {
     const c = await compteVerifie(app);
-    const phoneNumber = "+2250500000001";
-    expect((await c.demanderCode(phoneNumber)).status).toBe(403);
-    expect((await c.appeler("/auth/phone-number/send-otp", { phoneNumber, motDePasse: "faux-mot" })).status).toBe(403);
-    expect((await c.appeler("/auth/phone-number/send-otp", { phoneNumber, motDePasse: "motdepasse" })).status).toBe(200);
-    const verifier = { phoneNumber, code: codes.get(phoneNumber), updatePhoneNumber: true };
-    expect((await c.appeler("/auth/phone-number/verify", verifier)).status).toBe(403);
-    expect((await c.appeler("/auth/phone-number/verify", { ...verifier, motDePasse: "motdepasse" })).status).toBe(200);
-    expect(((await (await c.appeler("/compte")).json()) as Compte).telephone).toBe(phoneNumber);
-    expect(envois.at(-1)).toBe(c.email);
+    expect((await c.demanderCode("+2250500000001")).status).toBe(403);
+  });
+
+  it("refuse un mot de passe trop simple, et garde l'inscription ouverte pour un meilleur", async () => {
+    const n = navigateur(app);
+    const email = "simple@exemple.test";
+    await n.appeler("/auth/inscription/code", { email });
+    const { jeton } = await lire<{ jeton: string }>(n.appeler("/auth/inscription/verifier", { email, code: codes.get(email) }));
+    const finir = (motDePasse: string) => n.appeler("/auth/inscription/compte", { jeton, nom: "Awa Koné", email, motDePasse });
+    expect((await finir("motdepasse1")).status).toBe(400);
+    expect((await finir("gazelle-bleue-22")).status).toBe(200);
+    // Le jeton ne sert qu'une fois.
+    expect((await finir("autre-mot-22")).status).toBe(400);
+  });
+
+  it("ne dit pas qu'une adresse a déjà un compte", async () => {
+    const c = await inscrit(app);
+    codes.delete(c.email);
+    const r = await navigateur(app).appeler("/auth/inscription/code", { email: c.email });
+    expect([r.status, await r.json()]).toEqual([200, { ok: true }]);
+    expect(codes.has(c.email)).toBe(false);
   });
 });
 
 describe("connexion", () => {
-  it("change un mot de passe oublié et ferme les anciennes sessions", async () => {
-    const c = await compteVerifie(app);
-    const n = navigateur(app);
-    expect((await n.appeler("/auth/email-otp/request-password-reset", { email: c.email })).status).toBe(200);
-    const corps = { email: c.email, otp: codes.get(c.email), password: "nouveau-mot" };
-    expect((await n.appeler("/auth/email-otp/reset-password", corps)).status).toBe(200);
-    expect((await c.appeler("/compte")).status).toBe(401);
-    expect((await n.appeler("/auth/sign-in/email", { email: c.email, password: "motdepasse" })).status).toBe(401);
-    expect((await n.appeler("/auth/sign-in/email", { email: c.email, password: "nouveau-mot" })).status).toBe(200);
-  });
-
   it("garde fermées les entrées par code seul", async () => {
     const c = await compteVerifie(app);
     const n = navigateur(app);
     expect((await n.appeler("/auth/sign-in/email-otp", { email: c.email, otp: "000000" })).status).toBe(404);
-    expect((await n.appeler("/auth/sign-in/phone-number", { phoneNumber: c.telephone, password: "motdepasse" })).status).toBe(404);
+    expect((await n.appeler("/auth/sign-in/phone-number", { phoneNumber: c.telephone, password: MOT_DE_PASSE })).status).toBe(404);
+    expect((await n.appeler("/auth/sign-up/email", { name: "X", email: "x@exemple.test", password: MOT_DE_PASSE })).status).toBe(404);
+    expect((await c.appeler("/auth/list-sessions")).status).toBe(404);
   });
 
   it("refuse un appel venu d'un autre site", async () => {

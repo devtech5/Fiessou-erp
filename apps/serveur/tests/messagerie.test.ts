@@ -7,7 +7,7 @@ import { societe } from "./societe.ts";
 
 let app: Application;
 beforeAll(async () => {
-  app = await ouvrirApplication();
+  app = await ouvrirApplication({ exemple: true });
 }, 60_000);
 
 const direction: Membre = { cle: CLE_DIRECTION, nom: "La direction" };

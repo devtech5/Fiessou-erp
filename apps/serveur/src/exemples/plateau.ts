@@ -31,7 +31,7 @@ export function creerPlateau({ base, adresse, secret }: { base: Base; adresse: s
     base,
     adresse,
     secret,
-    sansLimite: true,
+    exemple: true,
     // La démonstration vit en mémoire.
     quotaFichiers: 20 * 1024 * 1024,
     messager: { email: (a, _, t) => retenir(a, t), telephone: retenir },
@@ -64,8 +64,9 @@ export function creerPlateau({ base, adresse, secret }: { base: Base; adresse: s
     app,
     async inscrire(nom: string, email: string, telephone: string): Promise<Appel> {
       const appel = visiteur();
-      await appel("/auth/sign-up/email", { name: nom, email, password: MOT_DE_PASSE });
-      await appel("/auth/email-otp/verify-email", { email, otp: codes.get(email) });
+      await appel("/auth/inscription/code", { email });
+      const { jeton } = (await appel("/auth/inscription/verifier", { email, code: codes.get(email) })) as { jeton: string };
+      await appel("/auth/inscription/compte", { jeton, nom, email, motDePasse: MOT_DE_PASSE });
       await appel("/auth/phone-number/send-otp", { phoneNumber: telephone });
       await appel("/auth/phone-number/verify", { phoneNumber: telephone, code: codes.get(telephone), updatePhoneNumber: true });
       return appel;
