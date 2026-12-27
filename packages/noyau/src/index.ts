@@ -14,6 +14,8 @@ export * from "./metiers/registres.ts";
 export type { Solde } from "./metiers/soldes.ts";
 export { REGISTRES } from "./metiers/registres-liste.ts";
 export * from "./metiers/restaurant.ts";
+export * from "./metiers/transport.ts";
+export * from "./metiers/vehicules.ts";
 export * from "./calculs.ts";
 export * from "./depot.ts";
 export * from "./fichiers.ts";

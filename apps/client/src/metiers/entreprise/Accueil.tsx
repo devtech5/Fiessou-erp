@@ -11,7 +11,7 @@ import { Arrivee, MonAvance, SurPlace, VisiteurAttend } from "./Visiteurs.tsx";
 
 const nonLus = (etat: Etat) => etat.conversations.reduce((s, c) => s + c.nonLus.length, 0);
 
-const Bonjour = ({ etat, vue }: PropsEcran) => {
+export const Bonjour = ({ etat, vue }: PropsEcran) => {
   const { moi } = etat.entreprise!;
   return (
     <div className="serre">
@@ -205,7 +205,7 @@ export function AccueilGardien({ etat, vue }: PropsEcran) {
 /** Les chiffres montrés sur l'accueil commun, sous le nom de chaque module. */
 export function resumesEntreprise(etat: Etat): Record<string, string> {
   const b = etat.bureau;
-  if (!b) return {};
+  if (!b) return resumesRegistres(etat);
   const ouvertes = b.demandes.filter(enCours).length;
   const presents = b.visites.filter((v) => v.depart === null).length;
   return {
@@ -225,7 +225,8 @@ function resumesRegistres({ fiches }: Etat): Record<string, string> {
     const siennes = fiches.filter((f) => registreDe(f.registre)!.module === module && !statutDe(f)?.clos);
     const pressees = siennes.filter((f) => alerteDe(f, aujourdhui()) !== null).length;
     if (pressees > 0) resumes[module] = `${pluriel(pressees, "échéance")} à surveiller`;
-    else if (siennes.length > 0) resumes[module] = pluriel(siennes.length, "fiche");
+    else if (siennes.length > 0)
+      resumes[module] = registreDe(siennes[0]!.registre)!.encaissement ? `${siennes.length} en cours` : pluriel(siennes.length, "fiche");
   }
   return resumes;
 }

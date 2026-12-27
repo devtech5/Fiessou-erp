@@ -8,6 +8,7 @@ const SERVICE: readonly Role[] = ["proprietaire", "gerant", "vendeur"];
 const GESTION: readonly Role[] = ["proprietaire", "gerant"];
 const BUREAU: readonly Role[] = [...GESTION, "comptable"];
 const VENTE: readonly Role[] = [...BUREAU, "vendeur"];
+const TOUS_SAUF_GARDIEN: readonly Role[] = [...VENTE, "employe"];
 const TOUS: readonly Role[] = [...VENTE, "employe", "gardien"];
 
 /** L'ordre des groupes dans le menu, quand il y a assez de modules pour les ranger. */
@@ -15,6 +16,7 @@ export const GROUPES = [
   "Pilotage",
   "Restaurant",
   "Mobile money",
+  "Transport",
   "Commerce",
   "Terrain",
   "Actifs",
@@ -45,6 +47,8 @@ export interface Module {
 
 /** L'hôtel comprend un restaurant. */
 export const aRestaurant = (e: Pick<Entreprise, "metier">) => e.metier === "restaurant" || e.metier === "hotel";
+
+export const aTransport = (e: Pick<Entreprise, "metier">) => e.metier === "transport";
 
 /** Dès la formule Équipe pour ces activités ; pour toutes à la formule Entreprise. */
 const des =
@@ -119,6 +123,46 @@ export const MODULES: readonly Module[] = [
     groupe: "Mobile money",
     roles: BUREAU,
     pour: avecMobile,
+  },
+  {
+    cle: "courses",
+    nom: "Courses",
+    definition: "Le transport d’un client avec chauffeur, d’un point à un autre. Affecter une course, c’est désigner son chauffeur.",
+    groupe: "Transport",
+    roles: TOUS_SAUF_GARDIEN,
+    pour: aTransport,
+  },
+  {
+    cle: "livraisons",
+    nom: "Livraisons",
+    definition: "Un colis pris chez l’expéditeur et remis au destinataire. La preuve de remise est la photo ou la signature à l’arrivée.",
+    groupe: "Transport",
+    roles: TOUS_SAUF_GARDIEN,
+    pour: aTransport,
+  },
+  {
+    cle: "locations",
+    nom: "Location de véhicules",
+    definition: "Un véhicule confié au client pour quelques jours. La caution est une somme gardée jusqu’au retour, puis rendue.",
+    groupe: "Transport",
+    roles: VENTE,
+    pour: aTransport,
+  },
+  {
+    cle: "chauffeurs",
+    nom: "Chauffeurs et livreurs",
+    definition: "Qui conduit, avec quel véhicule, et qui est disponible maintenant. Le permis est surveillé 30 jours avant sa fin.",
+    groupe: "Transport",
+    roles: VENTE,
+    pour: aTransport,
+  },
+  {
+    cle: "tarifs",
+    nom: "Tarifs",
+    definition: "Le forfait est un prix fixe pour un trajet. La majoration augmente le prix à certaines heures ou certains jours.",
+    groupe: "Transport",
+    roles: VENTE,
+    pour: aTransport,
   },
   {
     cle: "vendre",
@@ -243,7 +287,7 @@ export const MODULES: readonly Module[] = [
     definition: "Vos véhicules, leurs pleins et leurs échéances : assurance, visite technique, vignette.",
     groupe: "Actifs",
     roles: TOUS,
-    pour: des("transport", "distribution"),
+    pour: (e) => aTransport(e) || des("distribution")(e),
   },
   {
     cle: "parc_informatique",

@@ -154,6 +154,8 @@ const ACTIONS: Record<string, string> = {
   "fiche.point": "Point coché",
   "fiche.lue": "Lecture attestée",
   "fiche.reglee": "Règlement",
+  "fiche.encaissee": "Encaissement",
+  "fiche.quittee": "Fiche confiée à quelqu’un d’autre",
   "fiche.photo": "Photo ajoutée",
   "fiche.retiree": "Fiche supprimée",
 };

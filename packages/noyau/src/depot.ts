@@ -1,6 +1,6 @@
 import { bilan } from "./bilan.ts";
 import { nouvelId } from "./ids.ts";
-import { avecDemandes, libelleDemande, lireAvance, lireBureau, MOTIF_AVANCE, type Bureau } from "./metiers/entreprise.ts";
+import { avecDemandes, avecFiches, libelleDemande, lireAvance, lireBureau, MOTIF_AVANCE, type Bureau } from "./metiers/entreprise.ts";
 import type { Passee, Qui } from "./metiers/extension.ts";
 import { avecFactures, lirePieces, type Piece } from "./metiers/factures.ts";
 import { EXTENSIONS } from "./metiers/index.ts";
@@ -97,7 +97,7 @@ export interface Etat {
 }
 
 /** À augmenter quand une table déduite change : elle est alors refaite depuis le journal. */
-const VERSION = 11;
+const VERSION = 12;
 const DEDUITES = ["article", "stock", "client", "ecriture", ...EXTENSIONS.flatMap((x) => Object.keys(x.tables))];
 
 const TABLES = [
@@ -314,8 +314,15 @@ export class Depot {
 
   ticket(id: string): Promise<Ticket | null> {
     return this.transaction(async () => {
-      const [ligne] = await this.base.lire<LigneOperation>(`SELECT * FROM operation WHERE id = ? AND type = 'vente'`, [id]);
+      const [ligne] = await this.base.lire<LigneOperation>(
+        `SELECT * FROM operation WHERE id = ? AND type IN ('vente', 'fiche.encaissee')`,
+        [id],
+      );
       const op = ligne && lireOperation(ligne);
+      if (op?.type === "fiche.encaissee") {
+        const { libelle: nom, montant: total, ...reste } = op.corps;
+        return { ...reste, total, lignes: [{ articleId: null, nom, prix: total, quantite: 1 }], faiteLe: op.faiteLe };
+      }
       return op?.type === "vente" ? { ...op.corps, faiteLe: op.faiteLe } : null;
     });
   }
@@ -446,6 +453,12 @@ export class Depot {
       case "mobile.commission":
         await ecrire("commission", `Commission ${MOYENS[op.corps.reseau]}`, op.corps.montant, MOYENS[op.corps.reseau]);
         break;
+      case "fiche.encaissee": {
+        const { client, montant, libelle, paiement } = op.corps;
+        if (paiement.genre === "credit") await ecrire("credit", libelle, montant, `À crédit, ${client!.nom}`, { client });
+        else await ecrire("vente", libelle, montant, MOYENS[paiement.moyen], { client });
+        break;
+      }
       case "credit.repris":
         await ecrire("credit", `Solde antérieur de ${op.corps.client.nom}`, op.corps.montant, "Repris à l’ouverture", {
           client: op.corps.client,
@@ -658,7 +671,7 @@ export class Depot {
         rh: entreprise && avecDemandes(entreprise) ? await lireRh(this.base, jourDe(debutJour)) : null,
         paie: entreprise && avecDemandes(entreprise) ? await lirePaie(this.base) : null,
         pieces: entreprise && avecFactures(entreprise) ? await lirePieces(this.base) : [],
-        fiches: entreprise && avecDemandes(entreprise) ? await lireFiches(this.base) : [],
+        fiches: entreprise && avecFiches(entreprise) ? await lireFiches(this.base, quiEst(entreprise)) : [],
         conversations: entreprise && avecDemandes(entreprise) ? await lireConversations(this.base, quiEst(entreprise)) : [],
         restaurant: entreprise && aRestaurant(entreprise) ? await lireRestaurant(this.base, jourDe(debutJour), debutJour) : null,
         mobile:
