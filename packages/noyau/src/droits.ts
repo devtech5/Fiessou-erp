@@ -1,5 +1,6 @@
 import { concerne } from "./metiers/entreprise.ts";
 import type { Qui } from "./metiers/extension.ts";
+import { voitFiche } from "./metiers/registres.ts";
 import type { TypeOperation } from "./operations.ts";
 
 export type Role = "proprietaire" | "gerant" | "vendeur" | "comptable" | "employe" | "gardien";
@@ -17,7 +18,23 @@ export const ACCES = {
 } as const;
 export type Acces = keyof typeof ACCES;
 
-const POUR_SOI: readonly TypeOperation[] = ["demande.faite", "demande.annulee", "presence.notee", "conge.demande", "conge.annule"];
+const POUR_SOI: readonly TypeOperation[] = [
+  "demande.faite",
+  "demande.annulee",
+  "presence.notee",
+  "conge.demande",
+  "conge.annule",
+  // Chaque registre dit lui-même qui crée, modifie ou décide.
+  "fiche.creee",
+  "fiche.modifiee",
+  "fiche.statut",
+  "fiche.note",
+  "fiche.point",
+  "fiche.lue",
+  "fiche.reglee",
+  "fiche.photo",
+  "fiche.retiree",
+];
 const VENTE: readonly TypeOperation[] = ["vente", "credit.regle", "client.enregistre"];
 const FACTURES: readonly TypeOperation[] = ["piece.emise", "piece.repondue", "piece.reglee"];
 const PAIE: readonly TypeOperation[] = ["reglages.paie", "bulletin.etabli", "bulletin.annule", "bulletin.paye", "cotisations.versees"];
@@ -64,6 +81,7 @@ export function peutVoir(qui: Qui, op: { type: string; corps: unknown }): boolea
   if (voitTout(qui.role)) return true;
   // Les horaires et la règle des congés servent à tout le monde.
   if (op.type === "reglages.presences") return true;
+  if (op.type.startsWith("fiche.")) return voitFiche(qui, op.corps);
   if (personnel(op.type)) return (qui.role === "gardien" && /^(visite|presence)\./.test(op.type)) || concerne(op, qui.personneId);
   return qui.role === "vendeur" && !/^(depense$|fonds\.|reglages\.|cotisations\.)/.test(op.type);
 }

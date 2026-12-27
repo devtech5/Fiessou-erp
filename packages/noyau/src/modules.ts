@@ -1,7 +1,7 @@
 import type { Role } from "./droits.ts";
-import { avecDemandes, grandeEntreprise } from "./metiers/entreprise.ts";
+import { avecDemandes, BUREAUX, grandeEntreprise } from "./metiers/entreprise.ts";
 import { avecFactures } from "./metiers/factures.ts";
-import { TAILLES, type Entreprise, type Taille } from "./profil.ts";
+import { TAILLES, type Entreprise, type Metier, type Taille } from "./profil.ts";
 
 const SERVICE: readonly Role[] = ["proprietaire", "gerant", "vendeur"];
 const GESTION: readonly Role[] = ["proprietaire", "gerant"];
@@ -11,6 +11,7 @@ const TOUS: readonly Role[] = [...VENTE, "employe", "gardien"];
 
 /** L'ordre des groupes dans le menu, quand il y a assez de modules pour les ranger. */
 export const GROUPES = [
+  "Pilotage",
   "Restaurant",
   "Commerce",
   "Terrain",
@@ -40,6 +41,18 @@ export interface Module {
 
 /** L'hôtel comprend un restaurant. */
 export const aRestaurant = (e: Pick<Entreprise, "metier">) => e.metier === "restaurant" || e.metier === "hotel";
+
+/** Dès la formule Équipe pour ces activités ; pour toutes à la formule Entreprise. */
+const des =
+  (...metiers: Metier[]) =>
+  (e: Entreprise) =>
+    e.taille === "entreprise" || (e.taille === "equipe" && metiers.includes(e.metier));
+/** Une boutique ou un restaurant, même grand, ne mène ni chantier ni mission. */
+const MENE: readonly Metier[] = [...BUREAUX, "medical", "transport"];
+const surTerrain =
+  (...metiers: Metier[]) =>
+  (e: Entreprise) =>
+    MENE.includes(e.metier) && des(...metiers)(e);
 
 /**
  * Les modules d'un métier d'abord, puis ceux de base, présents partout. Tous
@@ -109,6 +122,126 @@ export const MODULES: readonly Module[] = [
     roles: GESTION,
   },
   {
+    cle: "fournisseurs",
+    nom: "Fournisseurs",
+    definition: "Ceux à qui vous achetez, avec leurs coordonnées et leur délai de règlement.",
+    groupe: "Commerce",
+    roles: BUREAU,
+    pour: des("construction", "distribution"),
+  },
+  {
+    cle: "achats",
+    nom: "Achats",
+    definition: "Le bon de commande engage un achat, la réception fait entrer la marchandise, la facture fournisseur se règle.",
+    groupe: "Commerce",
+    roles: BUREAU,
+    pour: des("construction", "distribution"),
+  },
+  {
+    cle: "prospection",
+    nom: "Prospection",
+    definition: "Les futurs clients à visiter ou à appeler. Un prospect devient client à sa première commande.",
+    groupe: "Commerce",
+    roles: VENTE,
+    pour: des("communication", "distribution"),
+  },
+  {
+    cle: "affaires",
+    nom: "Affaires",
+    definition: "Chaque vente en cours de négociation, de la découverte à la signature.",
+    groupe: "Commerce",
+    roles: VENTE,
+    pour: des("communication"),
+  },
+  {
+    cle: "commercial",
+    nom: "Commercial",
+    definition: "Vos commerciaux, leur objectif et leur commission. Une commission est une part du chiffre d’affaires réalisé.",
+    groupe: "Commerce",
+    roles: BUREAU,
+    pour: grandeEntreprise,
+  },
+  {
+    cle: "projets",
+    nom: "Projets",
+    definition: "Un travail avec un budget, une équipe et une date de fin. Chaque dépense s’y rattache.",
+    groupe: "Terrain",
+    roles: TOUS,
+    pour: surTerrain("construction", "communication", "bureau"),
+  },
+  {
+    cle: "calculs",
+    nom: "Calculs chantier",
+    definition: "Quantités de béton, d’agglos, de carrelage, pentes et escaliers. Un agglo est un bloc de ciment.",
+    groupe: "Terrain",
+    roles: TOUS,
+    pour: (e) => e.metier === "construction",
+  },
+  {
+    cle: "missions",
+    nom: "Missions",
+    definition: "Un déplacement confié à quelqu’un : destination, dates, budget et compte rendu.",
+    groupe: "Terrain",
+    roles: TOUS,
+    pour: surTerrain("distribution"),
+  },
+  {
+    cle: "prestataires",
+    nom: "Prestataires",
+    definition: "Les entreprises et artisans que vous faites travailler, et leurs prestations.",
+    groupe: "Terrain",
+    roles: BUREAU,
+    pour: surTerrain(),
+  },
+  {
+    cle: "intervenants",
+    nom: "Intervenants",
+    definition: "Les journaliers, manœuvres et tâcherons, payés par bon de paiement. Un tâcheron est payé à la tâche.",
+    groupe: "Terrain",
+    roles: BUREAU,
+    pour: surTerrain("construction"),
+  },
+  {
+    cle: "enquetes",
+    nom: "Enquêtes",
+    definition: "Vos questionnaires et les réponses recueillies sur le terrain.",
+    groupe: "Terrain",
+    roles: TOUS,
+    pour: surTerrain(),
+  },
+  {
+    cle: "parc_auto",
+    nom: "Parc auto",
+    definition: "Vos véhicules, leurs pleins et leurs échéances : assurance, visite technique, vignette.",
+    groupe: "Actifs",
+    roles: TOUS,
+    pour: des("transport", "distribution"),
+  },
+  {
+    cle: "parc_informatique",
+    nom: "Parc informatique",
+    definition: "Ordinateurs, téléphones et licences, avec la personne qui les utilise.",
+    groupe: "Actifs",
+    roles: BUREAU,
+    pour: grandeEntreprise,
+  },
+  {
+    cle: "materiels",
+    nom: "Matériels",
+    definition: "Engins, outillage et mobilier de l’entreprise, avec leurs entretiens. Préventif : avant la panne.",
+    groupe: "Actifs",
+    roles: BUREAU,
+    pour: des("construction"),
+  },
+  {
+    cle: "moyens_generaux",
+    nom: "Moyens généraux",
+    definition: "Les fournitures du quotidien : ce qui entre, ce qui sort et ce qu’il faut racheter.",
+    groupe: "Actifs",
+    roles: BUREAU,
+    pour: grandeEntreprise,
+  },
+  {
     cle: "demandes",
     nom: "Bon de caisse",
     definition: "Le document qui autorise une sortie d’argent : demandé, approuvé par la direction, puis décaissé.",
@@ -156,6 +289,30 @@ export const MODULES: readonly Module[] = [
     pour: avecDemandes,
   },
   {
+    cle: "taches",
+    nom: "Tâches",
+    definition: "Ce que chacun doit faire, pour quand, et où il en est.",
+    groupe: "Ressources humaines",
+    roles: TOUS,
+    pour: avecDemandes,
+  },
+  {
+    cle: "planning",
+    nom: "Planning",
+    definition: "L’agenda de l’équipe : réunions, rendez-vous, congés et échéances.",
+    groupe: "Ressources humaines",
+    roles: TOUS,
+    pour: avecDemandes,
+  },
+  {
+    cle: "perdiem",
+    nom: "Perdiem",
+    definition: "La somme versée par jour à une personne en mission, pour ses repas et son logement.",
+    groupe: "Finance",
+    roles: TOUS,
+    pour: grandeEntreprise,
+  },
+  {
     cle: "avances",
     nom: "Avances au personnel",
     definition: "Une part de salaire versée avant la paie, puis retenue sur les salaires suivants.",
@@ -171,12 +328,116 @@ export const MODULES: readonly Module[] = [
     roles: ["proprietaire"],
   },
   {
+    cle: "contacts",
+    nom: "Contacts",
+    definition: "L’annuaire professionnel de l’entreprise.",
+    groupe: "Équipe",
+    roles: TOUS,
+    pour: avecDemandes,
+  },
+  {
+    cle: "anniversaires",
+    nom: "Anniversaires",
+    definition: "Les prochains anniversaires de l’équipe.",
+    groupe: "Équipe",
+    roles: TOUS,
+    pour: grandeEntreprise,
+  },
+  {
+    cle: "pv",
+    nom: "Procès-verbaux",
+    definition: "Le compte rendu officiel d’une réunion : ce qui a été dit et décidé.",
+    groupe: "Équipe",
+    roles: TOUS,
+    pour: grandeEntreprise,
+  },
+  {
+    cle: "reglement",
+    nom: "Règlement intérieur",
+    definition: "Les règles de l’entreprise, que chacun lit et accepte.",
+    groupe: "Équipe",
+    roles: TOUS,
+    pour: grandeEntreprise,
+  },
+  {
+    cle: "courrier",
+    nom: "Courrier et colis",
+    definition: "Le registre de ce qui arrive et de ce qui part. Imputer un courrier, c’est désigner qui le traite.",
+    groupe: "Archives",
+    roles: TOUS,
+    pour: grandeEntreprise,
+  },
+  {
+    cle: "transmissions",
+    nom: "Transmissions",
+    definition: "Le bordereau prouve quelles pièces ont été remises, à qui et quand.",
+    groupe: "Archives",
+    roles: TOUS,
+    pour: grandeEntreprise,
+  },
+  {
+    cle: "dossiers",
+    nom: "Dossiers",
+    definition: "Les documents à garder, avec leur date d’expiration, et vos lettres.",
+    groupe: "Archives",
+    roles: BUREAU,
+    pour: grandeEntreprise,
+  },
+  {
+    cle: "contrats",
+    nom: "Contrats",
+    definition: "Vos contrats avec des tiers et vos charges fixes. Le préavis est le délai pour prévenir avant de partir.",
+    groupe: "Administration",
+    roles: BUREAU,
+    pour: grandeEntreprise,
+  },
+  {
+    cle: "marches",
+    nom: "Marchés et conventions",
+    definition: "Appels d’offres, conventions et consultations. Une caution garantit votre offre.",
+    groupe: "Administration",
+    roles: BUREAU,
+    pour: surTerrain(),
+  },
+  {
     cle: "visiteurs",
     nom: "Visiteurs",
     definition: "Le registre des personnes qui entrent et qui sortent.",
     groupe: "Sécurité",
     roles: [...GESTION, "gardien"],
     pour: grandeEntreprise,
+  },
+  {
+    cle: "rapports",
+    nom: "Rapports",
+    definition: "Les chiffres du mois, module par module, à lire ou à exporter.",
+    groupe: "Pilotage",
+    roles: BUREAU,
+    pour: avecDemandes,
+  },
+  {
+    cle: "journal",
+    nom: "Journal d’activité",
+    definition: "Qui a fait quoi, et quand. Rien ne s’efface de ce journal.",
+    groupe: "Administration",
+    roles: GESTION,
+    pour: grandeEntreprise,
+  },
+  {
+    cle: "donnees",
+    nom: "Données",
+    definition: "Vos fiches à exporter vers Excel, registre par registre.",
+    groupe: "Administration",
+    roles: ["proprietaire"],
+    pour: grandeEntreprise,
+  },
+  {
+    cle: "guide",
+    nom: "Guide",
+    definition: "Chaque module expliqué, avec les mots du métier.",
+    groupe: "Administration",
+    roles: TOUS,
+    pour: avecDemandes,
   },
   {
     cle: "parametres",

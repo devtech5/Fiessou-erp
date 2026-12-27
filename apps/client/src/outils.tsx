@@ -58,3 +58,12 @@ export function grouper<T>(liste: readonly T[], cle: (e: T) => string): [string,
   }
   return [...groupes];
 }
+
+/** Propose un tableau à enregistrer, qui s'ouvre dans Excel. */
+export function telechargerCsv(nom: string, contenu: string) {
+  const lien = document.createElement("a");
+  lien.href = URL.createObjectURL(new Blob([contenu], { type: "text/csv" }));
+  lien.download = `${nom}.csv`;
+  lien.click();
+  setTimeout(() => URL.revokeObjectURL(lien.href), 10_000);
+}

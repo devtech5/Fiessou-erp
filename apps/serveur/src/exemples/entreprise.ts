@@ -2,6 +2,7 @@ import { MOTIF_AVANCE, nouvelId, type Acces, type Corps, type TypeOperation } fr
 
 import logos from "./logos.json" with { type: "json" };
 import { semerGestion } from "./gestion.ts";
+import { semerRegistres } from "./registres.ts";
 import type { Appel, Evenement, Personnage, Plateau } from "./plateau.ts";
 
 /** Une entreprise inventée, pour montrer le module Entreprise. */
@@ -139,6 +140,14 @@ export async function semerEntreprise(plateau: Plateau): Promise<Personnage[]> {
     commerciale: telephoneDe("Clarisse"),
     gardien: adama,
     equipe: PERSONNEL.map(([nom, poste, , , salaire]) => ({ ...equipe.get(nom.split(" ")[0]!)!, poste, salaire })),
+  });
+
+  await semerRegistres({
+    entreprise,
+    plateau,
+    directrice,
+    comptable: nadege,
+    equipe: PERSONNEL.map(([nom]) => equipe.get(nom.split(" ")[0]!)!),
   });
 
   const personnage = (prenom: string, role: string): Personnage => ({

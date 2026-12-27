@@ -235,6 +235,8 @@ export async function salaireDuMois(p: Personne) {
 }
 
 export const lirePhoto = (articleId: string) => depotCourant().photo(articleId);
+export const lirePhotoFiche = (id: string) => depotCourant().photoFiche(id);
+export const lireActivites = () => depotCourant().activites();
 export const lireTicket = (id: string) => depotCourant().ticket(id);
 
 /** Range le compte reçu du serveur et prépare un dépôt par activité. */

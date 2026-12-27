@@ -3,6 +3,7 @@ import type { Extension } from "./extension.ts";
 import { extensionFactures } from "./factures.ts";
 import { extensionPaie } from "./paie.ts";
 import { extensionPresences } from "./presences.ts";
+import { extensionRegistres } from "./registres.ts";
 import { extensionRestaurant } from "./restaurant.ts";
 
 /** Un métier de plus : une ligne ici, ses opérations dans `operations.ts`, ses modules dans `modules.ts`. */
@@ -11,5 +12,6 @@ export const EXTENSIONS: readonly Extension[] = [
   extensionPresences,
   extensionPaie,
   extensionFactures,
+  extensionRegistres,
   extensionRestaurant,
 ];

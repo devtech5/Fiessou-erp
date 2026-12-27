@@ -5,6 +5,7 @@ import { corpsEntreprise } from "./metiers/entreprise.ts";
 import { corpsFactures } from "./metiers/factures.ts";
 import { corpsPaie } from "./metiers/paie.ts";
 import { corpsPresences } from "./metiers/presences.ts";
+import { corpsRegistres } from "./metiers/registres.ts";
 import { corpsRestaurant } from "./metiers/restaurant.ts";
 import { schemaTelephone } from "./telephone.ts";
 
@@ -76,6 +77,7 @@ const corps = {
   ...corpsPresences,
   ...corpsPaie,
   ...corpsFactures,
+  ...corpsRegistres,
   ...corpsRestaurant,
 } as const;
 

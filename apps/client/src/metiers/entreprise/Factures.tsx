@@ -135,7 +135,12 @@ function Nouvelle({ etat, genre }: { etat: Etat; genre: Piece["genre"] }) {
           const pieceId = nouvelId();
           await noterTout([
             ...(nouveau
-              ? [{ type: "client.enregistre", corps: { clientId, nom, telephone: lireTelephone(f.get("telephone")), retire: false } } as const]
+              ? [
+                  {
+                    type: "client.enregistre",
+                    corps: { clientId, nom, telephone: lireTelephone(f.get("telephone")), retire: false },
+                  } as const,
+                ]
               : []),
             {
               type: "piece.emise",

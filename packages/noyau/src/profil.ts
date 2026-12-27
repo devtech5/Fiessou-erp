@@ -10,6 +10,9 @@ export const METIERS = {
   hotel: "Hôtel, résidence",
   medical: "Matériel médical",
   transport: "Transport, VTC",
+  construction: "Construction, BTP",
+  communication: "Communication, marketing",
+  distribution: "Distribution, négoce",
   bureau: "Bureau, services",
 } as const;
 export type Metier = keyof typeof METIERS;

@@ -5,11 +5,14 @@ import {
   formaterF,
   MOTIF_AVANCE,
   MOTIFS_ACHAT,
+  nomDeFiche,
   nouvelId,
+  statutDe,
   type Bureau,
   type Collegue,
   type Demande,
   type Entreprise,
+  type Etat,
   type Moyen,
 } from "@fiessou/noyau";
 
@@ -29,7 +32,7 @@ export function Demandes({ etat, argument }: PropsEcran) {
     return (
       <>
         <h1>Demande de bon de caisse</h1>
-        <Demander entreprise={e} fait={fermer} />
+        <Demander etat={etat} fait={fermer} />
         <button className="lien" onClick={fermer}>
           Retour
         </button>
@@ -59,7 +62,9 @@ export function Demandes({ etat, argument }: PropsEcran) {
 }
 
 /** L'employé demande pour lui. La direction et la comptable peuvent aussi écrire pour quelqu'un qui n'a pas de téléphone. */
-export function Demander({ entreprise, fait }: { entreprise: Entreprise; fait: () => void }) {
+export function Demander({ etat, fait }: { etat: Etat; fait: () => void }) {
+  const entreprise = etat.entreprise!;
+  const projets = etat.fiches.filter((f) => f.registre === "projets" && !statutDe(f)?.clos);
   const { moi, equipe } = entreprise;
   const pourAutrui = entreprise.role !== "employe" && entreprise.role !== "vendeur" && entreprise.role !== "gardien";
   const [qui, definirQui] = useState<Collegue | null>(moi);
@@ -76,6 +81,7 @@ export function Demander({ entreprise, fait }: { entreprise: Entreprise; fait: (
           const montant = entier(f.get("montant"));
           if (!qui) throw new Error("Choisissez le bénéficiaire.");
           if (montant === 0) throw new Error("Indiquez le montant.");
+          const projet = projets.find((x) => x.id === f.get("projet"));
           await noter("demande.faite", {
             demandeId: nouvelId(),
             genre,
@@ -84,6 +90,7 @@ export function Demander({ entreprise, fait }: { entreprise: Entreprise; fait: (
             montant,
             demandeur: { id: qui.id, nom: qui.nom },
             service: qui.service,
+            projet: projet ? { id: projet.id, nom: nomDeFiche(projet) } : null,
           });
           fait();
         });
@@ -114,6 +121,19 @@ export function Demander({ entreprise, fait }: { entreprise: Entreprise; fait: (
             Motif
             <input name="detail" required pattern=".*\S.*" maxLength={300} placeholder="Livraison à Bouaké" autoComplete="off" />
           </label>
+          {projets.length > 0 && (
+            <label className="champ">
+              Projet (facultatif)
+              <select name="projet">
+                <option value="">Aucun</option>
+                {projets.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {nomDeFiche(x)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </>
       ) : (
         <p className="doux">L’avance sera retenue sur le prochain bulletin de paie.</p>
@@ -266,6 +286,7 @@ export function DemandeSeule({ etat, argument }: PropsEcran) {
           <p className="doux">
             {date(d.le)} à {heure(d.le)}
             {d.numero && `, bon ${d.numero}`}
+            {d.projet && `, projet ${d.projet.nom}`}
           </p>
         </li>
         {d.decideePar && (
@@ -314,6 +335,7 @@ function Bon({ d, entreprise }: { d: Demande; entreprise: Entreprise }) {
               ["Service", d.service],
               ["Nature", d.motif],
               ["Motif", d.detail],
+              ["Projet", d.projet?.nom],
               ["Approuvé par", d.decideePar],
               ["Décaissé par", d.payeePar],
               ["Mode de règlement", d.moyen],

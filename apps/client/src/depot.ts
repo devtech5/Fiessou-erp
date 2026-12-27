@@ -17,6 +17,8 @@ export type DepotDistant = Pick<
   | "nommer"
   | "journal"
   | "photo"
+  | "photoFiche"
+  | "activites"
   | "avance"
 >;
 

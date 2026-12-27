@@ -4,6 +4,7 @@ import { id, jour, montant, MOYENS, moyen, numero, quelquun, schemaLigne, texte 
 import type { Base } from "../depot.ts";
 import type { Operation } from "../operations.ts";
 import type { Entreprise } from "../profil.ts";
+import { BUREAUX } from "./entreprise.ts";
 import { completer, type Extension, type Passee } from "./extension.ts";
 
 /**
@@ -15,7 +16,7 @@ import { completer, type Extension, type Passee } from "./extension.ts";
 
 /** Un commerce de comptoir n'en a pas besoin tous les jours : il garde l'écran simple. */
 export const avecFactures = (e: Pick<Entreprise, "taille" | "metier">) =>
-  e.taille === "entreprise" || e.metier === "bureau" || e.metier === "medical" || e.metier === "transport";
+  e.taille === "entreprise" || BUREAUX.includes(e.metier) || e.metier === "medical" || e.metier === "transport";
 
 /** Le taux normal en Côte d'Ivoire, en points de base. */
 export const TVA = 1800;
