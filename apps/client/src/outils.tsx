@@ -1,0 +1,45 @@
+import { useRef, useState } from "react";
+
+import type { Etat } from "@fiessou/noyau";
+
+import type { Vue } from "./magasin.ts";
+
+export interface PropsEcran {
+  etat: Etat;
+  vue: Vue;
+}
+
+/** Lance une action une seule fois à la fois et garde son message d'erreur. */
+export function useAction() {
+  const occupe = useRef(false);
+  const [enCours, definirEnCours] = useState(false);
+  const [erreur, definirErreur] = useState<string | null>(null);
+  const lancer = async (action: () => Promise<unknown>) => {
+    if (occupe.current) return;
+    occupe.current = true;
+    definirEnCours(true);
+    definirErreur(null);
+    try {
+      await action();
+    } catch (e) {
+      definirErreur((e as Error).message);
+    } finally {
+      occupe.current = false;
+      definirEnCours(false);
+    }
+  };
+  return { enCours, erreur, lancer };
+}
+
+export const Erreur = ({ texte }: { texte: string | null }) =>
+  texte ? (
+    <p className="message" role="alert">
+      {texte}
+    </p>
+  ) : null;
+
+/** Lit un nombre entier tapé avec ou sans espaces. */
+export const entier = (texte: FormDataEntryValue | null) => Number(String(texte ?? "").replace(/\D/g, "")) || 0;
+
+export const heure = (t: number) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+export const date = (t: number) => new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });

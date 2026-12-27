@@ -1,0 +1,110 @@
+import { describe, expect, it } from "vitest";
+
+import { billetsPour, Depot, nouvelId, partPour, schemaOperation, StockInsuffisant, type Reponse } from "../src/index.ts";
+import { baseMemoire } from "./aide.ts";
+
+const entreprise = { id: nouvelId(), nom: "Essai", metier: "boutique", taille: "solo", depassement: "bloquer" } as const;
+const reponse = (r: Partial<Reponse> = {}): Reponse => ({
+  recues: [], refusees: [], operations: [], rang: 0, reste: false, tour: nouvelId(), parts: [], appareils: [], entreprise, ...r,
+});
+const vendre = (articleId: string | null, quantite: number, prix = 1000) => ({
+  lignes: [{ articleId, nom: "Sandale", prix, quantite }],
+  total: prix * quantite,
+  paiement: { genre: "comptant", moyen: "especes" } as const,
+});
+
+describe("identifiants", () => {
+  it("sont des UUID v7 rangés dans le temps", () => {
+    const [a, b] = [nouvelId(1000), nouvelId(2000)];
+    expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(a < b).toBe(true);
+  });
+});
+
+describe("billets", () => {
+  it("propose ce qui couvre le total", () => {
+    expect(billetsPour(1500)).toEqual([2000, 5000, 10000]);
+    expect(billetsPour(35000)).toEqual([40000]);
+  });
+});
+
+describe("parts de stock", () => {
+  it("partage entre les appareils sans jamais dépasser le stock", () => {
+    for (let stock = 0; stock <= 25; stock++) {
+      const parts = [0, 0, 0];
+      for (let tour = 0; tour < 9; tour++) {
+        const i = tour % 3;
+        parts[i] = partPour(stock, parts.filter((_, j) => j !== i));
+        expect(parts.reduce((a, b) => a + b)).toBeLessThanOrEqual(stock);
+      }
+      expect(parts.reduce((a, b) => a + b)).toBe(stock);
+    }
+  });
+  it("donne le dernier article à une seule caisse", () => {
+    const premiere = partPour(1, [0]);
+    expect(premiere).toBe(1);
+    expect(partPour(1, [premiere])).toBe(0);
+  });
+});
+
+describe("opérations", () => {
+  it("refuse un total faux et un montant à virgule", () => {
+    const op = (corps: object) => ({ id: nouvelId(), type: "vente", faiteLe: 1, corps });
+    expect(schemaOperation.safeParse(op(vendre(null, 2))).success).toBe(true);
+    expect(schemaOperation.safeParse(op({ ...vendre(null, 2), total: 1 })).success).toBe(false);
+    expect(schemaOperation.safeParse(op(vendre(null, 1, 10.5))).success).toBe(false);
+  });
+});
+
+describe("dépôt local", () => {
+  it("déduit la caisse, les crédits et le stock du journal", async () => {
+    const depot = await Depot.ouvrir(baseMemoire());
+    const articleId = nouvelId();
+    await depot.ajouter("article.enregistre", { articleId, nom: "Sandale", prix: 1000, retire: false });
+    await depot.ajouter("stock.mouvement", { articleId, ecart: 5, motif: "entree" });
+    await depot.ajouter("vente", vendre(articleId, 2));
+    await depot.ajouter("vente", { ...vendre(articleId, 1), paiement: { genre: "credit", client: "Rose" } });
+    await depot.ajouter("depense", { montant: 500, motif: "Transport" });
+    await depot.ajouter("credit.regle", { client: "rose", montant: 400, moyen: "wave" });
+    const e = await depot.etat(0);
+    expect(e.jour.encaisse).toBe(2400);
+    expect(e.jour.depense).toBe(500);
+    expect(e.dettes).toMatchObject([{ montant: 600 }]);
+    expect(e.articles[0]).toMatchObject({ stock: 2, disponible: 2, suivi: true });
+    expect(e.attente).toBe(6);
+  });
+
+  it("bloque au-delà de la part, sauf si on force", async () => {
+    const depot = await Depot.ouvrir(baseMemoire());
+    const articleId = nouvelId();
+    await depot.ajouter("article.enregistre", { articleId, nom: "Sandale", prix: 1000, retire: false });
+    await depot.ajouter("vente", vendre(articleId, 9));
+    await depot.ajouter("stock.mouvement", { articleId, ecart: 15, motif: "comptage" });
+    await expect(depot.ajouter("vente", vendre(articleId, 7))).rejects.toThrow(StockInsuffisant);
+    await depot.ajouter("vente", vendre(articleId, 7), { forcer: true });
+    expect((await depot.etat(0)).articles[0]!.stock).toBe(-1);
+  });
+
+  it("garde le prix le plus récent, quel que soit l'ordre d'arrivée", async () => {
+    const depot = await Depot.ouvrir(baseMemoire());
+    const articleId = nouvelId();
+    const op = (faiteLe: number, prix: number, rang: number) =>
+      ({ id: nouvelId(), type: "article.enregistre", faiteLe, corps: { articleId, nom: "A", prix, retire: false }, rang, appareilId: nouvelId() }) as const;
+    await depot.integrer(reponse({ operations: [op(200, 20, 1), op(100, 10, 2)] }));
+    expect((await depot.etat(0)).articles[0]!.prix).toBe(20);
+  });
+
+  it("annule l'effet d'une opération refusée", async () => {
+    const depot = await Depot.ouvrir(baseMemoire());
+    const id = await depot.ajouter("depense", { montant: 500, motif: "Transport" });
+    await depot.integrer(reponse({ refusees: [{ id, raison: "non" }] }));
+    const e = await depot.etat(0);
+    expect([e.jour.depense, e.attente, e.refus.length]).toEqual([0, 0, 1]);
+  });
+
+  it("refuse de se déconnecter quand des ventes attendent", async () => {
+    const depot = await Depot.ouvrir(baseMemoire());
+    await depot.ajouter("vente", vendre(null, 1));
+    await expect(depot.deconnecter()).rejects.toThrow(/Synchronisez/);
+  });
+});

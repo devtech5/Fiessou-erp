@@ -1,0 +1,322 @@
+import { nouvelId } from "./ids.ts";
+import { effetsStock, MOYENS, schemaOperation, type Corps, type Operation, type TypeOperation } from "./operations.ts";
+import type { Profil } from "./profil.ts";
+import type { Envoi, OperationRecue, Reponse } from "./synchro.ts";
+
+export type Valeur = string | number | null;
+
+/**
+ * La base SQLite de l'appareil. Une implémentation par plateforme : SQLite
+ * dans le navigateur aujourd'hui, Capacitor et Electron ensuite.
+ */
+export interface Base {
+  lire<T>(sql: string, params?: Valeur[]): Promise<T[]>;
+  ecrire(sql: string, params?: Valeur[]): Promise<void>;
+}
+
+export interface Article {
+  id: string;
+  nom: string;
+  prix: number;
+  /** Faux tant que personne n'a compté cet article : il se vend alors sans limite. */
+  suivi: boolean;
+  stock: number;
+  /** Ce que CET appareil peut encore vendre sans réseau. */
+  disponible: number;
+}
+
+export interface Ecriture {
+  id: string;
+  genre: "vente" | "credit" | "depense" | "reglement";
+  libelle: string;
+  montant: number;
+  moyen: string;
+  le: number;
+  attente: boolean;
+}
+
+export interface Dette {
+  client: string;
+  montant: number;
+  depuis: number;
+}
+
+export interface Etat {
+  profil: Profil | null;
+  articles: Article[];
+  jour: { encaisse: number; depense: number; ecritures: Ecriture[] };
+  dettes: Dette[];
+  attente: number;
+  refus: { id: string; raison: string }[];
+  derniereSynchro: number | null;
+  appareilId: string;
+  appareils: Reponse["appareils"];
+}
+
+const TABLES = [
+  `CREATE TABLE IF NOT EXISTS meta (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS operation (
+     id TEXT PRIMARY KEY, type TEXT NOT NULL, corps TEXT NOT NULL, faite_le INTEGER NOT NULL,
+     appareil_id TEXT NOT NULL, rang INTEGER, refus TEXT)`,
+  `CREATE INDEX IF NOT EXISTS operation_attente ON operation (id) WHERE rang IS NULL AND refus IS NULL`,
+  `CREATE TABLE IF NOT EXISTS article (
+     id TEXT PRIMARY KEY, nom TEXT NOT NULL, prix INTEGER NOT NULL, retire INTEGER NOT NULL,
+     maj_le INTEGER NOT NULL, maj_op TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS stock (article_id TEXT PRIMARY KEY, quantite INTEGER NOT NULL, suivi INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS part (article_id TEXT PRIMARY KEY, quantite INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS ecriture (
+     id TEXT PRIMARY KEY, genre TEXT NOT NULL, libelle TEXT NOT NULL, montant INTEGER NOT NULL,
+     moyen TEXT NOT NULL, client TEXT, le INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS ecriture_le ON ecriture (le)`,
+];
+
+type LigneOperation = { id: string; type: string; corps: string; faite_le: number };
+const lireOperation = (l: LigneOperation): Operation =>
+  schemaOperation.parse({ id: l.id, type: l.type, corps: JSON.parse(l.corps), faiteLe: l.faite_le });
+
+export class Depot {
+  private file: Promise<unknown> = Promise.resolve();
+  private readonly base: Base;
+
+  private constructor(base: Base) {
+    this.base = base;
+  }
+
+  static async ouvrir(base: Base): Promise<Depot> {
+    const depot = new Depot(base);
+    await depot.transaction(async () => {
+      for (const sql of TABLES) await base.ecrire(sql);
+      await base.ecrire(`INSERT OR IGNORE INTO meta VALUES ('appareil', ?)`, [nouvelId()]);
+    });
+    return depot;
+  }
+
+  /** Une transaction à la fois : la base est partagée et ses accès sont asynchrones. */
+  private transaction<T>(faire: () => Promise<T>): Promise<T> {
+    const suite = this.file.then(async () => {
+      await this.base.ecrire("BEGIN");
+      try {
+        const resultat = await faire();
+        await this.base.ecrire("COMMIT");
+        return resultat;
+      } catch (erreur) {
+        await this.base.ecrire("ROLLBACK");
+        throw erreur;
+      }
+    });
+    this.file = suite.catch(() => undefined);
+    return suite;
+  }
+
+  private async meta(cle: string): Promise<string | null> {
+    return (await this.base.lire<{ valeur: string }>(`SELECT valeur FROM meta WHERE cle = ?`, [cle]))[0]?.valeur ?? null;
+  }
+
+  private ecrireMeta(cle: string, valeur: string) {
+    return this.base.ecrire(`INSERT INTO meta VALUES (?, ?) ON CONFLICT (cle) DO UPDATE SET valeur = excluded.valeur`, [cle, valeur]);
+  }
+
+  /** Attache l'appareil à une entreprise. Refuse d'en changer tant que des opérations attendent. */
+  definirProfil(profil: Profil) {
+    return this.transaction(async () => {
+      const ancien = JSON.parse((await this.meta("profil")) ?? "null") as Profil | null;
+      if (ancien?.entreprise && ancien.entreprise.id !== profil.entreprise?.id) {
+        if ((await this.compterAttente()) > 0) {
+          throw new Error(`Cet appareil garde des ventes de ${ancien.entreprise.nom} à envoyer. Connectez-vous d’abord avec ce compte.`);
+        }
+        await this.vider();
+      }
+      await this.ecrireMeta("profil", JSON.stringify(profil));
+    });
+  }
+
+  /** Oublie tout sur cet appareil. Refuse s'il reste des opérations non envoyées. */
+  deconnecter() {
+    return this.transaction(async () => {
+      if ((await this.compterAttente()) > 0) throw new Error("Synchronisez avant de vous déconnecter, sinon des ventes seraient perdues.");
+      await this.vider();
+    });
+  }
+
+  private async vider() {
+    for (const table of ["meta", "operation", "article", "stock", "part", "ecriture"]) await this.base.ecrire(`DELETE FROM ${table}`);
+    await this.ecrireMeta("appareil", nouvelId());
+  }
+
+  /** Enregistre une opération sur l'appareil. Aucun réseau n'est nécessaire. */
+  ajouter<T extends TypeOperation>(type: T, corps: Corps<T>, options: { forcer?: boolean } = {}): Promise<string> {
+    return this.transaction(async () => {
+      const op = schemaOperation.parse({ id: nouvelId(), type, corps, faiteLe: Date.now() });
+      if (op.type === "vente" && !options.forcer) await this.verifierParts(op);
+      const appareil = (await this.meta("appareil"))!;
+      await this.base.ecrire(`INSERT INTO operation VALUES (?, ?, ?, ?, ?, NULL, NULL)`, [op.id, op.type, JSON.stringify(op.corps), op.faiteLe, appareil]);
+      await this.appliquer(op);
+      return op.id;
+    });
+  }
+
+  private async verifierParts(op: Operation) {
+    const articles = new Map((await this.articles()).map((a) => [a.id, a]));
+    const demande = new Map<string, number>();
+    for (const e of effetsStock(op)) demande.set(e.articleId, (demande.get(e.articleId) ?? 0) - e.ecart);
+    for (const [articleId, quantite] of demande) {
+      const a = articles.get(articleId);
+      if (a?.suivi && quantite > a.disponible) throw new StockInsuffisant(a.nom, a.disponible, a.stock);
+    }
+  }
+
+  private async appliquer(op: Operation) {
+    for (const e of effetsStock(op)) {
+      await this.base.ecrire(
+        `INSERT INTO stock VALUES (?, ?, ?) ON CONFLICT (article_id)
+         DO UPDATE SET quantite = quantite + excluded.quantite, suivi = max(suivi, excluded.suivi)`,
+        [e.articleId, e.ecart, e.suivi ? 1 : 0],
+      );
+    }
+    const ecrire = (genre: Ecriture["genre"], libelle: string, montant: number, moyen: string, client: string | null = null) =>
+      this.base.ecrire(`INSERT INTO ecriture VALUES (?, ?, ?, ?, ?, ?, ?)`, [op.id, genre, libelle, montant, moyen, client, op.faiteLe]);
+    switch (op.type) {
+      case "article.enregistre": {
+        // Le changement le plus récent gagne, quel que soit l'ordre d'arrivée.
+        const { articleId, nom, prix, retire } = op.corps;
+        await this.base.ecrire(
+          `INSERT INTO article VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET
+             nom = excluded.nom, prix = excluded.prix, retire = excluded.retire, maj_le = excluded.maj_le, maj_op = excluded.maj_op
+           WHERE (excluded.maj_le, excluded.maj_op) > (maj_le, maj_op)`,
+          [articleId, nom, prix, retire ? 1 : 0, op.faiteLe, op.id],
+        );
+        break;
+      }
+      case "vente": {
+        const { lignes, total, paiement } = op.corps;
+        const libelle = lignes.map((l) => (l.quantite > 1 ? `${l.quantite} × ${l.nom}` : l.nom)).join(", ");
+        if (paiement.genre === "credit") await ecrire("credit", libelle, total, `À crédit, ${paiement.client}`, paiement.client);
+        else await ecrire("vente", libelle, total, MOYENS[paiement.moyen]);
+        break;
+      }
+      case "depense":
+        await ecrire("depense", op.corps.motif, op.corps.montant, "Dépense");
+        break;
+      case "credit.regle":
+        await ecrire("reglement", `Payé par ${op.corps.client}`, op.corps.montant, MOYENS[op.corps.moyen], op.corps.client);
+        break;
+    }
+  }
+
+  private async reconstruire() {
+    for (const table of ["article", "stock", "ecriture"]) await this.base.ecrire(`DELETE FROM ${table}`);
+    for (const l of await this.base.lire<LigneOperation>(`SELECT * FROM operation WHERE refus IS NULL ORDER BY id`)) await this.appliquer(lireOperation(l));
+  }
+
+  private async compterAttente() {
+    return (await this.base.lire<{ n: number }>(`SELECT count(*) AS n FROM operation WHERE rang IS NULL AND refus IS NULL`))[0]!.n;
+  }
+
+  enAttente() {
+    return this.transaction(() => this.compterAttente());
+  }
+
+  preparerEnvoi(max: number): Promise<Envoi> {
+    return this.transaction(async () => ({
+      appareil: { id: (await this.meta("appareil"))!, nom: (await this.meta("nom_appareil")) ?? "Appareil" },
+      depuis: Number((await this.meta("rang")) ?? 0),
+      tour: await this.meta("tour"),
+      operations: (
+        await this.base.lire<LigneOperation>(`SELECT * FROM operation WHERE rang IS NULL AND refus IS NULL ORDER BY id LIMIT ?`, [max])
+      ).map(lireOperation),
+    }));
+  }
+
+  nommerAppareil(nom: string) {
+    return this.transaction(() => this.ecrireMeta("nom_appareil", nom));
+  }
+
+  integrer(r: Reponse) {
+    return this.transaction(async () => {
+      let refaire = r.refusees.length > 0;
+      for (const { id, rang, faiteLe } of r.recues) {
+        const avant = (await this.base.lire<{ faite_le: number }>(`SELECT faite_le FROM operation WHERE id = ?`, [id]))[0];
+        if (avant && avant.faite_le !== faiteLe) refaire = true;
+        await this.base.ecrire(`UPDATE operation SET rang = ?, faite_le = ? WHERE id = ?`, [rang, faiteLe, id]);
+      }
+      for (const { id, raison } of r.refusees) await this.base.ecrire(`UPDATE operation SET refus = ? WHERE id = ?`, [raison, id]);
+      for (const op of r.operations) if (await this.recevoir(op)) await this.appliquer(op);
+      if (refaire) await this.reconstruire();
+      await this.base.ecrire(`DELETE FROM part`);
+      for (const p of r.parts) await this.base.ecrire(`INSERT INTO part VALUES (?, ?)`, [p.articleId, p.quantite]);
+      await this.ecrireMeta("rang", String(r.rang));
+      await this.ecrireMeta("tour", r.tour);
+      await this.ecrireMeta("synchro", String(Date.now()));
+      await this.ecrireMeta("appareils", JSON.stringify(r.appareils));
+      const profil = JSON.parse((await this.meta("profil")) ?? "null") as Profil | null;
+      if (profil) await this.ecrireMeta("profil", JSON.stringify({ ...profil, entreprise: r.entreprise }));
+    });
+  }
+
+  private async recevoir(op: OperationRecue): Promise<boolean> {
+    if ((await this.base.lire(`SELECT 1 FROM operation WHERE id = ?`, [op.id])).length > 0) return false;
+    await this.base.ecrire(`INSERT INTO operation VALUES (?, ?, ?, ?, ?, ?, NULL)`, [op.id, op.type, JSON.stringify(op.corps), op.faiteLe, op.appareilId, op.rang]);
+    return true;
+  }
+
+  private async articles(): Promise<Article[]> {
+    const lignes = await this.base.lire<{ id: string; nom: string; prix: number; quantite: number; suivi: number; part: number | null }>(
+      `SELECT a.id, a.nom, a.prix, coalesce(s.quantite, 0) AS quantite, coalesce(s.suivi, 0) AS suivi, p.quantite AS part
+       FROM article a LEFT JOIN stock s ON s.article_id = a.id LEFT JOIN part p ON p.article_id = a.id
+       WHERE a.retire = 0 ORDER BY a.nom COLLATE NOCASE`,
+    );
+    // La part donnée par le serveur ne connaît pas encore ce qui attend ici.
+    const attente = new Map<string, number>();
+    for (const l of await this.base.lire<LigneOperation>(`SELECT * FROM operation WHERE rang IS NULL AND refus IS NULL`)) {
+      for (const e of effetsStock(lireOperation(l))) attente.set(e.articleId, (attente.get(e.articleId) ?? 0) + e.ecart);
+    }
+    return lignes.map((l) => ({
+      id: l.id,
+      nom: l.nom,
+      prix: l.prix,
+      suivi: l.suivi === 1,
+      stock: l.quantite,
+      disponible: Math.max(0, (l.part ?? 0) + (attente.get(l.id) ?? 0)),
+    }));
+  }
+
+  etat(debutJour: number): Promise<Etat> {
+    return this.transaction(async () => {
+      const ecritures = await this.base.lire<Omit<Ecriture, "attente"> & { attente: number }>(
+        `SELECT e.id, e.genre, e.libelle, e.montant, e.moyen, e.le, o.rang IS NULL AS attente
+         FROM ecriture e JOIN operation o ON o.id = e.id WHERE e.le >= ? ORDER BY e.le DESC, e.id DESC`,
+        [debutJour],
+      );
+      const somme = (...genres: Ecriture["genre"][]) => ecritures.filter((e) => genres.includes(e.genre)).reduce((s, e) => s + e.montant, 0);
+      return {
+        profil: JSON.parse((await this.meta("profil")) ?? "null") as Profil | null,
+        articles: await this.articles(),
+        jour: {
+          encaisse: somme("vente", "reglement"),
+          depense: somme("depense"),
+          ecritures: ecritures.map((e) => ({ ...e, attente: e.attente === 1 })),
+        },
+        dettes: await this.base.lire<Dette>(
+          `SELECT min(client) AS client, sum(CASE genre WHEN 'credit' THEN montant ELSE -montant END) AS montant, min(le) AS depuis
+           FROM ecriture WHERE genre IN ('credit', 'reglement') GROUP BY lower(client) HAVING montant > 0 ORDER BY depuis`,
+        ),
+        attente: await this.compterAttente(),
+        refus: await this.base.lire<{ id: string; raison: string }>(`SELECT id, refus AS raison FROM operation WHERE refus IS NOT NULL`),
+        derniereSynchro: Number(await this.meta("synchro")) || null,
+        appareilId: (await this.meta("appareil"))!,
+        appareils: JSON.parse((await this.meta("appareils")) ?? "[]") as Reponse["appareils"],
+      };
+    });
+  }
+}
+
+export class StockInsuffisant extends Error {
+  override name = "StockInsuffisant";
+  constructor(nom: string, disponible: number, stock: number) {
+    super(
+      stock > disponible
+        ? `${nom} : cette caisse peut encore en vendre ${disponible}. Le reste est gardé pour une autre caisse.`
+        : `${nom} : il en reste ${disponible}.`,
+    );
+  }
+}

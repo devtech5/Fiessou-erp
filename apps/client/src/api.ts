@@ -1,0 +1,57 @@
+import type { Depassement, Envoi, Metier, Profil, Reponse, Taille } from "@fiessou/noyau";
+
+/** Vide sur le web : même adresse que la page. Les versions installées donneront l'adresse du serveur. */
+const SERVEUR: string = import.meta.env.VITE_SERVEUR ?? "";
+
+/** Le serveur n'a pas pu être joint, même si le téléphone affiche du réseau. */
+export class HorsLigne extends Error {
+  override name = "HorsLigne";
+  constructor() {
+    super("Pas d’Internet pour le moment. Vérifiez la connexion puis réessayez.");
+  }
+}
+export class SessionFinie extends Error {
+  override name = "SessionFinie";
+}
+
+const MESSAGES: Record<string, string> = {
+  USER_ALREADY_EXISTS: "Cette adresse e-mail a déjà un compte. Connectez-vous.",
+  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "Cette adresse e-mail a déjà un compte. Connectez-vous.",
+  INVALID_EMAIL_OR_PASSWORD: "Adresse e-mail ou mot de passe incorrect.",
+  INVALID_EMAIL: "Cette adresse e-mail n’est pas valable.",
+  PASSWORD_TOO_SHORT: "Le mot de passe doit avoir au moins 8 caractères.",
+};
+
+async function appeler<T>(chemin: string, corps?: unknown, method = corps === undefined ? "GET" : "POST"): Promise<T> {
+  let reponse: Response;
+  let contenu: { message?: string; code?: string };
+  try {
+    reponse = await fetch(`${SERVEUR}/api${chemin}`, {
+      method,
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      body: corps === undefined ? undefined : JSON.stringify(corps),
+      signal: AbortSignal.timeout(20_000),
+    });
+    // Un portail Wi-Fi ou un proxy répond parfois une page à la place du serveur.
+    contenu = await reponse.json();
+  } catch {
+    throw new HorsLigne();
+  }
+  if (reponse.ok) return contenu as T;
+  if (reponse.status === 429) throw new Error("Trop d’essais. Attendez une minute puis réessayez.");
+  if (contenu.code) throw new Error(MESSAGES[contenu.code] ?? "Cette demande n’a pas pu aboutir.");
+  if (reponse.status === 401) throw new SessionFinie("Connectez-vous de nouveau pour envoyer vos ventes.");
+  throw new Error(contenu.message ?? "Cette demande n’a pas pu aboutir.");
+}
+
+export const api = {
+  inscrire: (name: string, email: string, password: string) => appeler("/auth/sign-up/email", { name, email, password }),
+  connecter: (email: string, password: string) => appeler("/auth/sign-in/email", { email, password }),
+  deconnecter: () => appeler("/auth/sign-out", {}),
+  moi: () => appeler<Profil>("/moi"),
+  creerEntreprise: (d: { nom: string; metier: Metier; taille: Taille }) => appeler<Profil>("/entreprise", d),
+  regler: (depassement: Depassement) => appeler<Profil>("/entreprise", { depassement }, "PATCH"),
+  synchro: (envoi: Envoi) => appeler<Reponse>("/synchro", envoi),
+  retirerAppareil: (id: string) => appeler(`/appareils/${id}/retirer`, {}),
+};

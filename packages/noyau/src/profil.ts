@@ -1,0 +1,43 @@
+import { z } from "zod";
+
+export const METIERS = {
+  boutique: "Boutique, magasin",
+  restaurant: "Maquis, restaurant",
+  hotel: "Hôtel, résidence",
+  medical: "Matériel médical",
+  transport: "Transport, VTC",
+  bureau: "Bureau, services",
+} as const;
+export type Metier = keyof typeof METIERS;
+
+export const TAILLES = {
+  solo: { nom: "Solo", question: "Je suis seul", detail: "Une personne, l’écran le plus simple" },
+  equipe: { nom: "Équipe", question: "Nous sommes 2 à 10", detail: "Des vendeurs, un compte pour chacun" },
+  entreprise: { nom: "Entreprise", question: "Plus de 10", detail: "Des services, des responsables, des validations" },
+} as const;
+export type Taille = keyof typeof TAILLES;
+
+/** Que faire quand une caisse a vendu toute sa part du stock ? */
+export const DEPASSEMENTS = ["bloquer", "avertir"] as const;
+export type Depassement = (typeof DEPASSEMENTS)[number];
+
+export const schemaNouvelleEntreprise = z.object({
+  nom: z.string().trim().min(1).max(120),
+  metier: z.enum(Object.keys(METIERS) as [Metier, ...Metier[]]),
+  taille: z.enum(Object.keys(TAILLES) as [Taille, ...Taille[]]),
+});
+
+export const schemaReglages = z.object({ depassement: z.enum(DEPASSEMENTS) });
+
+export interface Entreprise {
+  id: string;
+  nom: string;
+  metier: Metier;
+  taille: Taille;
+  depassement: Depassement;
+}
+
+export interface Profil {
+  utilisateur: { id: string; nom: string; email: string };
+  entreprise: Entreprise | null;
+}

@@ -1,0 +1,150 @@
+import { sql } from "drizzle-orm";
+import { bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+
+import type { Depassement, Metier, Taille } from "@fiessou/noyau";
+
+const quand = (nom: string) => timestamp(nom, { withTimezone: true });
+const cree = () => quand("cree_le").notNull().defaultNow();
+const modifie = () => quand("modifie_le").notNull().defaultNow();
+
+/* Comptes : les noms de propriétés sont ceux qu'attend Better Auth. */
+export const user = pgTable("utilisateur", {
+  id: text().primaryKey(),
+  name: text("nom").notNull(),
+  email: text().notNull().unique(),
+  emailVerified: boolean("email_verifie").notNull().default(false),
+  image: text(),
+  createdAt: cree(),
+  updatedAt: modifie(),
+});
+
+export const session = pgTable(
+  "session",
+  {
+    id: text().primaryKey(),
+    token: text("jeton").notNull().unique(),
+    userId: text("utilisateur_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    expiresAt: quand("expire_le").notNull(),
+    ipAddress: text("adresse_ip"),
+    userAgent: text("navigateur"),
+    createdAt: cree(),
+    updatedAt: modifie(),
+  },
+  (t) => [index().on(t.userId)],
+);
+
+export const account = pgTable(
+  "identifiant",
+  {
+    id: text().primaryKey(),
+    accountId: text("compte_id").notNull(),
+    providerId: text("fournisseur").notNull(),
+    userId: text("utilisateur_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    accessToken: text("jeton_acces"),
+    refreshToken: text("jeton_renouvellement"),
+    idToken: text("jeton_identite"),
+    accessTokenExpiresAt: quand("jeton_acces_expire_le"),
+    refreshTokenExpiresAt: quand("jeton_renouvellement_expire_le"),
+    scope: text("portee"),
+    password: text("mot_de_passe"),
+    createdAt: cree(),
+    updatedAt: modifie(),
+  },
+  (t) => [index().on(t.userId)],
+);
+
+export const verification = pgTable(
+  "verification",
+  {
+    id: text().primaryKey(),
+    identifier: text("cible").notNull(),
+    value: text("valeur").notNull(),
+    expiresAt: quand("expire_le").notNull(),
+    createdAt: cree(),
+    updatedAt: modifie(),
+  },
+  (t) => [index().on(t.identifier)],
+);
+
+/* Fiessou : toute table métier porte l'entreprise, et toute requête filtre dessus. */
+export const entreprise = pgTable("entreprise", {
+  id: uuid().primaryKey(),
+  nom: text().notNull(),
+  metier: text().$type<Metier>().notNull(),
+  taille: text().$type<Taille>().notNull(),
+  depassement: text().$type<Depassement>().notNull().default("bloquer"),
+  /** Dernier rang attribué dans le journal. */
+  dernierRang: integer("dernier_rang").notNull().default(0),
+  creeLe: cree(),
+});
+
+export const membre = pgTable(
+  "membre",
+  {
+    entrepriseId: uuid("entreprise_id").notNull().references(() => entreprise.id),
+    utilisateurId: text("utilisateur_id").notNull().references(() => user.id),
+    role: text().$type<"proprietaire" | "vendeur">().notNull(),
+    creeLe: cree(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.entrepriseId, t.utilisateurId] }),
+    // Une personne, une entreprise pour l'instant.
+    uniqueIndex().on(t.utilisateurId),
+  ],
+);
+
+export const appareil = pgTable(
+  "appareil",
+  {
+    entrepriseId: uuid("entreprise_id").notNull().references(() => entreprise.id),
+    id: uuid().notNull(),
+    nom: text().notNull(),
+    vuLe: quand("vu_le").notNull().defaultNow(),
+    /** Dernière réponse envoyée à cet appareil. */
+    tour: uuid().notNull(),
+    retireLe: quand("retire_le"),
+  },
+  (t) => [primaryKey({ columns: [t.entrepriseId, t.id] })],
+);
+
+export const operation = pgTable(
+  "operation",
+  {
+    entrepriseId: uuid("entreprise_id").notNull().references(() => entreprise.id),
+    id: uuid().notNull(),
+    rang: integer().notNull(),
+    type: text().notNull(),
+    corps: jsonb().notNull(),
+    faiteLe: bigint("faite_le", { mode: "number" }).notNull(),
+    appareilId: uuid("appareil_id").notNull(),
+    utilisateurId: text("utilisateur_id").notNull().references(() => user.id),
+    recueLe: quand("recue_le").notNull().default(sql`now()`),
+  },
+  (t) => [primaryKey({ columns: [t.entrepriseId, t.id] }), uniqueIndex().on(t.entrepriseId, t.rang)],
+);
+
+/** Somme des mouvements, tenue à jour dans la même transaction que le journal. */
+export const stock = pgTable(
+  "stock",
+  {
+    entrepriseId: uuid("entreprise_id").notNull().references(() => entreprise.id),
+    articleId: uuid("article_id").notNull(),
+    quantite: integer().notNull(),
+    suivi: boolean().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.entrepriseId, t.articleId] })],
+);
+
+export const part = pgTable(
+  "part",
+  {
+    entrepriseId: uuid("entreprise_id").notNull().references(() => entreprise.id),
+    appareilId: uuid("appareil_id").notNull(),
+    articleId: uuid("article_id").notNull(),
+    /** Ce que le serveur a proposé dans sa dernière réponse. */
+    proposee: integer().notNull(),
+    /** Ce que l'appareil croit peut-être encore avoir, si la réponse s'est perdue. */
+    tenue: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.entrepriseId, t.appareilId, t.articleId] })],
+);

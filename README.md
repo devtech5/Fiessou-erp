@@ -6,6 +6,28 @@ par la Côte d'Ivoire : un seul compte, et un service ouvert à la fois.
 Cette branche repart de zéro, le 27 décembre 2026. Le nouveau code y arrive
 étape par étape, à partir de la maquette.
 
+## Développer
+
+```bash
+pnpm install
+pnpm dev        # client sur http://localhost:5173, serveur sur le port 3100
+pnpm verifier   # types, tests, puis construction
+```
+
+Sans `DATABASE_URL`, le serveur utilise une base PostgreSQL embarquée (PGlite),
+gardée dans `apps/serveur/.donnees/`.
+
+- `packages/noyau` : règles communes (argent, journal des opérations, stock, parts des caisses, synchronisation).
+- `apps/serveur` : comptes, journal central et répartition du stock.
+- `apps/client` : l'application, qui garde ses données sur l'appareil.
+
+## Règles
+
+- Un montant est un entier de francs CFA.
+- Le stock est la somme des mouvements. Aucune caisse n'écrase le chiffre d'une autre.
+- L'appareil crée les identifiants. Une opération envoyée deux fois ne compte qu'une fois.
+- Toute table métier porte `entreprise_id`, et toute requête filtre dessus.
+
 ## Ancien code
 
 L'ancienne version (Fiessou v2) est conservée en entier dans la branche
