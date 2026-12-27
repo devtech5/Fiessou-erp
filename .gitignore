@@ -6,3 +6,5 @@ node_modules/
 .pglite/
 *.log
 .DS_Store
+dist/
+.donnees/

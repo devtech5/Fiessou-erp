@@ -1,0 +1,158 @@
+import { useState } from "react";
+
+import { formaterF, nomComplet, totalLignes, type Ligne } from "@fiessou/noyau";
+
+import { enRayons } from "../rayon.ts";
+import type { PropsEcran } from "../outils.tsx";
+import { Encaisser } from "./Encaisser.tsx";
+
+export function Vendre({ etat }: PropsEcran) {
+  const [lignes, definirLignes] = useState<Ligne[]>([]);
+  const [saisie, definirSaisie] = useState(0);
+  const [clavier, definirClavier] = useState(etat.articles.length === 0);
+  const [paie, definirPaie] = useState(false);
+  const [modele, definirModele] = useState<string | null>(null);
+
+  const panier: Ligne[] = saisie > 0 ? [...lignes, { articleId: null, nom: "Vente", prix: saisie, quantite: 1 }] : lignes;
+  const total = totalLignes(panier);
+  const quantite = (id: string) => lignes.find((l) => l.articleId === id)?.quantite ?? 0;
+
+  const ajuster = (id: string, ecart: number) => {
+    const a = etat.articles.find((x) => x.id === id)!;
+    const n = quantite(id) + ecart;
+    const autres = lignes.filter((l) => l.articleId !== id);
+    definirLignes(n > 0 ? [...autres, { articleId: id, nom: nomComplet(a), prix: a.prix, quantite: n }] : autres);
+  };
+
+  const rayons = enRayons(etat.articles);
+  const ouvert = rayons.find((r) => r.cle === modele);
+
+  const recommencer = () => {
+    definirLignes([]);
+    definirSaisie(0);
+    definirPaie(false);
+  };
+
+  if (paie)
+    return (
+      <Encaisser
+        etat={etat}
+        lignes={panier}
+        retour={() => definirPaie(false)}
+        texteRetour="Modifier la vente"
+        suite={recommencer}
+        texteSuite="Nouvelle vente"
+      />
+    );
+
+  return (
+    <>
+      <h1>{clavier ? "Montant de la vente" : ouvert ? ouvert.nom : "Nouvelle vente"}</h1>
+      {!clavier && ouvert && (
+        <>
+          <p className="doux">Choisissez la pointure ou la taille. {formaterF(ouvert.prix)}</p>
+          <ul className="articles variantes">
+            {ouvert.articles.map((a) => (
+              <Tuile
+                key={a.id}
+                titre={a.variante!}
+                n={quantite(a.id)}
+                reste={a.suivi ? a.disponible - quantite(a.id) : null}
+                ajuster={(e) => ajuster(a.id, e)}
+              />
+            ))}
+          </ul>
+          <button className="lien" onClick={() => definirModele(null)}>
+            Autres articles
+          </button>
+        </>
+      )}
+      {!clavier && !ouvert && (
+        <ul className="articles">
+          {rayons.map((r) => {
+            const n = r.articles.reduce((s, a) => s + quantite(a.id), 0);
+            if (r.modeleId) {
+              return (
+                <li key={r.cle}>
+                  <button className={n > 0 ? "pris" : ""} onClick={() => definirModele(r.cle)}>
+                    <strong>{n > 0 ? `${n} × ${r.nom}` : r.nom}</strong>
+                    <span>{formaterF(r.prix)}</span>
+                    <span className="doux">Choisir la pointure ou la taille</span>
+                  </button>
+                </li>
+              );
+            }
+            const a = r.articles[0]!;
+            return (
+              <Tuile
+                key={r.cle}
+                titre={a.nom}
+                prix={a.prix}
+                n={n}
+                reste={a.suivi ? a.disponible - n : null}
+                ajuster={(e) => ajuster(a.id, e)}
+              />
+            );
+          })}
+        </ul>
+      )}
+      {clavier && (
+        <>
+          <p className="total" aria-live="polite">
+            {formaterF(saisie)}
+          </p>
+          <div className="pave">
+            {["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0"].map((t) => (
+              <button key={t} onClick={() => definirSaisie((v) => (v < 10_000_000 ? Number(`${v}${t}`) : v))}>
+                {t}
+              </button>
+            ))}
+            <button aria-label="Effacer un chiffre" onClick={() => definirSaisie((v) => Math.floor(v / 10))}>
+              ⌫
+            </button>
+          </div>
+        </>
+      )}
+      {etat.articles.length > 0 && (
+        <button className="lien" onClick={() => definirClavier(!clavier)}>
+          {clavier ? "Choisir un article" : "Montant libre"}
+        </button>
+      )}
+      <div className="colle">
+        <button className="bouton large" disabled={total === 0} onClick={() => definirPaie(true)}>
+          {total > 0 ? `Encaisser ${formaterF(total)}` : "Encaisser"}
+        </button>
+      </div>
+    </>
+  );
+}
+
+function Tuile({
+  titre,
+  prix,
+  n,
+  reste,
+  ajuster,
+}: {
+  titre: string;
+  prix?: number;
+  n: number;
+  /** Null si le stock n'est pas compté. */
+  reste: number | null;
+  ajuster: (ecart: number) => void;
+}) {
+  return (
+    <li>
+      <button className={n > 0 ? "pris" : ""} onClick={() => ajuster(1)}>
+        <strong>{n > 0 ? `${n} × ${titre}` : titre}</strong>
+        {prix !== undefined && <span>{formaterF(prix)}</span>}
+        {reste !== null && <span className="doux">{reste > 0 ? `${reste} en stock ici` : "Rupture de stock"}</span>}
+      </button>
+      {n > 0 && (
+        <button className="moins" onClick={() => ajuster(-1)}>
+          Enlever un
+        </button>
+      )}
+    </li>
+  );
+}

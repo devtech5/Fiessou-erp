@@ -1,0 +1,1 @@
+ALTER TABLE "affectation" ADD COLUMN "service" text;

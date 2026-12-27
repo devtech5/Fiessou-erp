@@ -1,0 +1,14 @@
+{
+  "name": "fiessou",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm --filter @fiessou/client build && pnpm --filter @fiessou/serveur build",
+    "types": "pnpm -r types",
+    "test": "pnpm -r test",
+    "verifier": "pnpm types && pnpm test && pnpm build"
+  }
+}
