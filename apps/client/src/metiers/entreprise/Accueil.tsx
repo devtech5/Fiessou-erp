@@ -9,12 +9,20 @@ import { MonTravail } from "./Planning.tsx";
 import { MODULES_REGISTRES } from "./Registre.tsx";
 import { Arrivee, MonAvance, SurPlace, VisiteurAttend } from "./Visiteurs.tsx";
 
+const nonLus = (etat: Etat) => etat.conversations.reduce((s, c) => s + c.nonLus.length, 0);
+
 const Bonjour = ({ etat, vue }: PropsEcran) => {
   const { moi } = etat.entreprise!;
   return (
     <div className="serre">
       <h1>Bonjour {(moi?.nom ?? vue.compte!.nom).split(" ")[0]}</h1>
       {moi && <p className="doux">{[moi.poste, moi.service].filter(Boolean).join(", ")}</p>}
+      {nonLus(etat) > 0 && (
+        <p className="message">
+          {nonLus(etat) === 1 ? "Un collègue vous a écrit." : `${nonLus(etat)} messages à lire.`}{" "}
+          <a href="#messagerie">Ouvrir la messagerie</a>
+        </p>
+      )}
     </div>
   );
 };
@@ -202,6 +210,7 @@ export function resumesEntreprise(etat: Etat): Record<string, string> {
   const presents = b.visites.filter((v) => v.depart === null).length;
   return {
     ...resumesRegistres(etat),
+    ...(nonLus(etat) > 0 ? { messagerie: `${nonLus(etat)} à lire` } : {}),
     demandes: ouvertes > 0 ? `${ouvertes} en cours` : "Aucun en cours",
     caisse: departNote(b) ? formaterF(somme(b.soldes)) : "Caisses et banques",
     avances: b.avances.length > 0 ? pluriel(b.avances.length, "personne") : "Aucune en cours",

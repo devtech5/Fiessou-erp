@@ -1,5 +1,18 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  customType,
+} from "drizzle-orm/pg-core";
 
 import type { Acces, Depassement, Metier, Taille } from "@fiessou/noyau";
 
@@ -222,4 +235,34 @@ export const affectation = pgTable(
     acces: text().$type<Acces>(),
   },
   (t) => [primaryKey({ columns: [t.personneId, t.entrepriseId] }), index().on(t.entrepriseId)],
+);
+
+/** Du binaire. PGlite rend un Uint8Array là où PostgreSQL rend un Buffer. */
+const octets = customType<{ data: Buffer; driverData: Uint8Array }>({
+  dataType: () => "bytea",
+  fromDriver: (v) => Buffer.from(v),
+});
+
+/**
+ * Les fichiers joints. Ils sont dans la base, donc sauvegardés avec elle ; un
+ * stockage à part ne se justifiera qu'au-delà de quelques dizaines de Go.
+ */
+export const fichier = pgTable(
+  "fichier",
+  {
+    entrepriseId: uuid("entreprise_id")
+      .notNull()
+      .references(() => entreprise.id),
+    id: uuid().notNull(),
+    nom: text().notNull(),
+    type: text().notNull(),
+    taille: integer().notNull(),
+    empreinte: text().notNull(),
+    contenu: octets().notNull(),
+    utilisateurId: text("utilisateur_id")
+      .notNull()
+      .references(() => user.id),
+    creeLe: cree(),
+  },
+  (t) => [primaryKey({ columns: [t.entrepriseId, t.id] })],
 );

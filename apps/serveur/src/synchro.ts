@@ -2,6 +2,8 @@ import { and, asc, eq, gt, inArray, isNull, like, max, ne, or, sql } from "drizz
 import type { z } from "zod";
 
 import {
+  avecDemandes,
+  CLE_DIRECTION,
   effetsStock,
   EXTENSIONS,
   nouvelId,
@@ -21,7 +23,8 @@ import {
 } from "@fiessou/noyau";
 
 import type { Base } from "./base.ts";
-import { lireEquipe, quiNeVendPas, rolesDe, type Place } from "./droits.ts";
+import { lireEquipe, quiNeVendPas, rolesDe, type Equipier, type Place } from "./droits.ts";
+import { verifierFichier } from "./fichiers.ts";
 import { appareil, entreprise, operation, part, stock, user } from "./schema.ts";
 
 const PAGE = 500;
@@ -91,7 +94,7 @@ export async function traiterEnvoi(base: Base, entrepriseId: string, qui: Person
 
 const versQui = (p: Place): Qui => ({ role: p.role, personneId: p.moi?.id ?? null });
 
-export const versEntreprise = (e: typeof entreprise.$inferSelect, { role, moi }: Place, equipe: Collegue[]): Entreprise => ({
+export const versEntreprise = (e: typeof entreprise.$inferSelect, { role, moi }: Place, equipe: Equipier[]): Entreprise => ({
   id: e.id,
   nom: e.nom,
   metier: e.metier,
@@ -103,7 +106,14 @@ export const versEntreprise = (e: typeof entreprise.$inferSelect, { role, moi }:
   role,
   moi,
   // Un vendeur ou un employé n'a pas besoin de la liste de ses collègues.
-  equipe: role === "vendeur" || role === "employe" ? [] : equipe,
+  equipe: role === "vendeur" || role === "employe" ? [] : equipe.map(({ ouvert: _, ...c }) => c),
+  // Pour écrire à un collègue, son nom et son poste suffisent.
+  annuaire: avecDemandes(e)
+    ? [
+        { cle: CLE_DIRECTION, nom: "La direction", poste: "Propriétaire de l’entreprise" },
+        ...equipe.filter((c) => c.ouvert).map(({ id, nom, poste }) => ({ cle: id, nom, poste })),
+      ]
+    : [],
 });
 
 /** Ces opérations parlent d'une personne du personnel : son nom vient de sa fiche, jamais de l'appareil. */
@@ -123,7 +133,7 @@ const AU_PAYEUR = new Set<TypeOperation>(["contrat.enregistre", "bulletin.etabli
  * une seule décision et un seul paiement passent, même si deux personnes ont
  * agi hors ligne.
  */
-async function verifier(tx: Transaction, entrepriseId: string, qui: Place, equipe: Collegue[], op: Operation): Promise<string | null> {
+async function verifier(tx: Transaction, entrepriseId: string, qui: Personne, equipe: Collegue[], op: Operation): Promise<string | null> {
   if (SUR_FICHE.has(op.type)) {
     const corps = op.corps as Partial<Record<"demandeur" | "personne", { id: string; nom: string }>> & { service?: string | null };
     const vise = (corps.demandeur ?? corps.personne)!;
@@ -139,7 +149,13 @@ async function verifier(tx: Transaction, entrepriseId: string, qui: Place, equip
     const suite = x.suite?.(op);
     const passees = suite
       ? await tx
-          .select({ type: operation.type, corps: operation.corps, faiteLe: operation.faiteLe })
+          .select({
+            id: operation.id,
+            type: operation.type,
+            corps: operation.corps,
+            faiteLe: operation.faiteLe,
+            recueLe: operation.recueLe,
+          })
           .from(operation)
           .where(
             and(
@@ -153,7 +169,7 @@ async function verifier(tx: Transaction, entrepriseId: string, qui: Place, equip
     const refus = x.controler(op, versQui(qui), passees);
     if (refus) return refus;
   }
-  return null;
+  return verifierFichier(tx, entrepriseId, qui.id, op);
 }
 
 async function enregistrer(

@@ -1,7 +1,17 @@
 import type { InputHTMLAttributes, ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-import { formaterF, jourDe, MOYENS, type Bureau, type Demande, type Entreprise, type Moyen, type Statut } from "@fiessou/noyau";
+import {
+  formaterF,
+  jourDe,
+  modulesPour,
+  MOYENS,
+  type Bureau,
+  type Demande,
+  type Entreprise,
+  type Moyen,
+  type Statut,
+} from "@fiessou/noyau";
 
 import { EnTete } from "../../ecrans/Ticket.tsx";
 
@@ -54,6 +64,11 @@ export function PayerAvec({
 }
 
 export const PasOuvert = () => <p>Ce module n’est pas ouvert pour cette entreprise.</p>;
+/** Ce qu'il reste à ouvrir hors de Fiessou pour que le module donne tout. */
+export function Exige({ entreprise, module }: { entreprise: Entreprise; module: string }) {
+  const exige = modulesPour(entreprise).find((m) => m.cle === module)?.exige;
+  return exige ? <p className="message">{exige}</p> : null;
+}
 export const aujourdhui = () => jourDe(Date.now());
 
 /** Une liste de choix faite à partir d'un dictionnaire clé, libellé. */

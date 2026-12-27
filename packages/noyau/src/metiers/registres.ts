@@ -3,6 +3,7 @@ import { z } from "zod";
 import { heure, id, jour, libelle, montant, moyen, numero, quelquun, schemaLigne, type Ligne } from "../champs.ts";
 import type { Base } from "../depot.ts";
 import type { Role } from "../droits.ts";
+import { schemaFichier, type Fichier } from "../fichiers.ts";
 import type { Operation } from "../operations.ts";
 import { DIRECTION, type Extension, type Passee, type Qui } from "./extension.ts";
 import { REGISTRES } from "./registres-liste.ts";
@@ -29,6 +30,8 @@ export type GenreChamp =
   | "personne"
   | "personnes"
   | "client"
+  /** Une adresse https, à ouvrir depuis la fiche. */
+  | "lien"
   | "fiche"
   /** Une liste de points à cocher : étapes d'une mission, pièces d'un dossier. */
   | "points"
@@ -98,7 +101,14 @@ export interface Registre {
   accuse?: string;
   /** Titre du fil de suivi, quand la fiche en porte un. */
   suivi?: string;
+  /** Photos et fichiers joints. */
   photos?: boolean;
+  /** Des fichiers seulement. */
+  fichiers?: boolean;
+  /** Réservé à la personne et au propriétaire : ni gérant, ni comptable. */
+  prive?: boolean;
+  /** Après 24 heures, plus personne ne modifie ni ne retire la fiche. */
+  scelle?: boolean;
   /** Entrées moins sorties d'un registre de mouvements. */
   solde?: { registre: string; lien: string; quantite: string; sens: string; seuil: string };
   /** À la réception, les articles des lignes entrent en stock. */
@@ -113,7 +123,7 @@ const valeur = z.union([
   z.boolean(),
   z.null(),
   quelquun,
-  z.array(point).max(100),
+  z.array(point).max(500),
   z.array(schemaLigne).max(100),
   z.array(quelquun).max(100),
   z.array(z.string().trim().max(2000)).max(100),
@@ -133,10 +143,16 @@ const valeurs = z.record(z.string().max(40), valeur);
 export const corpsRegistres = {
   "fiche.creee": z.object({ ...lien, numero, par: quelquun.nullable(), valeurs }),
   /** Reprend le numéro et le statut, pour la personne qui découvre la fiche à ce moment-là. */
-  "fiche.modifiee": z.object({ ...lien, numero, statut: z.string().max(40).nullable().default(null), valeurs }),
+  "fiche.modifiee": z.object({
+    ...lien,
+    numero,
+    statut: z.string().max(40).nullable().default(null),
+    fichiers: z.array(schemaFichier).max(200).default([]),
+    valeurs,
+  }),
   "fiche.statut": z.object({ ...lien, statut: z.string().max(40), note: z.string().trim().max(1000).default("") }),
   "fiche.note": z.object({ ...lien, texte: z.string().trim().min(1).max(3000) }),
-  "fiche.point": z.object({ ...lien, champ: z.string().max(40), rang: z.int().min(0).max(99), fait: z.boolean() }),
+  "fiche.point": z.object({ ...lien, champ: z.string().max(40), rang: z.int().min(0).max(499), fait: z.boolean() }),
   "fiche.lue": z.object({ ...lien, personne: quelquun }),
   /** Reprend de quoi écrire la dépense sans aller chercher la fiche. */
   "fiche.reglee": z.object({ ...lien, montant: montant.min(1), moyen, motif: libelle, libelle }),
@@ -148,6 +164,8 @@ export const corpsRegistres = {
       .max(PHOTO_FICHE_MAX, "Cette photo est trop lourde")
       .regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/),
   }),
+  /** Le fichier lui-même est au serveur ; le journal n'en garde que la référence et l'empreinte. */
+  "fiche.fichier": z.object({ ...lien, fichier: schemaFichier }),
   "fiche.retiree": z.object(lien),
 } as const;
 type TypeFiche = keyof typeof corpsRegistres;
@@ -161,7 +179,9 @@ const ecrivains = (r: Registre) => r.ecrire ?? BUREAU;
 export const peutCreer = (r: Registre, role: Role) => ecrivains(r).includes(role) || Boolean(r.chacun);
 /** Qui voit tout le registre, et pas seulement les fiches qui le concernent. */
 export const litTout = (r: Registre, role: Role) =>
-  Boolean(r.tous) || BUREAU.includes(role) || (r.lire?.includes(role) ?? false) || ecrivains(r).includes(role);
+  r.prive
+    ? role === "proprietaire"
+    : Boolean(r.tous) || BUREAU.includes(role) || (r.lire?.includes(role) ?? false) || ecrivains(r).includes(role);
 
 const estQuelquun = (v: ValeurFiche | undefined): v is { id: string; nom: string } => typeof v === "object" && v !== null && "id" in v;
 /** Les personnes nommées dans les champs : responsable, participants, bénéficiaire. */
@@ -203,6 +223,8 @@ function conforme(c: ChampRegistre, x: ValeurFiche): boolean {
     case "texte":
     case "telephone":
       return typeof x === "string" && x.length <= 300;
+    case "lien":
+      return typeof x === "string" && x.length <= 500 && /^https:\/\/[^\s]+$/.test(x);
     case "long":
       return typeof x === "string";
     case "nombre":
@@ -245,6 +267,7 @@ export interface Fiche {
   lectures: { id: string; nom: string; le: number }[];
   regle: number;
   photos: { id: string; legende: string; le: number; auteur: string | null }[];
+  fichiers: (Fichier & { le: number | null; auteur: string | null })[];
 }
 
 type Ligne_ = { id: string; type: string; corps: unknown; faiteLe: number; auteur?: string | null };
@@ -276,6 +299,7 @@ export function rejouer(operations: readonly Ligne_[]): Fiche[] {
         lectures: [],
         regle: 0,
         photos: [],
+        fichiers: [],
       };
       fiches.set(ficheId, f);
     }
@@ -289,7 +313,12 @@ export function rejouer(operations: readonly Ligne_[]): Fiche[] {
       case "fiche.modifiee":
         f.valeurs = op.corps.valeurs;
         f.pour = op.corps.pour;
-        if (nouvelle) Object.assign(f, { numero: op.corps.numero, statut: op.corps.statut ?? f.statut });
+        if (nouvelle)
+          Object.assign(f, {
+            numero: op.corps.numero,
+            statut: op.corps.statut ?? f.statut,
+            fichiers: (op.corps.fichiers ?? []).map((x) => ({ ...x, le: null, auteur: null })),
+          });
         break;
       case "fiche.statut":
         f.statut = op.corps.statut;
@@ -316,6 +345,10 @@ export function rejouer(operations: readonly Ligne_[]): Fiche[] {
       case "fiche.photo":
         f.photos.push({ ...trace, legende: op.corps.legende });
         break;
+      case "fiche.fichier":
+        if (!f.fichiers.some((x) => x.id === op.corps.fichier.id))
+          f.fichiers.push({ ...op.corps.fichier, le: trace.le, auteur: trace.auteur });
+        break;
       case "fiche.retiree":
         f.retiree = true;
     }
@@ -327,14 +360,22 @@ export const statutDe = (f: Pick<Fiche, "registre" | "statut">): StatutRegistre 
   f.statut ? registreDe(f.registre)?.statuts?.[f.statut] : undefined;
 
 type Acteur = { role: Role; personneId: string | null };
+const AVANT_SCELLE = 24 * 3_600_000;
+/** Le délai d'une erreur de manipulation est passé : l'archive ne bouge plus. */
+export const estScellee = (f: Fiche, maintenant = Date.now()) =>
+  Boolean(registreDe(f.registre)?.scelle) && maintenant - f.le > AVANT_SCELLE;
 /** Modifier la fiche elle-même : qui écrit dans le registre, ou son auteur tant qu'elle est ouverte. */
-export const peutModifier = (f: Fiche, qui: Acteur) => {
+export const peutModifier = (f: Fiche, qui: Acteur, maintenant = Date.now()) => {
   const r = registreDe(f.registre)!;
+  if (estScellee(f, maintenant)) return false;
   if (ecrivains(r).includes(qui.role)) return true;
+  // Le propriétaire n'a pas toujours une fiche : ses propres archives n'ont alors pas d'auteur.
+  if (r.prive && f.par === null) return qui.role === "proprietaire";
   return Boolean(r.chacun) && qui.personneId !== null && f.par?.id === qui.personneId && !statutDe(f)?.clos;
 };
 /** La faire avancer : aussi les personnes qui en sont chargées. */
-export const peutSuivre = (f: Fiche, qui: Acteur) => peutModifier(f, qui) || (qui.personneId !== null && f.pour.includes(qui.personneId));
+export const peutSuivre = (f: Fiche, qui: Acteur, maintenant = Date.now()) =>
+  peutModifier(f, qui, maintenant) || (!registreDe(f.registre)!.scelle && qui.personneId !== null && f.pour.includes(qui.personneId));
 
 export function gestesPossibles(f: Fiche, qui: Acteur): [cle: string, statut: StatutRegistre][] {
   const statuts = registreDe(f.registre)!.statuts;
@@ -364,7 +405,7 @@ function refusFiche(op: Operation, qui: Qui, passees: readonly Passee[]): string
   if (!estFiche(op)) return null;
   const r = registreDe(op.corps.registre);
   if (!r) return "Registre inconnu";
-  const [f] = rejouer((passees as Operation[]).map((p, i) => ({ ...p, id: String(i) })));
+  const [f] = rejouer(passees);
   const oublies = (v: Valeurs) => (concernes(r, v).some((p) => !op.corps.pour.includes(p)) ? "Une personne concernée manque" : null);
   if (op.type === "fiche.creee") {
     if (passees.length > 0) return "Cette fiche existe déjà";
@@ -373,14 +414,17 @@ function refusFiche(op: Operation, qui: Qui, passees: readonly Passee[]): string
     return refusValeurs(r, op.corps.valeurs) ?? oublies(op.corps.valeurs);
   }
   if (!f || f.registre !== op.corps.registre) return "Fiche introuvable";
+  // L'heure du serveur fait foi : reculer l'horloge d'un appareil ne descelle rien.
+  if (r.scelle && passees.some((p) => p.type === "fiche.creee" && p.recueLe && Date.now() - p.recueLe.getTime() > AVANT_SCELLE))
+    return "Cette archive est scellée";
   const reserve = "Cette fiche est réservée à qui la tient";
   switch (op.type) {
     case "fiche.modifiee":
       if (r.reglement && f.regle > 0 && op.corps.valeurs[r.reglement] !== f.valeurs[r.reglement]) return "Un règlement a déjà été fait";
-      return peutModifier(f, qui) ? (refusValeurs(r, op.corps.valeurs) ?? oublies(op.corps.valeurs)) : reserve;
+      return peutModifier(f, qui, op.faiteLe) ? (refusValeurs(r, op.corps.valeurs) ?? oublies(op.corps.valeurs)) : reserve;
     case "fiche.retiree":
       if (f.regle > 0) return "Un règlement a déjà été fait";
-      return peutModifier(f, qui) ? null : reserve;
+      return peutModifier(f, qui, op.faiteLe) ? null : reserve;
     case "fiche.statut":
       if (f.regle > 0 && r.statuts?.[op.corps.statut]?.clos === "mal") return "Un règlement a déjà été fait";
       return gestesPossibles(f, qui).some(([cle]) => cle === op.corps.statut) ? null : "Ce changement n’est pas possible pour vous";
@@ -392,7 +436,9 @@ function refusFiche(op: Operation, qui: Qui, passees: readonly Passee[]): string
     case "fiche.note":
     case "fiche.point":
     case "fiche.photo":
-      return peutSuivre(f, qui) || (op.type === "fiche.note" && r.tous) ? null : reserve;
+    case "fiche.fichier":
+      if (op.type === "fiche.fichier" && !r.photos && !r.fichiers) return "Ce registre ne prend pas de fichier";
+      return peutSuivre(f, qui, op.faiteLe) || (op.type === "fiche.note" && r.tous) ? null : reserve;
   }
 }
 

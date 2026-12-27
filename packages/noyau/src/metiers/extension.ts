@@ -32,9 +32,12 @@ export interface Qui {
 export const DIRECTION: readonly Role[] = ["proprietaire", "gerant"];
 
 export interface Passee {
+  id: string;
   type: string;
   corps: unknown;
   faiteLe: number;
+  /** Heure du serveur, qu'aucun appareil ne peut avancer ni reculer. */
+  recueLe?: Date;
 }
 
 /** Les opérations dont le type commence par `prefixe` et dont un de ces champs a cette valeur. */

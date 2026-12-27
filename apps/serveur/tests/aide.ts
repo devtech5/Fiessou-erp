@@ -33,7 +33,7 @@ export function navigateur(app: Application) {
     const r = await app.request(`/api${chemin}`, {
       method,
       headers: { cookie: [...cookies].map((c) => c.join("=")).join("; "), "content-type": "application/json", origin },
-      body: corps === undefined ? undefined : JSON.stringify(corps),
+      body: corps === undefined ? undefined : corps instanceof Uint8Array ? new Uint8Array(corps) : JSON.stringify(corps),
     });
     for (const c of r.headers.getSetCookie()) {
       const [nom, ...valeur] = c.split(";")[0]!.split("=");

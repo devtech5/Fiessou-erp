@@ -37,6 +37,8 @@ export interface Module {
   formule?: Taille;
   /** Module d'un métier : pour quelles activités il s'affiche. Sans cela, il est dans toutes. */
   pour?: (e: Entreprise) => boolean;
+  /** Ce qu'il reste à ouvrir auprès d'un prestataire pour que tout fonctionne. */
+  exige?: string;
 }
 
 /** L'hôtel comprend un restaurant. */
@@ -378,9 +380,9 @@ export const MODULES: readonly Module[] = [
   {
     cle: "dossiers",
     nom: "Dossiers",
-    definition: "Les documents à garder, avec leur date d’expiration, et vos lettres.",
+    definition: "Des dossiers partagés avec les personnes de votre choix, et vos lettres.",
     groupe: "Archives",
-    roles: BUREAU,
+    roles: TOUS,
     pour: grandeEntreprise,
   },
   {
@@ -398,6 +400,79 @@ export const MODULES: readonly Module[] = [
     groupe: "Administration",
     roles: BUREAU,
     pour: surTerrain(),
+  },
+  {
+    cle: "fichiers",
+    nom: "Fichiers",
+    definition: "Vos documents avec leur date d’expiration, et toutes les pièces jointes aux fiches.",
+    groupe: "Archives",
+    roles: BUREAU,
+    pour: grandeEntreprise,
+  },
+  {
+    cle: "archives",
+    nom: "Archives",
+    definition:
+      "Votre coffre, que seul le propriétaire peut aussi ouvrir. Après 24 heures, une archive ne se modifie plus et ne s’efface plus.",
+    groupe: "Archives",
+    roles: TOUS,
+    pour: grandeEntreprise,
+  },
+  {
+    cle: "messagerie",
+    nom: "Messagerie",
+    definition: "Discussions entre collègues, à deux ou en groupe. Seuls les participants les lisent.",
+    groupe: "Équipe",
+    roles: TOUS,
+    pour: avecDemandes,
+  },
+  {
+    cle: "meeting",
+    nom: "Meeting",
+    definition: "Vos réunions : convocation, ordre du jour, présences et compte rendu.",
+    groupe: "Équipe",
+    roles: TOUS,
+    pour: grandeEntreprise,
+    exige:
+      "La réunion en vidéo dans Fiessou demande un serveur vidéo. En attendant, collez le lien d’une réunion Google Meet, Teams ou Zoom : le bouton « Rejoindre » l’ouvre.",
+  },
+  {
+    cle: "messages_groupes",
+    nom: "Messages groupés",
+    definition: "Le même message à plusieurs clients, avec le nom de chacun.",
+    groupe: "Équipe",
+    roles: VENTE,
+    pour: des("communication", "distribution"),
+    exige:
+      "Pour l’instant, WhatsApp s’ouvre avec le message prêt et vous l’envoyez client par client. L’envoi automatique demande un compte WhatsApp Business au nom de l’entreprise.",
+  },
+  {
+    cle: "boite_mail",
+    nom: "Boîte mail",
+    definition: "Les e-mails de votre adresse professionnelle, sans quitter Fiessou.",
+    groupe: "Équipe",
+    roles: TOUS,
+    pour: grandeEntreprise,
+    exige:
+      "Il faut des adresses e-mail au nom de l’entreprise, chez Google Workspace, Infomaniak ou votre hébergeur, et l’autorisation de Fiessou à lire chaque boîte.",
+  },
+  {
+    cle: "cameras",
+    nom: "Caméras",
+    definition: "Vos sites et leurs caméras. L’enregistreur est le boîtier qui garde les images.",
+    groupe: "Sécurité",
+    roles: GESTION,
+    pour: grandeEntreprise,
+    exige:
+      "L’image en direct demande un serveur vidéo et un petit relais installé sur chaque site, à côté de l’enregistreur. Préparez déjà la liste des sites et des caméras.",
+  },
+  {
+    cle: "demarrage",
+    nom: "Démarrage",
+    definition: "Reprendre vos clients, leurs créances, vos articles et vos fournisseurs depuis Excel.",
+    groupe: "Administration",
+    roles: GESTION,
+    pour: des(...MENE),
   },
   {
     cle: "visiteurs",

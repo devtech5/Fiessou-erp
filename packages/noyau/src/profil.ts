@@ -74,6 +74,15 @@ export interface Entreprise {
   moi: Collegue | null;
   /** Qui travaille ici. Vide pour qui n'a pas à le savoir. */
   equipe: Collegue[];
+  /** À qui l'on peut écrire : les personnes qui ont un accès. */
+  annuaire?: Contact[];
+}
+
+/** Une personne à qui écrire : son nom et son poste, rien d'autre. */
+export interface Contact {
+  cle: string;
+  nom: string;
+  poste: string;
 }
 
 /** Ce que les collègues voient d'une fiche : ni numéro, ni salaire. */

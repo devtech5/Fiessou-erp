@@ -32,14 +32,17 @@ export function creerPlateau({ base, adresse, secret }: { base: Base; adresse: s
     adresse,
     secret,
     sansLimite: true,
+    // La démonstration vit en mémoire.
+    quotaFichiers: 20 * 1024 * 1024,
     messager: { email: (a, _, t) => retenir(a, t), telephone: retenir },
   });
 
   const demander = async (chemin: string, corps: unknown, method: string, cookie = "") => {
+    const brut = corps instanceof Uint8Array;
     const r = await app.request(`/api${chemin}`, {
       method,
       headers: { cookie, "content-type": "application/json", origin: new URL(adresse).origin },
-      body: JSON.stringify(corps),
+      body: brut ? new Uint8Array(corps) : JSON.stringify(corps),
     });
     if (!r.ok) throw new Error(`${chemin} : ${r.status} ${await r.text()}`);
     return r;

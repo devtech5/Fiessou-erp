@@ -85,6 +85,18 @@ export function Saisie({ champ: c, valeur, valeurs, changer, etat }: Props) {
   switch (c.genre) {
     case "texte":
       return <Champ {...commun} maxLength={300} value={(valeur as string) ?? ""} onChange={(x) => changer(x.target.value)} />;
+    case "lien":
+      return (
+        <Champ
+          {...commun}
+          type="url"
+          pattern="https://\S+"
+          title="Une adresse qui commence par https://"
+          maxLength={500}
+          value={(valeur as string) ?? ""}
+          onChange={(x) => changer(x.target.value || null)}
+        />
+      );
     case "telephone":
       return <Champ {...commun} type="tel" value={(valeur as string) ?? ""} onChange={(x) => changer(x.target.value)} />;
     case "date":

@@ -25,6 +25,8 @@ const client = champ("client");
 const points = champ("points");
 const choix = (cle: string, nom: string, options: Record<string, string>) => champ("choix")(cle, nom, { options, requis: true });
 const oui = champ("oui");
+const adresseWeb = champ("lien");
+const personnes = champ("personnes");
 const fiche = (cle: string, nom: string, registre: string, requis = false) => champ("fiche")(cle, nom, { registre, requis });
 const PROJET = fiche("projet", "Projet", "projets");
 
@@ -894,6 +896,7 @@ export const REGISTRES: Record<string, Registre> = {
   },
   reglement: {
     module: "reglement",
+    fichiers: true,
     nom: "Règlement intérieur",
     nouveau: "Nouvel article",
     tous: true,
@@ -1000,9 +1003,33 @@ export const REGISTRES: Record<string, Registre> = {
       annulee: s("Annulée", "Annuler", { ...mal, direction: true }),
     },
   },
-  dossiers: {
+  dossiers_partages: {
     module: "dossiers",
-    nom: "Dossiers et documents",
+    nom: "Dossiers partagés",
+    nouveau: "Nouveau dossier",
+    champs: [
+      texte("nom", "Nom du dossier", { requis: true, exemple: "Fiscalité 2026" }),
+      personnes("membres", "Qui y a accès"),
+      long("description", "Description"),
+    ],
+    fichiers: true,
+  },
+  archives: {
+    module: "archives",
+    nom: "Archives",
+    nouveau: "Nouvelle archive",
+    prefixe: "ARC",
+    champs: [texte("titre", "Titre", true), texte("rubrique", "Rubrique", { exemple: "Banque" }), long("description", "Description")],
+    sous: ["rubrique"],
+    ecrire: [],
+    chacun: true,
+    prive: true,
+    scelle: true,
+    fichiers: true,
+  },
+  dossiers: {
+    module: "fichiers",
+    nom: "Documents",
     nouveau: "Nouveau document",
     champs: [
       texte("nom", "Nom du document", true),
@@ -1037,6 +1064,79 @@ export const REGISTRES: Record<string, Registre> = {
       long("corps", "Texte", true),
       texte("signataire", "Signataire et fonction", true),
     ],
+  },
+
+  // Réunions, messages groupés et caméras
+  reunions: {
+    module: "meeting",
+    nom: "Réunions",
+    nouveau: "Nouvelle réunion",
+    prefixe: "REU",
+    champs: [
+      texte("titre", "Objet", true),
+      date("date", "Date", true),
+      champ("heure")("heure", "Heure", true),
+      choix("duree", "Durée prévue", { min15: "15 min", min30: "30 min", min60: "1 h", min90: "1 h 30", min120: "2 h", min180: "3 h" }),
+      personnes("participants", "Participants", true),
+      texte("lieu", "Lieu"),
+      adresseWeb("lien", "Lien de la visioconférence", { exemple: "https://" }),
+      long("ordre", "Ordre du jour"),
+      long("compte_rendu", "Compte rendu"),
+    ],
+    sous: ["date", "heure", "lieu"],
+    chacun: true,
+    accuse: "Je participe",
+    suivi: "Discussion",
+    photos: true,
+    echeance: { champ: "date", avant: 1 },
+    statuts: { planifiee: s("Programmée"), terminee: s("Terminée", "Terminer", bien), annulee: s("Annulée", "Annuler", mal) },
+  },
+  campagnes: {
+    module: "messages_groupes",
+    nom: "Messages groupés",
+    nouveau: "Nouveau message groupé",
+    prefixe: "MSG",
+    champs: [texte("titre", "Titre", true), long("message", "Message", true), points("destinataires", "Destinataires", true)],
+    ecrire: VENTE,
+    statuts: { en_cours: s("En cours"), terminee: s("Terminé", "Terminer", bien), annulee: s("Annulé", "Annuler", mal) },
+  },
+  sans_message: {
+    module: "messages_groupes",
+    nom: "Ne plus contacter",
+    nouveau: "Ajouter un client",
+    champs: [client("client", "Client", true), texte("motif", "Motif")],
+    sous: ["motif"],
+    ecrire: VENTE,
+  },
+  cameras: {
+    module: "cameras",
+    nom: "Caméras",
+    nouveau: "Nouvelle caméra",
+    champs: [
+      texte("nom", "Nom", { requis: true, exemple: "Entrée principale" }),
+      fiche("site", "Site", "sites_cameras", true),
+      nombre("canal", "Canal sur l’enregistreur"),
+      texte("emplacement", "Emplacement"),
+    ],
+    sous: ["site", "emplacement"],
+    statuts: {
+      service: s("En service", "Remettre en service", { depuis: ["panne"] }),
+      panne: s("En panne", "Signaler une panne", { depuis: ["service"] }),
+      retiree: s("Retirée", "Retirer", mal),
+    },
+  },
+  sites_cameras: {
+    module: "cameras",
+    nom: "Sites",
+    nouveau: "Nouveau site",
+    champs: [
+      texte("nom", "Nom du site", { requis: true, exemple: "Entrepôt de Yopougon" }),
+      choix("nature", "Nature", { magasin: "Magasin", entrepot: "Entrepôt", bureau: "Bureau", autre: "Autre" }),
+      texte("adresse", "Adresse"),
+      choix("marque", "Marque de l’enregistreur", { hikvision: "Hikvision", dahua: "Dahua", autre: "Autre" }),
+      texte("local", "Adresse de l’enregistreur sur le réseau du site", { exemple: "192.168.1.64" }),
+    ],
+    sous: ["nature", "adresse"],
   },
 
   // Administration

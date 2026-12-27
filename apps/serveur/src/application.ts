@@ -9,12 +9,12 @@ import { z } from "zod";
 
 import {
   compteVerifie,
+  FICHIER_MAX,
   nouvelId,
   schemaEnvoi,
   schemaNouvelleEntreprise,
   schemaPersonne,
   schemaReglages,
-  type Collegue,
   type Compte,
   type Enseigne,
   type Role,
@@ -22,7 +22,8 @@ import {
 
 import type { Base } from "./base.ts";
 import { creerComptes, sansEmail } from "./comptes.ts";
-import { lireEquipe, rolesDe, type Place } from "./droits.ts";
+import { lireEquipe, rolesDe, type Equipier, type Place } from "./droits.ts";
+import { deposer, lireFichier, QUOTA } from "./fichiers.ts";
 import type { Messager } from "./messager.ts";
 import { enregistrerPersonne, lirePersonnel } from "./personnel.ts";
 import * as schema from "./schema.ts";
@@ -36,6 +37,8 @@ export interface Options {
   messager: Messager;
   /** Sans limite d'essais de connexion : seulement pour les exemples. */
   sansLimite?: boolean;
+  /** Place pour les fichiers de chaque entreprise, en octets. */
+  quotaFichiers?: number;
 }
 
 type Env = { Variables: { utilisateur: { id: string } } };
@@ -44,7 +47,7 @@ const refuser = (status: 400 | 401 | 403 | 404, message: string): never => {
   throw new HTTPException(status, { message });
 };
 
-export function creerApplication({ base, adresse, secret, messager, sansLimite }: Options) {
+export function creerApplication({ base, adresse, secret, messager, sansLimite, quotaFichiers = QUOTA }: Options) {
   const auth = creerComptes({ base, adresse, secret, messager, sansLimite });
 
   const lireCorps = async <S extends z.ZodType>(requete: Request, forme: S): Promise<z.infer<S>> => {
@@ -54,7 +57,8 @@ export function creerApplication({ base, adresse, secret, messager, sansLimite }
 
   const api = new Hono<Env>();
   api.use(csrf({ origin: new URL(adresse).origin }));
-  api.use(bodyLimit({ maxSize: 2 * 1024 * 1024 }));
+  const limites = [bodyLimit({ maxSize: 2 * 1024 * 1024 }), bodyLimit({ maxSize: FICHIER_MAX })] as const;
+  api.use((c, suite) => limites[c.req.method === "PUT" && c.req.path.includes("/fichiers/") ? 1 : 0](c, suite));
   api.use(async (c, suite) => {
     const s = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!s) return refuser(401, "Connectez-vous");
@@ -73,7 +77,7 @@ export function creerApplication({ base, adresse, secret, messager, sansLimite }
             .from(schema.entreprise)
             .where(inArray(schema.entreprise.id, [...roles.keys()]))
             .orderBy(asc(schema.entreprise.creeLe), asc(schema.entreprise.id));
-    const equipes = new Map<string, Collegue[]>();
+    const equipes = new Map<string, Equipier[]>();
     for (const e of activites) equipes.set(e.id, await lireEquipe(base, e.id));
     return {
       id,
@@ -162,6 +166,38 @@ export function creerApplication({ base, adresse, secret, messager, sansLimite }
     const envoi = await lireCorps(c.req.raw, schemaEnvoi);
     const place = await exigerRole(c.var.utilisateur.id, c.req.param("id"));
     return c.json(await traiterEnvoi(base, c.req.param("id"), { id: c.var.utilisateur.id, ...place }, envoi));
+  });
+
+  api.put("/entreprises/:id/fichiers/:fichier", async (c) => {
+    await exigerRole(c.var.utilisateur.id, c.req.param("id"));
+    const id = z.uuid().safeParse(c.req.param("fichier"));
+    const nom = z.string().trim().min(1).max(200).safeParse(c.req.query("nom"));
+    if (!id.success || !nom.success) return refuser(400, "Fichier mal formé");
+    const depose = await deposer(base, {
+      entrepriseId: c.req.param("id"),
+      id: id.data,
+      utilisateurId: c.var.utilisateur.id,
+      nom: nom.data,
+      contenu: Buffer.from(await c.req.arrayBuffer()),
+      quota: quotaFichiers,
+    });
+    return typeof depose === "string" ? refuser(400, depose) : c.json(depose);
+  });
+
+  api.get("/entreprises/:id/fichiers/:fichier", async (c) => {
+    const { role, moi } = await exigerRole(c.var.utilisateur.id, c.req.param("id"));
+    const id = z.uuid().safeParse(c.req.param("fichier"));
+    const f = id.success ? await lireFichier(base, c.req.param("id"), id.data, { role, personneId: moi?.id ?? null }) : null;
+    if (!f) return refuser(404, "Fichier introuvable");
+    // Seuls un PDF et une image s'ouvrent dans le navigateur ; le reste se télécharge.
+    const affichable = f.type === "application/pdf" || f.type.startsWith("image/");
+    return c.body(new Uint8Array(f.contenu), 200, {
+      "content-type": f.type,
+      "content-disposition": `${affichable ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(f.nom).replace(/['()*]/g, (x) => `%${x.charCodeAt(0).toString(16)}`)}`,
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:",
+      "cache-control": "private, no-store",
+    });
   });
 
   api.post("/entreprises/:id/appareils/:appareil/retirer", async (c) => {
