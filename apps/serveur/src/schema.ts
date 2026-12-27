@@ -81,9 +81,21 @@ export const entreprise = pgTable("entreprise", {
   depassement: text().$type<Depassement>().notNull().default("bloquer"),
   telephone: text(),
   adresse: text(),
+  slogan: text(),
+  couleur: text(),
+  accent: text(),
+  /** Version du logo, dont l'image est dans sa propre table : elle ne part pas à chaque synchronisation. */
+  logo: uuid(),
   /** Dernier rang attribué dans le journal. */
   dernierRang: integer("dernier_rang").notNull().default(0),
   creeLe: cree(),
+});
+
+export const logo = pgTable("logo", {
+  entrepriseId: uuid("entreprise_id")
+    .primaryKey()
+    .references(() => entreprise.id),
+  image: text().notNull(),
 });
 
 /** Les propriétaires. Les employés ont leur accès sur leur fiche, dans `affectation`. */

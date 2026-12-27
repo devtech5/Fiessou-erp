@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { Role } from "./droits.ts";
+import { schemaCouleur, schemaLogo, type Marque } from "./marque.ts";
 import type { Personne } from "./personnel.ts";
 
 export const METIERS = {
@@ -40,7 +41,16 @@ const coordonnee = (max: number) =>
     .nullable();
 /** Seuls les réglages envoyés changent. */
 export const schemaReglages = z
-  .object({ ...identite, depassement: z.enum(DEPASSEMENTS), telephone: coordonnee(40), adresse: coordonnee(160) })
+  .object({
+    ...identite,
+    depassement: z.enum(DEPASSEMENTS),
+    telephone: coordonnee(40),
+    adresse: coordonnee(160),
+    slogan: coordonnee(80),
+    couleur: schemaCouleur,
+    accent: schemaCouleur,
+    logo: schemaLogo,
+  })
   .partial()
   .refine((r) => Object.keys(r).length > 0, "Aucun réglage");
 export type Reglages = z.input<typeof schemaReglages>;
@@ -54,6 +64,7 @@ export interface Entreprise {
   /** Imprimés sur le ticket. */
   telephone: string | null;
   adresse: string | null;
+  marque: Marque;
   /** Le rôle, dans cette activité, de la personne connectée. */
   role: Role;
   /** La fiche de la personne connectée, si elle fait partie du personnel de cette activité. */

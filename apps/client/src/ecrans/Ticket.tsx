@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { formaterF, MENTION_TICKET, reglement, texteTicket, type Entreprise, type Ticket } from "@fiessou/noyau";
 
 import { lireTicket } from "../magasin.ts";
+import { lireLogo } from "../marque.ts";
 
 /** Imprime ou envoie le ticket d'une vente, même sans Internet. */
 export function BoutonsTicket({ id, entreprise }: { id: string; entreprise: Entreprise }) {
@@ -57,10 +58,13 @@ export function Papier({
   /** Absent sur une addition, pas encore payée. */
   paiement?: string;
 }) {
+  const logo = lireLogo(entreprise);
   return (
     <section className="papier" aria-hidden="true">
       <header>
+        {logo && <img src={logo} alt="" />}
         <strong>{entreprise.nom}</strong>
+        {entreprise.marque?.slogan && <p>{entreprise.marque.slogan}</p>}
         {entreprise.adresse && <p>{entreprise.adresse}</p>}
         {entreprise.telephone && <p>{entreprise.telephone}</p>}
       </header>
@@ -94,7 +98,11 @@ export function Papier({
       {paiement && <p>{paiement}</p>}
       <footer>
         <p>{paiement ? "Merci et à bientôt" : "Merci"}</p>
-        <small>{MENTION_TICKET}</small>
+        <small>
+          {MENTION_TICKET}
+          <br />
+          Propulsé par Fiessou
+        </small>
       </footer>
     </section>
   );

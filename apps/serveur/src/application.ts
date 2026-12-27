@@ -9,12 +9,14 @@ import { z } from "zod";
 
 import {
   compteVerifie,
+  nouvelId,
   schemaEnvoi,
   schemaNouvelleEntreprise,
   schemaPersonne,
   schemaReglages,
   type Collegue,
   type Compte,
+  type Enseigne,
   type Role,
 } from "@fiessou/noyau";
 
@@ -124,12 +126,22 @@ export function creerApplication({ base, adresse, secret, messager }: Options) {
   });
 
   api.patch("/entreprises/:id", async (c) => {
-    const reglages = await lireCorps(c.req.raw, schemaReglages);
-    await exigerRole(c.var.utilisateur.id, c.req.param("id"), "proprietaire");
-    await base
-      .update(schema.entreprise)
-      .set(reglages)
-      .where(eq(schema.entreprise.id, c.req.param("id")));
+    const { logo, ...reglages } = await lireCorps(c.req.raw, schemaReglages);
+    const entrepriseId = c.req.param("id");
+    await exigerRole(c.var.utilisateur.id, entrepriseId, "proprietaire");
+    await base.transaction(async (tx) => {
+      if (logo === null) await tx.delete(schema.logo).where(eq(schema.logo.entrepriseId, entrepriseId));
+      else if (logo)
+        await tx
+          .insert(schema.logo)
+          .values({ entrepriseId, image: logo })
+          .onConflictDoUpdate({ target: schema.logo.entrepriseId, set: { image: logo } });
+      const version = logo === undefined ? {} : { logo: logo && nouvelId() };
+      await tx
+        .update(schema.entreprise)
+        .set({ ...reglages, ...version })
+        .where(eq(schema.entreprise.id, entrepriseId));
+    });
     return c.json(await compte(c.var.utilisateur.id));
   });
 
@@ -162,6 +174,23 @@ export function creerApplication({ base, adresse, secret, messager }: Options) {
   const app = new Hono();
   app.get("/api/sante", (c) => c.json({ ok: true }));
   app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
+  /**
+   * L'enseigne d'une entreprise, avant la connexion : le lien d'invitation porte
+   * son identifiant, impossible à deviner. Rien ici ne dépend d'un e-mail ou d'un
+   * numéro saisi, donc personne ne peut s'en servir pour savoir qui a un compte.
+   */
+  app.get("/api/enseignes/:id", async (c) => {
+    const id = z.uuid().safeParse(c.req.param("id"));
+    const { nom, slogan, couleur, accent } = schema.entreprise;
+    const [e] = id.success
+      ? await base
+          .select({ id: schema.entreprise.id, nom, slogan, couleur, accent, logo: schema.logo.image })
+          .from(schema.entreprise)
+          .leftJoin(schema.logo, eq(schema.logo.entrepriseId, schema.entreprise.id))
+          .where(eq(schema.entreprise.id, id.data))
+      : [];
+    return e ? c.json(e satisfies Enseigne) : refuser(404, "Entreprise introuvable");
+  });
   app.route("/api", api);
   app.onError((erreur, c) => {
     if (erreur instanceof APIError) return c.json(erreur.body ?? {}, erreur.statusCode as 400);

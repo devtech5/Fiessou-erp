@@ -24,6 +24,14 @@ export function Parametres({ etat, vue }: PropsEcran) {
             </a>
           </li>
         )}
+        {patron && (
+          <li>
+            <a href="#marque">
+              Mon logo et mes couleurs
+              <span className="doux bloc">Logo, slogan, couleurs, invitation du personnel</span>
+            </a>
+          </li>
+        )}
         <li>
           <a href="#synchro">
             Synchronisation et appareils

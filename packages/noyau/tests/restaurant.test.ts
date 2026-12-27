@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { Depot, dessinerPlan, jourDe, nouvelId, schemaOperation, type Corps, type Entreprise } from "../src/index.ts";
+import { Depot, SANS_MARQUE, dessinerPlan, jourDe, nouvelId, schemaOperation, type Corps, type Entreprise } from "../src/index.ts";
 import { baseMemoire } from "./aide.ts";
 
 const [table, voisine, garba, bissap] = [nouvelId(), nouvelId(), nouvelId(), nouvelId()];
@@ -13,6 +13,7 @@ const entreprise = {
   depassement: "bloquer",
   telephone: null,
   adresse: null,
+  marque: SANS_MARQUE,
   role: "proprietaire",
   moi: null,
   equipe: [],

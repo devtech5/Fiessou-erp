@@ -1,24 +1,19 @@
 import { useState } from "react";
 
-import type { Compte } from "@fiessou/noyau";
+import type { Enseigne } from "@fiessou/noyau";
 
-import { Logo } from "../App.tsx";
 import { deverrouiller } from "../magasin.ts";
 import { Erreur, useAction } from "../outils.tsx";
 import { choisirCode, codeBloque, oublierVerrou, verifierCode } from "../verrou.ts";
 import { Connexion } from "./Acces.tsx";
+import { Facade, Signature } from "./Enseigne.tsx";
 
-export function Verrou({ compte }: { compte: Compte }) {
+export function Verrou({ enseigne }: { enseigne: Enseigne | null }) {
   const [oubli, definirOubli] = useState(codeBloque);
   const { enCours, erreur, lancer } = useAction();
   return (
     <>
-      <header className="entete">
-        <div>
-          <Logo />
-          <strong>{compte.nom}</strong>
-        </div>
-      </header>
+      <Facade enseigne={enseigne} />
       <main className="pile">
         {oubli ? (
           <>
@@ -61,6 +56,7 @@ export function Verrou({ compte }: { compte: Compte }) {
             </button>
           </form>
         )}
+        {enseigne && <Signature />}
       </main>
     </>
   );

@@ -3,25 +3,29 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { normaliserTelephone, type Compte } from "@fiessou/noyau";
 
 import { api } from "../api.ts";
-import { Logo } from "../App.tsx";
 import { actualiserCompte, quitter, useVue } from "../magasin.ts";
+import { accueillirInvite, oublierEnseigne, useEnseigneRetenue } from "../marque.ts";
 import { Erreur, useAction } from "../outils.tsx";
+import { Facade, Signature } from "./Enseigne.tsx";
 
 type Porte = "inscription" | "connexion" | "oubli" | "employe";
 
 /** Comme Google : le compte se crée par e-mail, puis on y associe un numéro. Les deux sont vérifiés. */
 export function Acces({ compte }: { compte: Compte | null }) {
-  const [porte, definirPorte] = useState<Porte>("inscription");
+  const [voulue, definirPorte] = useState<Porte | null>(null);
+  const enseigne = useEnseigneRetenue();
+  // Sur un appareil qui connaît déjà la maison, on se connecte : on ne crée pas de compte.
+  const porte = voulue ?? (!enseigne ? "inscription" : enseigne.employe ? "employe" : "connexion");
+  useEffect(() => void accueillirInvite().catch(() => undefined), []);
+  const inscrire = () => {
+    oublierEnseigne();
+    definirPorte("inscription");
+  };
   const { enCours, erreur, lancer } = useAction();
   const etape = !compte ? 1 : !compte.emailVerifie ? 2 : 3;
   return (
     <>
-      <header className="entete">
-        <div>
-          <Logo />
-          <strong>Fiessou</strong>
-        </div>
-      </header>
+      <Facade enseigne={enseigne} />
       <main className="pile">
         {(compte || porte === "inscription") && (
           <div className="pas" role="img" aria-label={`Étape ${etape} sur 3`}>
@@ -54,16 +58,27 @@ export function Acces({ compte }: { compte: Compte | null }) {
             <button className="lien" onClick={() => definirPorte("oubli")}>
               Mot de passe oublié
             </button>
-            <button className="lien" onClick={() => definirPorte("inscription")}>
-              Créer un compte
+            {enseigne && (
+              <button className="bouton creux large" onClick={() => definirPorte("employe")}>
+                Entrer avec mon numéro
+              </button>
+            )}
+            <button className="lien" onClick={inscrire}>
+              Créer un compte Fiessou
             </button>
           </>
         ) : porte === "employe" ? (
           <>
             <Employe />
-            <button className="lien" onClick={() => definirPorte("inscription")}>
-              Retour
-            </button>
+            {enseigne ? (
+              <button className="bouton creux large" onClick={() => definirPorte("connexion")}>
+                Entrer avec un mot de passe
+              </button>
+            ) : (
+              <button className="lien" onClick={() => definirPorte("inscription")}>
+                Retour
+              </button>
+            )}
           </>
         ) : (
           <>
@@ -71,6 +86,16 @@ export function Acces({ compte }: { compte: Compte | null }) {
             <button className="lien" onClick={() => definirPorte("connexion")}>
               Retour
             </button>
+          </>
+        )}
+        {enseigne && (
+          <>
+            {!compte && porte !== "inscription" && (
+              <button className="lien" onClick={inscrire}>
+                Ce n’est pas mon entreprise
+              </button>
+            )}
+            <Signature />
           </>
         )}
       </main>

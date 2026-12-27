@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 
-import { modulesPour, peutEntrer, type Entreprise } from "@fiessou/noyau";
+import { modulesPour, peutEntrer, type Enseigne, type Entreprise } from "@fiessou/noyau";
 
 import { Acces } from "./ecrans/Acces.tsx";
 import { Activites } from "./ecrans/Activites.tsx";
 import { Articles } from "./ecrans/Articles.tsx";
 import { Clients } from "./ecrans/Clients.tsx";
 import { Comptes } from "./ecrans/Comptes.tsx";
+import { Embleme, MaMarque, Signature } from "./ecrans/Enseigne.tsx";
 import { Depense, Jour } from "./ecrans/Jour.tsx";
 import { Activite, MonCompte, Parametres, Synchro } from "./ecrans/Parametres.tsx";
 import { Personnel } from "./ecrans/Personnel.tsx";
@@ -14,6 +15,7 @@ import { BoutonsTicket } from "./ecrans/Ticket.tsx";
 import { Vendre } from "./ecrans/Vendre.tsx";
 import { NouveauCode, Verrou } from "./ecrans/Verrou.tsx";
 import { useVue, type Vue } from "./magasin.ts";
+import { useEnseigne } from "./marque.ts";
 import { BUREAU, GESTION, PATRON, TOUS, VENTE, type Ecrans } from "./metiers/ecran.ts";
 import { ECRANS_RESTAURANT } from "./metiers/restaurant/index.ts";
 import { codePropose, noterCodePropose } from "./verrou.ts";
@@ -28,6 +30,7 @@ const ECRANS: Ecrans = {
   personnel: { ecran: Personnel, roles: PATRON },
   parametres: { ecran: Parametres, roles: TOUS },
   activite: { ecran: Activite, roles: PATRON, module: "parametres" },
+  marque: { ecran: MaMarque, roles: PATRON, module: "parametres" },
   synchro: { ecran: Synchro, roles: TOUS, module: "parametres" },
   compte: { ecran: MonCompte, roles: TOUS, module: "parametres" },
   // Les écrans de chaque métier.
@@ -54,9 +57,14 @@ export function App() {
   const [, redessiner] = useState(0);
   const { compte, etat } = vue;
 
-  if (vue.phase !== "pret") return <Attente phase={vue.phase} />;
+  const entre = vue.phase === "pret" && !!compte && peutEntrer(compte);
+  // La liste des activités est chez Fiessou ; tout le reste est chez l'entreprise.
+  const chezFiessou = entre && !vue.verrouille && (!vue.courante || ecran === "activites");
+  const enseigne = useEnseigne(entre ? (etat?.entreprise ?? null) : null, chezFiessou);
+
+  if (vue.phase !== "pret") return <Attente phase={vue.phase} nom={enseigne?.nom} />;
   if (!compte || !peutEntrer(compte)) return <Acces compte={compte} />;
-  if (vue.verrouille) return <Verrou compte={compte} />;
+  if (vue.verrouille) return <Verrou enseigne={enseigne} />;
   if (!vue.courante || ecran === "activites") {
     return (
       <Cadre vue={vue} titre={compte.nom}>
@@ -64,14 +72,14 @@ export function App() {
       </Cadre>
     );
   }
-  if (!etat?.entreprise) return <Attente phase="ouverture" />;
+  if (!etat?.entreprise) return <Attente phase="ouverture" nom={enseigne?.nom} />;
   if (!codePropose()) {
     const fini = () => {
       noterCodePropose();
       redessiner((n) => n + 1);
     };
     return (
-      <Cadre vue={vue} titre={etat.entreprise.nom}>
+      <Cadre vue={vue} titre={etat.entreprise.nom} enseigne={enseigne}>
         <NouveauCode fini={fini} />
         <button className="lien" onClick={fini}>
           Plus tard
@@ -90,6 +98,7 @@ export function App() {
       vue={vue}
       titre={nom}
       entreprise={etat.entreprise}
+      enseigne={enseigne}
       large={choisi?.large}
       actif={choisi ? (choisi.module ?? cle) : ""}
       attente={etat.attente}
@@ -107,7 +116,7 @@ export function App() {
         </>
       ) : (
         // La clé remet l'écran à zéro quand on change d'activité.
-        <Ecran key={`${vue.courante} ${ecran}`} etat={etat} vue={vue} argument={argument} />
+        <Ecran key={`${vue.courante} ${ecran}`} etat={etat} vue={vue} argument={argument} enseigne={enseigne} />
       )}
     </Cadre>
   );
@@ -118,6 +127,7 @@ function Cadre({
   vue,
   titre,
   entreprise,
+  enseigne = null,
   large = false,
   actif,
   attente = 0,
@@ -127,6 +137,7 @@ function Cadre({
   titre: string;
   /** Donnée une fois entré dans une activité : le menu apparaît. */
   entreprise?: Entreprise;
+  enseigne?: Enseigne | null;
   large?: boolean;
   actif?: string;
   attente?: number;
@@ -138,7 +149,7 @@ function Cadre({
       <header className="entete">
         <div>
           <a className="logo" href="#" aria-label="Accueil">
-            <Logo />
+            <Embleme enseigne={enseigne} />
           </a>
           {entreprise ? (
             <a className="titre" href="#activites" aria-label={`${titre}, changer d’activité`}>
@@ -164,6 +175,7 @@ function Cadre({
               {m.nom}
             </a>
           ))}
+          <Signature />
         </nav>
       )}
       <main className="pile">{children}</main>
@@ -183,10 +195,10 @@ const PHASES = {
   impossible: "Ce navigateur ne peut pas garder vos ventes. Mettez-le à jour, ou quittez la navigation privée.",
   pret: "Ouverture…",
 };
-function Attente({ phase }: { phase: Vue["phase"] }) {
+function Attente({ phase, nom = "Fiessou" }: { phase: Vue["phase"]; nom?: string }) {
   return (
     <main className="pile">
-      <h1>Fiessou</h1>
+      <h1>{nom}</h1>
       <p>{PHASES[phase]}</p>
     </main>
   );

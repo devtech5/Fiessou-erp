@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 
-import type { Etat } from "@fiessou/noyau";
+import type { Etat , Enseigne } from "@fiessou/noyau";
 
 import type { Vue } from "./magasin.ts";
 
@@ -9,6 +9,8 @@ export interface PropsEcran {
   vue: Vue;
   /** Ce qui suit le premier tiret dans l'adresse, par exemple l'identifiant d'une table. */
   argument?: string;
+  /** Logo et couleurs de l'entreprise ouverte. */
+  enseigne?: Enseigne | null;
 }
 
 /** Lance une action une seule fois à la fois et garde son message d'erreur. */

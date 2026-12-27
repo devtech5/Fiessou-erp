@@ -1,4 +1,4 @@
-import type { Compte, Envoi, Metier, Personne, Reglages, Reponse, Taille } from "@fiessou/noyau";
+import type { Compte, Enseigne, Envoi, Metier, Personne, Reglages, Reponse, Taille } from "@fiessou/noyau";
 
 /** Vide sur le web : même adresse que la page. Les versions installées donneront l'adresse du serveur. */
 const SERVEUR: string = import.meta.env.VITE_SERVEUR ?? "";
@@ -65,6 +65,7 @@ export const api = {
   connecter: (email: string, password: string) => appeler("/auth/sign-in/email", { email, password }),
   deconnecter: () => appeler("/auth/sign-out", {}),
   compte: () => appeler<Compte>("/compte"),
+  enseigne: (id: string) => appeler<Enseigne>(`/enseignes/${id}`),
   codeEmail: (email: string) => appeler("/auth/email-otp/send-verification-otp", { email, type: "email-verification" }),
   verifierEmail: (email: string, otp: string) => appeler("/auth/email-otp/verify-email", { email, otp }),
   /** Le mot de passe n'est demandé que pour remplacer un numéro déjà vérifié. */

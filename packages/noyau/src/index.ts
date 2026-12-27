@@ -7,6 +7,7 @@ export * from "./ids.ts";
 export * from "./operations.ts";
 export * from "./parts.ts";
 export * from "./personnel.ts";
+export * from "./marque.ts";
 export * from "./profil.ts";
 export * from "./synchro.ts";
 export * from "./telephone.ts";

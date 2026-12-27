@@ -100,6 +100,7 @@ export const versEntreprise = (e: typeof entreprise.$inferSelect, { role, moi }:
   depassement: e.depassement,
   telephone: e.telephone,
   adresse: e.adresse,
+  marque: { slogan: e.slogan, couleur: e.couleur, accent: e.accent, logo: e.logo },
   role,
   moi,
   // Un vendeur ou un employé n'a pas besoin de la liste de ses collègues.
