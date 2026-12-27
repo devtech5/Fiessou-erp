@@ -1,18 +1,38 @@
 import { useEffect, useState } from "react";
 
-import { compteVerifie } from "@fiessou/noyau";
+import { modulesPour, peutEntrer, type Role } from "@fiessou/noyau";
 
 import { Acces } from "./ecrans/Acces.tsx";
 import { Activites } from "./ecrans/Activites.tsx";
 import { Articles } from "./ecrans/Articles.tsx";
-import { Credits, Depense, Jour } from "./ecrans/Jour.tsx";
+import { Clients } from "./ecrans/Clients.tsx";
+import { Comptes } from "./ecrans/Comptes.tsx";
+import { Depense, Jour } from "./ecrans/Jour.tsx";
+import { Activite, MonCompte, Parametres, Synchro } from "./ecrans/Parametres.tsx";
 import { Personnel } from "./ecrans/Personnel.tsx";
-import { Reglages } from "./ecrans/Reglages.tsx";
 import { BoutonsTicket } from "./ecrans/Ticket.tsx";
 import { Vendre } from "./ecrans/Vendre.tsx";
+import { NouveauCode, Verrou } from "./ecrans/Verrou.tsx";
 import { useVue, type Vue } from "./magasin.ts";
+import type { PropsEcran } from "./outils.tsx";
+import { codePropose, noterCodePropose } from "./verrou.ts";
 
-const ECRANS = { vendre: Vendre, depense: Depense, credits: Credits, articles: Articles, reglages: Reglages } as const;
+const TOUS: Role[] = ["proprietaire", "gerant", "vendeur"];
+const GESTION: Role[] = ["proprietaire", "gerant"];
+const PATRON: Role[] = ["proprietaire"];
+/** Chaque écran dit qui peut l'ouvrir. Le serveur vérifie de nouveau ce que chacun note. */
+const ECRANS: Record<string, { ecran: (p: PropsEcran) => React.ReactNode; roles: Role[]; module?: string }> = {
+  vendre: { ecran: Vendre, roles: TOUS },
+  depense: { ecran: Depense, roles: GESTION },
+  clients: { ecran: Clients, roles: TOUS },
+  articles: { ecran: Articles, roles: GESTION },
+  comptes: { ecran: Comptes, roles: GESTION },
+  personnel: { ecran: Personnel, roles: PATRON },
+  parametres: { ecran: Parametres, roles: TOUS },
+  activite: { ecran: Activite, roles: PATRON, module: "parametres" },
+  synchro: { ecran: Synchro, roles: TOUS, module: "parametres" },
+  compte: { ecran: MonCompte, roles: TOUS, module: "parametres" },
+};
 
 function useEcran() {
   const lire = () => location.hash.slice(1);
@@ -31,48 +51,111 @@ function useEcran() {
 export function App() {
   const vue = useVue();
   const ecran = useEcran();
+  const [, redessiner] = useState(0);
   const { compte, etat } = vue;
-  const barre = compte ? texteBarre(vue) : null;
 
   if (vue.phase !== "pret") return <Attente phase={vue.phase} />;
-  if (!compte || !compteVerifie(compte)) return <Acces compte={compte} />;
-  if (ecran === "personnel" && compte.entreprises.length > 0) return <Personnel compte={compte} courante={vue.courante} />;
-  if (!vue.courante || ecran === "activites") return <Activites compte={compte} />;
-  if (!etat) return <Attente phase="ouverture" />;
+  if (!compte || !peutEntrer(compte)) return <Acces compte={compte} />;
+  if (vue.verrouille) return <Verrou compte={compte} />;
+  if (!vue.courante || ecran === "activites") {
+    return (
+      <Cadre vue={vue} titre={compte.nom}>
+        <Activites vue={vue} />
+      </Cadre>
+    );
+  }
+  if (!etat?.entreprise) return <Attente phase="ouverture" />;
+  if (!codePropose()) {
+    const fini = () => {
+      noterCodePropose();
+      redessiner((n) => n + 1);
+    };
+    return (
+      <Cadre vue={vue} titre={etat.entreprise.nom}>
+        <NouveauCode fini={fini} />
+        <button className="lien" onClick={fini}>
+          Plus tard
+        </button>
+      </Cadre>
+    );
+  }
 
+  const { role, nom } = etat.entreprise;
   const ticket = /^ticket-(.+)$/.exec(ecran)?.[1];
-  const Ecran = ECRANS[ecran as keyof typeof ECRANS] ?? Jour;
+  const choisi = ECRANS[ecran]?.roles.includes(role) ? ECRANS[ecran] : null;
+  const Ecran = choisi?.ecran ?? Jour;
   return (
-    <div className={barre ? "avec-barre" : ""}>
+    <Cadre vue={vue} titre={nom} role={role} actif={choisi ? (choisi.module ?? ecran) : ""} attente={etat.attente}>
+      {vue.sessionFinie && !["parametres", "synchro", "compte"].includes(ecran) && (
+        <p className="message">
+          Vos ventes sont gardées ici. <a href="#synchro">Connectez-vous de nouveau pour les envoyer</a>
+        </p>
+      )}
+      {ticket ? (
+        <>
+          <h1>Ticket</h1>
+          <BoutonsTicket id={ticket} entreprise={etat.entreprise} />
+          <a href="#">Retour à l’accueil</a>
+        </>
+      ) : (
+        // La clé remet l'écran à zéro quand on change d'activité.
+        <Ecran key={vue.courante} etat={etat} vue={vue} />
+      )}
+    </Cadre>
+  );
+}
+
+/** En-tête, barre de connexion, et sur grand écran la liste des modules à gauche. */
+function Cadre({
+  vue,
+  titre,
+  role,
+  actif,
+  attente = 0,
+  children,
+}: {
+  vue: Vue;
+  titre: string;
+  role?: Role;
+  actif?: string;
+  attente?: number;
+  children: React.ReactNode;
+}) {
+  const barre = texteBarre(vue);
+  return (
+    <div className={`${barre ? "avec-barre" : ""} ${role ? "avec-cote" : ""}`}>
       <header className="entete">
         <div>
-          <a href="#" aria-label="Accueil">
+          <a className="logo" href="#" aria-label="Accueil">
             <Logo />
           </a>
-          <a href="#activites" aria-label="Changer d’activité">
-            <strong>{etat.entreprise?.nom}</strong>
-          </a>
-          <a className="reglages" href="#reglages">
-            {etat.attente > 0 ? `${etat.attente} à envoyer` : "Réglages"}
-          </a>
+          {role ? (
+            <a className="titre" href="#activites" aria-label={`${titre}, changer d’activité`}>
+              <strong>{titre}</strong>
+            </a>
+          ) : (
+            <strong>{titre}</strong>
+          )}
+          {attente > 0 && (
+            <a className="reglages" href="#synchro">
+              {attente} à envoyer
+            </a>
+          )}
         </div>
       </header>
-      <main className="pile">
-        {vue.sessionFinie && ecran !== "reglages" && (
-          <p className="message">
-            Vos ventes sont gardées ici. <a href="#reglages">Connectez-vous de nouveau pour les envoyer</a>
-          </p>
-        )}
-        {ticket ? (
-          <>
-            <h1>Ticket</h1>
-            <BoutonsTicket id={ticket} entreprise={etat.entreprise!} />
-            <a href="#">Retour à l’accueil</a>
-          </>
-        ) : (
-          <Ecran etat={etat} vue={vue} />
-        )}
-      </main>
+      {role && (
+        <nav className="cote" aria-label="Menu">
+          <a href="#" aria-current={actif === "" ? "page" : undefined}>
+            Accueil
+          </a>
+          {modulesPour(role).map((m) => (
+            <a key={m.cle} href={`#${m.cle}`} aria-current={actif === m.cle ? "page" : undefined}>
+              {m.nom}
+            </a>
+          ))}
+        </nav>
+      )}
+      <main className="pile">{children}</main>
       <div role="status">{barre && <p className={vue.enLigne ? "barre verte" : "barre"}>{barre}</p>}</div>
     </div>
   );

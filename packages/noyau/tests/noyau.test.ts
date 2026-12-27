@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  bilan,
   billetsPour,
   comparerVariantes,
   Depot,
@@ -10,6 +11,7 @@ import {
   schemaOperation,
   StockInsuffisant,
   texteTicket,
+  versCsv,
   type Reponse,
 } from "../src/index.ts";
 import { baseMemoire } from "./aide.ts";
@@ -22,6 +24,7 @@ const entreprise = {
   depassement: "bloquer",
   telephone: null,
   adresse: null,
+  role: "proprietaire",
 } as const;
 const reponse = (r: Partial<Reponse> = {}): Reponse => ({
   recues: [],
@@ -169,15 +172,18 @@ describe("dépôt local", () => {
     await depot.ajouter("article.enregistre", { articleId, nom: "Sandale", prix: 1000, retire: false });
     await depot.ajouter("stock.mouvement", { articleId, ecart: 5, motif: "entree" });
     await depot.ajouter("vente", vendre(articleId, 2));
-    await depot.ajouter("vente", { ...vendre(articleId, 1), paiement: { genre: "credit", client: "Rose" } });
+    const rose = { id: nouvelId(), nom: "Rose" };
+    await depot.ajouter("client.enregistre", { clientId: rose.id, nom: "Rose", telephone: "+2250707123456", retire: false });
+    await depot.ajouter("vente", { ...vendre(articleId, 1), client: rose, paiement: { genre: "credit" } });
     await depot.ajouter("depense", { montant: 500, motif: "Transport" });
-    await depot.ajouter("credit.regle", { client: "rose", montant: 400, moyen: "wave" });
+    await depot.ajouter("credit.regle", { client: rose, montant: 400, moyen: "wave" });
     const e = await depot.etat(0);
     expect(e.jour.encaisse).toBe(2400);
     expect(e.jour.depense).toBe(500);
-    expect(e.dettes).toMatchObject([{ montant: 600 }]);
+    expect(e.clients).toMatchObject([{ nom: "Rose", du: 600 }]);
+    expect((await depot.journal({ clientId: rose.id })).map((x) => x.genre)).toEqual(["reglement", "credit"]);
     expect(e.articles[0]).toMatchObject({ stock: 2, disponible: 2, suivi: true });
-    expect(e.attente).toBe(6);
+    expect(e.attente).toBe(7);
   });
 
   it("bloque au-delà de la part, sauf si on force", async () => {
@@ -202,6 +208,7 @@ describe("dépôt local", () => {
         corps: { articleId, nom: "A", prix, retire: false, modele: null },
         rang,
         appareilId: nouvelId(),
+        auteur: "Awa",
       }) as const;
     await depot.integrer(reponse({ operations: [op(200, 20, 1), op(100, 10, 2)] }));
     expect((await depot.etat(0)).articles[0]!.prix).toBe(20);
@@ -225,5 +232,75 @@ describe("dépôt local", () => {
     const depot = await Depot.ouvrir(baseMemoire());
     await depot.ajouter("vente", vendre(null, 1));
     await expect(depot.deconnecter()).rejects.toThrow(/Synchronisez/);
+  });
+});
+
+describe("rôles", () => {
+  const depense = (rang: number) =>
+    ({
+      id: nouvelId(),
+      type: "depense",
+      faiteLe: 100,
+      corps: { montant: 500, motif: "Salaire", moyen: "especes", personne: null },
+      rang,
+      appareilId: nouvelId(),
+      auteur: "Awa",
+    }) as const;
+
+  it("un vendeur vend, mais ne touche ni au stock ni aux dépenses", async () => {
+    const depot = await Depot.ouvrir(baseMemoire());
+    await depot.definirEntreprise({ ...entreprise, role: "vendeur" });
+    await depot.ajouter("vente", vendre(null, 1));
+    await expect(depot.ajouter("depense", { montant: 500, motif: "Transport" })).rejects.toThrow(/accès/);
+    await expect(depot.ajouter("stock.mouvement", { articleId: nouvelId(), ecart: 5, motif: "entree" })).rejects.toThrow(/accès/);
+  });
+
+  it("un gérant qui devient vendeur perd les dépenses, et les redemande s'il redevient gérant", async () => {
+    const depot = await Depot.ouvrir(baseMemoire());
+    await depot.definirEntreprise({ ...entreprise, role: "gerant" });
+    await depot.integrer(reponse({ operations: [depense(1)], rang: 1, entreprise: { ...entreprise, role: "gerant" } }));
+    expect(await depot.journal({})).toHaveLength(1);
+    await depot.integrer(reponse({ rang: 1, entreprise: { ...entreprise, role: "vendeur" } }));
+    expect(await depot.journal({})).toHaveLength(0);
+    expect((await depot.preparerEnvoi(1)).depuis).toBe(1);
+    await depot.definirEntreprise({ ...entreprise, role: "gerant" });
+    expect((await depot.preparerEnvoi(1)).depuis).toBe(0);
+  });
+});
+
+describe("comptabilité", () => {
+  it("sépare ce qui est encaissé, dépensé et vendu à crédit", async () => {
+    const depot = await Depot.ouvrir(baseMemoire());
+    const [rose, fatou] = [
+      { id: nouvelId(), nom: "=Rose" },
+      { id: nouvelId(), nom: "Fatou" },
+    ];
+    await depot.nommer("Téléphone", "Awa");
+    await depot.ajouter("vente", vendre(null, 3));
+    await depot.ajouter("vente", { ...vendre(null, 2), client: rose, paiement: { genre: "credit" } });
+    await depot.ajouter("credit.regle", { client: rose, montant: 500, moyen: "wave" });
+    await depot.ajouter("depense", { montant: 800, motif: "Salaire", personne: fatou });
+    const journal = await depot.journal({});
+    expect(bilan(journal)).toEqual({
+      encaisse: 3500,
+      depense: 800,
+      reste: 2700,
+      aCredit: 2000,
+      parMoyen: [
+        { nom: "Espèces", montant: 3000 },
+        { nom: "Wave", montant: 500 },
+      ],
+      parMotif: [{ nom: "Salaire", montant: 800 }],
+    });
+    expect((await depot.journal({ personneId: fatou.id }))[0]).toMatchObject({ libelle: "Salaire, Fatou", auteur: "Awa" });
+    const csv = versCsv(journal);
+    expect(csv).toContain(";'=Rose;");
+    expect(csv).toContain(";2000;0;Awa");
+    expect(csv).toContain(";800;-800;Awa");
+  });
+
+  it("refuse un crédit sans client", async () => {
+    const depot = await Depot.ouvrir(baseMemoire());
+    await expect(depot.ajouter("vente", { ...vendre(null, 1), paiement: { genre: "credit" } })).rejects.toThrow();
   });
 });

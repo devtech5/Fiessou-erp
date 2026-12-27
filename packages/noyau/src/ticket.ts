@@ -7,13 +7,14 @@ export interface Ticket {
   faiteLe: number;
   lignes: Ligne[];
   total: number;
-  paiement: { genre: "comptant"; moyen: Moyen } | { genre: "credit"; client: string };
+  client: { id: string; nom: string } | null;
+  paiement: { genre: "comptant"; moyen: Moyen } | { genre: "credit" };
 }
 
 /** Caisse puis compteur : deux caisses coupées d'Internet ne donnent jamais le même numéro. */
 export const numeroTicket = (caisse: number, compteur: number) => `${String(caisse).padStart(2, "0")}-${String(compteur).padStart(6, "0")}`;
 
-export const reglement = (t: Ticket) => (t.paiement.genre === "credit" ? `À crédit, ${t.paiement.client}` : MOYENS[t.paiement.moyen]);
+export const reglement = (t: Ticket) => (t.paiement.genre === "credit" ? `À crédit, ${t.client?.nom}` : MOYENS[t.paiement.moyen]);
 
 /** Le ticket de Fiessou n'est pas certifié par la DGI : il doit le dire clairement. */
 export const MENTION_TICKET = "Ticket de caisse, ne remplace pas la facture ou le reçu normalisé.";

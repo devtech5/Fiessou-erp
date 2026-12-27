@@ -1,5 +1,5 @@
 {
-  "id": "b7e1e5ad-81d1-4230-a5bf-6f0381c92dd6",
+  "id": "3ea6eb65-e8b6-4115-9dbc-be2cdae5b3e3",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -148,6 +148,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "acces": {
+          "name": "acces",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -237,6 +243,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "utilisateur_id": {
+          "name": "utilisateur_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "vu_le": {
           "name": "vu_le",
           "type": "timestamp with time zone",
@@ -287,6 +299,19 @@
           "tableTo": "entreprise",
           "columnsFrom": [
             "entreprise_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "appareil_utilisateur_id_utilisateur_id_fk": {
+          "name": "appareil_utilisateur_id_utilisateur_id_fk",
+          "tableFrom": "appareil",
+          "tableTo": "utilisateur",
+          "columnsFrom": [
+            "utilisateur_id"
           ],
           "columnsTo": [
             "id"
@@ -391,12 +416,6 @@
         },
         "utilisateur_id": {
           "name": "utilisateur_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "role": {
-          "name": "role",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -693,6 +712,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "salaire": {
+          "name": "salaire",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "cree_le": {
           "name": "cree_le",
           "type": "timestamp with time zone",
@@ -719,6 +744,21 @@
             }
           ],
           "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "personne_telephone_index": {
+          "name": "personne_telephone_index",
+          "columns": [
+            {
+              "expression": "telephone",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}

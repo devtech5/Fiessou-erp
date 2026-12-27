@@ -1,6 +1,5 @@
 /** Un montant est un entier de francs CFA : jamais de virgule, jamais de flottant. */
-export const formaterF = (montant: number) =>
-  `${montant.toLocaleString("fr-FR").replace(/\s/g, "\u00a0")}\u00a0F`;
+export const formaterF = (montant: number) => `${montant.toLocaleString("fr-FR").replace(/\s/g, "\u00a0")}\u00a0F`;
 
 /** Billets utiles pour payer `total`, du plus petit au plus grand. */
 export function billetsPour(total: number): number[] {

@@ -5,9 +5,11 @@ import { billetsPour, formaterF, MOYENS, nomComplet, totalLignes, type Corps, ty
 import { noter } from "../magasin.ts";
 import { enRayons } from "../rayon.ts";
 import { Erreur, useAction, type PropsEcran } from "../outils.tsx";
+import { ChoixClient } from "./Clients.tsx";
 import { BoutonsTicket } from "./Ticket.tsx";
 
 type Paiement = Corps<"vente">["paiement"];
+type Acheteur = { id: string; nom: string };
 
 export function Vendre({ etat }: PropsEcran) {
   const [lignes, definirLignes] = useState<Ligne[]>([]);
@@ -15,7 +17,7 @@ export function Vendre({ etat }: PropsEcran) {
   const [clavier, definirClavier] = useState(etat.articles.length === 0);
   const [etape, definirEtape] = useState<"choix" | "paiement" | "credit" | "finie">("choix");
   const [modele, definirModele] = useState<string | null>(null);
-  const [refus, definirRefus] = useState<{ message: string; paiement: Paiement } | null>(null);
+  const [refus, definirRefus] = useState<{ message: string; paiement: Paiement; client: Acheteur | null } | null>(null);
   const [finie, definirFinie] = useState<{ id: string; total: number; especes: boolean } | null>(null);
   const { enCours, erreur, lancer } = useAction();
 
@@ -30,14 +32,14 @@ export function Vendre({ etat }: PropsEcran) {
     definirLignes(n > 0 ? [...autres, { articleId: id, nom: nomComplet(a), prix: a.prix, quantite: n }] : autres);
   };
 
-  const payer = (paiement: Paiement, forcer = false) =>
+  const payer = (paiement: Paiement, forcer = false, client: Acheteur | null = null) =>
     lancer(async () => {
       let id: string;
       try {
-        id = await noter("vente", { lignes: panier, total, paiement }, { forcer });
+        id = await noter("vente", { lignes: panier, total, paiement, client }, { forcer });
       } catch (e) {
         if ((e as Error).name !== "StockInsuffisant") throw e;
-        definirRefus({ message: (e as Error).message, paiement });
+        definirRefus({ message: (e as Error).message, paiement, client });
         return;
       }
       definirRefus(null);
@@ -68,7 +70,7 @@ export function Vendre({ etat }: PropsEcran) {
           <div className="message" role="alert">
             <p>{refus.message}</p>
             {etat.entreprise?.depassement === "avertir" && (
-              <button className="bouton creux" disabled={enCours} onClick={() => void payer(refus.paiement, true)}>
+              <button className="bouton creux" disabled={enCours} onClick={() => void payer(refus.paiement, true, refus.client)}>
                 Vendre quand même
               </button>
             )}
@@ -90,26 +92,7 @@ export function Vendre({ etat }: PropsEcran) {
             <button onClick={() => definirEtape("credit")}>À crédit</button>
           </div>
         ) : (
-          <form
-            className="pile"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void payer({ genre: "credit", client: String(new FormData(e.currentTarget).get("client")).trim() });
-            }}
-          >
-            <label className="champ">
-              Nom du client
-              <input name="client" list="clients" required pattern=".*\S.*" maxLength={160} autoComplete="off" autoFocus />
-            </label>
-            <datalist id="clients">
-              {etat.dettes.map((d) => (
-                <option key={d.client} value={d.client} />
-              ))}
-            </datalist>
-            <button className="bouton large" disabled={enCours}>
-              Noter le crédit
-            </button>
-          </form>
+          <ChoixClient clients={etat.clients} occupe={enCours} choisir={(client) => void payer({ genre: "credit" }, false, client)} />
         )}
         <button
           className="lien"

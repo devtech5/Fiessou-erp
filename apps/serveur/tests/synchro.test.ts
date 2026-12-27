@@ -115,7 +115,12 @@ describe("journal", () => {
     const c = await commerce();
     const bonne = { id: nouvelId(), type: "depense", faiteLe: Date.now() + 9e9, corps: { montant: 100, motif: "Transport" } };
     const mauvaise = { id: nouvelId(), type: "depense", faiteLe: 1, corps: { montant: -5, motif: "x" } };
-    const r = await c.echanger({ appareil: { id: nouvelId(), nom: "A" }, depuis: 0, tour: null, operations: [bonne, mauvaise] as Operation[] });
+    const r = await c.echanger({
+      appareil: { id: nouvelId(), nom: "A" },
+      depuis: 0,
+      tour: null,
+      operations: [bonne, mauvaise] as Operation[],
+    });
     expect(r.recues).toHaveLength(1);
     expect(r.recues[0]!.faiteLe).toBeLessThanOrEqual(Date.now());
     expect(r.refusees).toHaveLength(1);

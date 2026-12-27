@@ -31,7 +31,7 @@ describe("inscription", () => {
 
   it("n'envoie aucun message à un inconnu", async () => {
     const avant = envois.length;
-    expect((await navigateur(app).appeler("/auth/phone-number/send-otp", { phoneNumber: "+2250700000099" })).status).toBe(401);
+    expect((await navigateur(app).appeler("/auth/phone-number/send-otp", { phoneNumber: "+2250700000099" })).status).toBe(403);
     expect(envois.length).toBe(avant);
   });
 
@@ -55,9 +55,17 @@ describe("inscription", () => {
     expect((await c.verifierTelephone(c.telephone, bon)).ok).toBe(false);
   });
 
-  it("ne laisse pas changer un numéro vérifié avec la seule session", async () => {
+  it("demande le mot de passe pour changer un numéro vérifié, et prévient par e-mail", async () => {
     const c = await compteVerifie(app);
-    expect((await c.demanderCode("+2250500000001")).status).toBe(409);
+    const phoneNumber = "+2250500000001";
+    expect((await c.demanderCode(phoneNumber)).status).toBe(403);
+    expect((await c.appeler("/auth/phone-number/send-otp", { phoneNumber, motDePasse: "faux-mot" })).status).toBe(403);
+    expect((await c.appeler("/auth/phone-number/send-otp", { phoneNumber, motDePasse: "motdepasse" })).status).toBe(200);
+    const verifier = { phoneNumber, code: codes.get(phoneNumber), updatePhoneNumber: true };
+    expect((await c.appeler("/auth/phone-number/verify", verifier)).status).toBe(403);
+    expect((await c.appeler("/auth/phone-number/verify", { ...verifier, motDePasse: "motdepasse" })).status).toBe(200);
+    expect(((await (await c.appeler("/compte")).json()) as Compte).telephone).toBe(phoneNumber);
+    expect(envois.at(-1)).toBe(c.email);
   });
 });
 
@@ -82,7 +90,11 @@ describe("connexion", () => {
 
   it("refuse un appel venu d'un autre site", async () => {
     const c = await compteVerifie(app);
-    const r = await app.request("/api/entreprises/x/synchro", { method: "POST", headers: { "content-type": "text/plain", origin: "https://autre.test" }, body: "{}" });
+    const r = await app.request("/api/entreprises/x/synchro", {
+      method: "POST",
+      headers: { "content-type": "text/plain", origin: "https://autre.test" },
+      body: "{}",
+    });
     expect(r.status).toBe(403);
     expect((await c.appeler("/compte")).status).toBe(200);
   });
@@ -148,7 +160,12 @@ describe("personnel commun", () => {
     const id = nouvelId();
     const mettre = (f: object, cle = id) => c.appeler(`/personnel/${cle}`, f, "PUT");
     expect((await mettre(fiche([{ entrepriseId: com, poste: "Assistante" }]))).status).toBe(200);
-    const r = await mettre(fiche([{ entrepriseId: com, poste: "Assistante" }, { entrepriseId: vtc, poste: "Chauffeur" }]));
+    const r = await mettre(
+      fiche([
+        { entrepriseId: com, poste: "Assistante" },
+        { entrepriseId: vtc, poste: "Chauffeur" },
+      ]),
+    );
     const compte = (await r.json()) as Compte;
     expect(compte.personnel).toHaveLength(1);
     expect(compte.personnel[0]).toMatchObject({ id, payeePar: com });
@@ -169,7 +186,9 @@ describe("personnel commun", () => {
     expect((await a.appeler(`/personnel/${id}`, fiche([{ entrepriseId: chezA, poste: "Vendeuse" }]), "PUT")).status).toBe(200);
     expect((await b.appeler(`/personnel/${nouvelId()}`, fiche([{ entrepriseId: chezA, poste: "Vendeuse" }]), "PUT")).status).toBe(400);
     expect((await b.appeler(`/personnel/${id}`, fiche([{ entrepriseId: chezB, poste: "Vendeuse" }]), "PUT")).status).toBe(400);
-    expect(((await (await a.appeler("/compte")).json()) as Compte).personnel).toMatchObject([{ id, affectations: [{ entrepriseId: chezA }] }]);
+    expect(((await (await a.appeler("/compte")).json()) as Compte).personnel).toMatchObject([
+      { id, affectations: [{ entrepriseId: chezA }] },
+    ]);
     expect(((await (await b.appeler("/compte")).json()) as Compte).personnel).toEqual([]);
   });
 });

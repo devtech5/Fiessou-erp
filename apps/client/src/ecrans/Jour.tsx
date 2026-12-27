@@ -1,28 +1,40 @@
-import { useState } from "react";
-
-import { formaterF, MOYENS, type Moyen } from "@fiessou/noyau";
+import { bilan, formaterF, modulesPour, type CleModule, type Moyen } from "@fiessou/noyau";
 
 import { noter } from "../magasin.ts";
-import { date, entier, Erreur, heure, useAction, type PropsEcran } from "../outils.tsx";
+import { entier, Erreur, heure, useAction, type PropsEcran } from "../outils.tsx";
+import { Moyens } from "./Clients.tsx";
 
-export function Jour({ etat }: PropsEcran) {
-  const { encaisse, depense, ecritures } = etat.jour;
-  const du = etat.dettes.reduce((s, d) => s + d.montant, 0);
+/** L'accueil : la caisse du jour, puis les modules de base, chacun avec son chiffre utile. */
+export function Jour({ etat, vue }: PropsEcran) {
+  const { ecritures } = etat.jour;
+  const { encaisse, depense } = bilan(ecritures);
+  const role = etat.entreprise!.role;
+  const vendeur = role === "vendeur";
+  const resume = resumes({ etat, vue });
   return (
     <>
       <section className="caisse">
-        <span>Encaissé aujourd’hui</span>
+        <span>{vendeur ? "Encaissé ici aujourd’hui" : "Encaissé aujourd’hui"}</span>
         <b>{formaterF(encaisse)}</b>
         {depense > 0 && <span>Dépensé : {formaterF(depense)}</span>}
       </section>
-      <nav className="gros" aria-label="Actions">
+      <nav className="gros" aria-label="Modules">
         <a className="premier" href="#vendre">
           Vendre
         </a>
-        <a href="#depense">J’ai dépensé</a>
-        <a href="#credits">{du > 0 ? `On me doit ${formaterF(du)}` : "Crédits"}</a>
-        <a href="#articles">Mes articles</a>
-        <a href="#reglages">Synchroniser</a>
+        {!vendeur && (
+          <a className="large" href="#depense">
+            J’ai dépensé
+          </a>
+        )}
+        {modulesPour(role)
+          .filter((m) => m.cle !== "vendre")
+          .map((m) => (
+            <a key={m.cle} href={`#${m.cle}`} className="module">
+              <strong>{m.nom}</strong>
+              <span className="doux">{resume[m.cle]}</span>
+            </a>
+          ))}
       </nav>
       <section className="pile">
         <h2>Aujourd’hui</h2>
@@ -36,6 +48,7 @@ export function Jour({ etat }: PropsEcran) {
                   {e.libelle}
                   <p className="doux">
                     {heure(e.le)}, {e.moyen}
+                    {e.auteur && e.auteur !== vue.compte!.nom && `, ${e.auteur}`}
                     {e.attente && ", gardé ici"}
                   </p>
                 </div>
@@ -57,7 +70,25 @@ export function Jour({ etat }: PropsEcran) {
   );
 }
 
-const MOTIFS = ["Marchandise", "Transport", "Loyer", "Électricité, eau", "Salaire", "Autre"];
+const pluriel = (n: number, nom: string) => `${n} ${nom}${n > 1 ? "s" : ""}`;
+
+function resumes({ etat, vue }: PropsEcran): Record<CleModule, string> {
+  const du = etat.clients.reduce((s, c) => s + c.du, 0);
+  const finis = etat.articles.filter((a) => a.suivi && a.stock <= 0).length;
+  const equipe = vue.compte!.personnel.filter((p) => p.affectations.some((a) => a.entrepriseId === etat.entreprise!.id)).length;
+  const articles = new Set(etat.articles.map((a) => a.modeleId ?? a.id)).size;
+  return {
+    vendre: "",
+    clients:
+      du > 0 ? `On vous doit ${formaterF(du)}` : etat.clients.length > 0 ? pluriel(etat.clients.length, "client") : "Qui achète, qui doit",
+    articles: articles === 0 ? "Ajoutez vos articles" : finis > 0 ? `${pluriel(finis, "stock")} à zéro` : pluriel(articles, "article"),
+    comptes: "Recettes et dépenses",
+    personnel: equipe > 0 ? pluriel(equipe, "personne") : "Fiches, accès, salaires",
+    parametres: etat.attente > 0 ? `${etat.attente} à envoyer` : "Tout est à jour",
+  };
+}
+
+const MOTIFS = ["Marchandise", "Transport", "Loyer", "Électricité, eau", "Autre"];
 
 export function Depense() {
   const { enCours, erreur, lancer } = useAction();
@@ -67,10 +98,11 @@ export function Depense() {
       onSubmit={(e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
+        const moyen = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") as Moyen;
         void lancer(async () => {
           const montant = entier(f.get("montant"));
           if (montant === 0) throw new Error("Tapez le montant dépensé.");
-          await noter("depense", { montant, motif: String(f.get("motif")) });
+          await noter("depense", { montant, motif: String(f.get("motif")), moyen });
           location.hash = "";
         });
       }}
@@ -89,75 +121,10 @@ export function Depense() {
           </label>
         ))}
       </fieldset>
+      <p className="doux">Pour un salaire, passez par la fiche de la personne, dans Personnel.</p>
+      <h2>Payé comment ?</h2>
       <Erreur texte={erreur} />
-      <button className="bouton large" disabled={enCours}>
-        Noter la dépense
-      </button>
+      <Moyens occupe={enCours} />
     </form>
-  );
-}
-
-export function Credits({ etat }: PropsEcran) {
-  const [client, definirClient] = useState<string | null>(null);
-  const { enCours, erreur, lancer } = useAction();
-  const dette = etat.dettes.find((d) => d.client === client);
-
-  if (dette) {
-    return (
-      <form
-        className="pile"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          const moyen = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") as Moyen;
-          void lancer(async () => {
-            const montant = entier(f.get("montant"));
-            if (montant === 0 || montant > dette.montant) throw new Error(`Tapez un montant entre 1 F et ${formaterF(dette.montant)}.`);
-            await noter("credit.regle", { client: dette.client, montant, moyen });
-            definirClient(null);
-          });
-        }}
-      >
-        <h1>{dette.client} paie combien ?</h1>
-        <label className="champ">
-          Montant en F
-          <input className="montant" name="montant" inputMode="numeric" autoComplete="off" defaultValue={dette.montant} required />
-        </label>
-        <Erreur texte={erreur} />
-        <div className="choix">
-          {(Object.keys(MOYENS) as Moyen[]).map((m) => (
-            <button key={m} value={m} className={m === "especes" ? "plein" : ""} disabled={enCours}>
-              {MOYENS[m]}
-            </button>
-          ))}
-        </div>
-        <button type="button" className="lien" onClick={() => definirClient(null)}>
-          Retour
-        </button>
-      </form>
-    );
-  }
-  return (
-    <>
-      <h1>On me doit {formaterF(etat.dettes.reduce((s, d) => s + d.montant, 0))}</h1>
-      {etat.dettes.length === 0 ? (
-        <p className="doux">Personne ne vous doit d’argent.</p>
-      ) : (
-        <ul className="liste">
-          {etat.dettes.map((d) => (
-            <li key={d.client}>
-              <div className="pousse">
-                {d.client}
-                <p className="doux">Depuis le {date(d.depuis)}</p>
-              </div>
-              <b>{formaterF(d.montant)}</b>
-              <button className="bouton creux" onClick={() => definirClient(d.client)}>
-                A payé
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
   );
 }

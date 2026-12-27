@@ -9,7 +9,8 @@ const rang = (v: string) => {
 /** Range 9 avant 10, et S avant XL. Le reste suit l'ordre alphabétique. */
 export function comparerVariantes(a: string, b: string): number {
   const [x, y] = [rang(a), rang(b)];
-  if (Number.isNaN(x) || Number.isNaN(y)) return Number(Number.isNaN(x)) - Number(Number.isNaN(y)) || a.localeCompare(b, "fr", { numeric: true });
+  if (Number.isNaN(x) || Number.isNaN(y))
+    return Number(Number.isNaN(x)) - Number(Number.isNaN(y)) || a.localeCompare(b, "fr", { numeric: true });
   return x - y;
 }
 

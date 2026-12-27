@@ -13,6 +13,10 @@ export class HorsLigne extends Error {
 export class SessionFinie extends Error {
   override name = "SessionFinie";
 }
+/** L'activité n'existe plus pour cette personne : son accès a été retiré. */
+export class AccesRetire extends Error {
+  override name = "AccesRetire";
+}
 
 const MESSAGES: Record<string, string> = {
   USER_ALREADY_EXISTS: "Cette adresse e-mail a déjà un compte. Connectez-vous.",
@@ -25,6 +29,10 @@ const MESSAGES: Record<string, string> = {
   TOO_MANY_ATTEMPTS: "Trop d’erreurs. Demandez un nouveau code.",
   INVALID_PHONE_NUMBER: "Ce numéro ne peut pas recevoir de code. Donnez un numéro mobile.",
   PHONE_NUMBER_EXIST: "Ce numéro est déjà lié à un autre compte Fiessou.",
+  INVALID_PASSWORD: "Mot de passe incorrect.",
+  COMPTE_AVEC_EMAIL: "Ce numéro a déjà un compte Fiessou avec un e-mail. Entrez avec votre e-mail et votre mot de passe.",
+  AUCUN_ACCES: "Ce numéro n’a pas encore d’accès. Demandez à votre patron de l’ajouter dans son personnel.",
+  PASSWORD_ALREADY_SET: "Ce compte a déjà un mot de passe.",
   PASSWORD_TOO_SHORT: "Le mot de passe doit avoir au moins 8 caractères.",
 };
 
@@ -48,6 +56,7 @@ async function appeler<T>(chemin: string, corps?: unknown, method = corps === un
   if (reponse.status === 429) throw new Error("Trop d’essais. Attendez une minute puis réessayez.");
   if (contenu.code) throw new Error(MESSAGES[contenu.code] ?? "Cette demande n’a pas pu aboutir.");
   if (reponse.status === 401) throw new SessionFinie("Connectez-vous de nouveau pour envoyer vos ventes.");
+  if (reponse.status === 404) throw new AccesRetire(contenu.message ?? "Activité introuvable");
   throw new Error(contenu.message ?? "Cette demande n’a pas pu aboutir.");
 }
 
@@ -58,9 +67,17 @@ export const api = {
   compte: () => appeler<Compte>("/compte"),
   codeEmail: (email: string) => appeler("/auth/email-otp/send-verification-otp", { email, type: "email-verification" }),
   verifierEmail: (email: string, otp: string) => appeler("/auth/email-otp/verify-email", { email, otp }),
-  codeTelephone: (phoneNumber: string) => appeler("/auth/phone-number/send-otp", { phoneNumber }),
-  verifierTelephone: (phoneNumber: string, code: string) =>
-    appeler("/auth/phone-number/verify", { phoneNumber, code, updatePhoneNumber: true }),
+  /** Le mot de passe n'est demandé que pour remplacer un numéro déjà vérifié. */
+  codeTelephone: (phoneNumber: string, motDePasse?: string) => appeler("/auth/phone-number/send-otp", { phoneNumber, motDePasse }),
+  verifierTelephone: (phoneNumber: string, code: string, motDePasse?: string) =>
+    appeler("/auth/phone-number/verify", { phoneNumber, code, motDePasse, updatePhoneNumber: true }),
+  /** Un employé entre avec son seul numéro. */
+  entrerParTelephone: (phoneNumber: string, code: string) => appeler("/auth/phone-number/verify", { phoneNumber, code }),
+  codeNouvelEmail: (newEmail: string) => appeler("/auth/email-otp/request-email-change", { newEmail }),
+  ajouterEmail: async (newEmail: string, otp: string, motDePasse: string) => {
+    await appeler("/auth/email-otp/change-email", { newEmail, otp });
+    return appeler<Compte>("/compte/mot-de-passe", { motDePasse });
+  },
   codeMotDePasse: (email: string) => appeler("/auth/email-otp/request-password-reset", { email }),
   changerMotDePasse: (email: string, otp: string, password: string) => appeler("/auth/email-otp/reset-password", { email, otp, password }),
   creerActivite: (id: string, d: { nom: string; metier: Metier; taille: Taille }) => appeler<Compte>(`/entreprises/${id}`, d, "PUT"),

@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
-import type { Depassement, Metier, Taille } from "@fiessou/noyau";
+import type { Acces, Depassement, Metier, Taille } from "@fiessou/noyau";
 
 const quand = (nom: string) => timestamp(nom, { withTimezone: true });
 const cree = () => quand("cree_le").notNull().defaultNow();
@@ -25,7 +25,9 @@ export const session = pgTable(
   {
     id: text().primaryKey(),
     token: text("jeton").notNull().unique(),
-    userId: text("utilisateur_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    userId: text("utilisateur_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
     expiresAt: quand("expire_le").notNull(),
     ipAddress: text("adresse_ip"),
     userAgent: text("navigateur"),
@@ -41,7 +43,9 @@ export const account = pgTable(
     id: text().primaryKey(),
     accountId: text("compte_id").notNull(),
     providerId: text("fournisseur").notNull(),
-    userId: text("utilisateur_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    userId: text("utilisateur_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
     accessToken: text("jeton_acces"),
     refreshToken: text("jeton_renouvellement"),
     idToken: text("jeton_identite"),
@@ -82,28 +86,35 @@ export const entreprise = pgTable("entreprise", {
   creeLe: cree(),
 });
 
+/** Les propriétaires. Les employés ont leur accès sur leur fiche, dans `affectation`. */
 export const membre = pgTable(
   "membre",
   {
-    entrepriseId: uuid("entreprise_id").notNull().references(() => entreprise.id),
-    utilisateurId: text("utilisateur_id").notNull().references(() => user.id),
-    role: text().$type<"proprietaire" | "vendeur">().notNull(),
+    entrepriseId: uuid("entreprise_id")
+      .notNull()
+      .references(() => entreprise.id),
+    utilisateurId: text("utilisateur_id")
+      .notNull()
+      .references(() => user.id),
     creeLe: cree(),
   },
-  (t) => [
-    primaryKey({ columns: [t.entrepriseId, t.utilisateurId] }),
-    index().on(t.utilisateurId),
-  ],
+  (t) => [primaryKey({ columns: [t.entrepriseId, t.utilisateurId] }), index().on(t.utilisateurId)],
 );
 
 export const appareil = pgTable(
   "appareil",
   {
-    entrepriseId: uuid("entreprise_id").notNull().references(() => entreprise.id),
+    entrepriseId: uuid("entreprise_id")
+      .notNull()
+      .references(() => entreprise.id),
     id: uuid().notNull(),
     nom: text().notNull(),
     /** Numéro de caisse imprimé sur les tickets. Jamais réattribué, même si l'appareil est retiré. */
     caisse: integer().notNull(),
+    /** Dernière personne qui a synchronisé depuis cet appareil. */
+    utilisateurId: text("utilisateur_id")
+      .notNull()
+      .references(() => user.id),
     vuLe: quand("vu_le").notNull().defaultNow(),
     /** Dernière réponse envoyée à cet appareil. */
     tour: uuid().notNull(),
@@ -115,15 +126,21 @@ export const appareil = pgTable(
 export const operation = pgTable(
   "operation",
   {
-    entrepriseId: uuid("entreprise_id").notNull().references(() => entreprise.id),
+    entrepriseId: uuid("entreprise_id")
+      .notNull()
+      .references(() => entreprise.id),
     id: uuid().notNull(),
     rang: integer().notNull(),
     type: text().notNull(),
     corps: jsonb().notNull(),
     faiteLe: bigint("faite_le", { mode: "number" }).notNull(),
     appareilId: uuid("appareil_id").notNull(),
-    utilisateurId: text("utilisateur_id").notNull().references(() => user.id),
-    recueLe: quand("recue_le").notNull().default(sql`now()`),
+    utilisateurId: text("utilisateur_id")
+      .notNull()
+      .references(() => user.id),
+    recueLe: quand("recue_le")
+      .notNull()
+      .default(sql`now()`),
   },
   (t) => [primaryKey({ columns: [t.entrepriseId, t.id] }), uniqueIndex().on(t.entrepriseId, t.rang)],
 );
@@ -132,7 +149,9 @@ export const operation = pgTable(
 export const stock = pgTable(
   "stock",
   {
-    entrepriseId: uuid("entreprise_id").notNull().references(() => entreprise.id),
+    entrepriseId: uuid("entreprise_id")
+      .notNull()
+      .references(() => entreprise.id),
     articleId: uuid("article_id").notNull(),
     quantite: integer().notNull(),
     suivi: boolean().notNull(),
@@ -143,7 +162,9 @@ export const stock = pgTable(
 export const part = pgTable(
   "part",
   {
-    entrepriseId: uuid("entreprise_id").notNull().references(() => entreprise.id),
+    entrepriseId: uuid("entreprise_id")
+      .notNull()
+      .references(() => entreprise.id),
     appareilId: uuid("appareil_id").notNull(),
     articleId: uuid("article_id").notNull(),
     /** Ce que le serveur a proposé dans sa dernière réponse. */
@@ -159,23 +180,33 @@ export const personne = pgTable(
   "personne",
   {
     id: uuid().primaryKey(),
-    compteId: text("compte_id").notNull().references(() => user.id),
+    compteId: text("compte_id")
+      .notNull()
+      .references(() => user.id),
     nom: text().notNull(),
     telephone: text(),
     /** La seule activité qui la paie. */
-    payeePar: uuid("payee_par").notNull().references(() => entreprise.id),
+    payeePar: uuid("payee_par")
+      .notNull()
+      .references(() => entreprise.id),
+    salaire: integer(),
     creeLe: cree(),
   },
   // Deux fiches du même compte ne partagent pas un numéro : c'est la même personne.
-  (t) => [uniqueIndex().on(t.compteId, t.telephone)],
+  (t) => [uniqueIndex().on(t.compteId, t.telephone), index().on(t.telephone)],
 );
 
 export const affectation = pgTable(
   "affectation",
   {
-    personneId: uuid("personne_id").notNull().references(() => personne.id, { onDelete: "cascade" }),
-    entrepriseId: uuid("entreprise_id").notNull().references(() => entreprise.id),
+    personneId: uuid("personne_id")
+      .notNull()
+      .references(() => personne.id, { onDelete: "cascade" }),
+    entrepriseId: uuid("entreprise_id")
+      .notNull()
+      .references(() => entreprise.id),
     poste: text().notNull(),
+    acces: text().$type<Acces>(),
   },
   (t) => [primaryKey({ columns: [t.personneId, t.entrepriseId] }), index().on(t.entrepriseId)],
 );

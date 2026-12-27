@@ -14,8 +14,15 @@ export async function lirePersonnel(base: Base, compteId: string): Promise<Perso
     .orderBy(asc(personne.nom), asc(personne.id));
   const fiches = new Map<string, Personne>();
   for (const { personne: p, affectation: a } of lignes) {
-    const fiche = fiches.get(p.id) ?? { id: p.id, nom: p.nom, telephone: p.telephone, payeePar: p.payeePar, affectations: [] };
-    fiche.affectations.push({ entrepriseId: a.entrepriseId, poste: a.poste });
+    const fiche = fiches.get(p.id) ?? {
+      id: p.id,
+      nom: p.nom,
+      telephone: p.telephone,
+      payeePar: p.payeePar,
+      salaire: p.salaire,
+      affectations: [],
+    };
+    fiche.affectations.push({ entrepriseId: a.entrepriseId, poste: a.poste, acces: a.acces });
     fiches.set(p.id, fiche);
   }
   return [...fiches.values()];
@@ -28,7 +35,7 @@ export async function enregistrerPersonne(base: Base, compteId: string, { id, af
     const possedees = await tx
       .select({ id: membre.entrepriseId })
       .from(membre)
-      .where(and(eq(membre.utilisateurId, compteId), eq(membre.role, "proprietaire"), inArray(membre.entrepriseId, activites)));
+      .where(and(eq(membre.utilisateurId, compteId), inArray(membre.entrepriseId, activites)));
     if (possedees.length !== activites.length) return "Une de ces activités n’est pas à vous";
     if (fiche.telephone) {
       const [autre] = await tx

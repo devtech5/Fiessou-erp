@@ -22,7 +22,7 @@ export interface Envoi {
   operations: Operation[];
 }
 
-export type OperationRecue = Operation & { rang: number; appareilId: string };
+export type OperationRecue = Operation & { rang: number; appareilId: string; auteur: string };
 
 export interface Reponse {
   recues: { id: string; rang: number; faiteLe: number }[];
@@ -35,7 +35,7 @@ export interface Reponse {
   /** Numéro de cette caisse, attribué une fois pour toutes par le serveur. */
   caisse: number;
   parts: { articleId: string; quantite: number }[];
-  appareils: { id: string; nom: string; vuLe: number }[];
+  appareils: { id: string; nom: string; vuLe: number; par: string }[];
   entreprise: Entreprise;
 }
 

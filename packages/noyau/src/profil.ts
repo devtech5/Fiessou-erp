@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { Role } from "./droits.ts";
 import type { Personne } from "./personnel.ts";
 
 export const METIERS = {
@@ -23,11 +24,12 @@ export type Taille = keyof typeof TAILLES;
 export const DEPASSEMENTS = ["bloquer", "avertir"] as const;
 export type Depassement = (typeof DEPASSEMENTS)[number];
 
-export const schemaNouvelleEntreprise = z.object({
+const identite = {
   nom: z.string().trim().min(1).max(120),
   metier: z.enum(Object.keys(METIERS) as [Metier, ...Metier[]]),
   taille: z.enum(Object.keys(TAILLES) as [Taille, ...Taille[]]),
-});
+};
+export const schemaNouvelleEntreprise = z.object(identite);
 
 const coordonnee = (max: number) =>
   z
@@ -38,7 +40,7 @@ const coordonnee = (max: number) =>
     .nullable();
 /** Seuls les réglages envoyés changent. */
 export const schemaReglages = z
-  .object({ depassement: z.enum(DEPASSEMENTS), telephone: coordonnee(40), adresse: coordonnee(160) })
+  .object({ ...identite, depassement: z.enum(DEPASSEMENTS), telephone: coordonnee(40), adresse: coordonnee(160) })
   .partial()
   .refine((r) => Object.keys(r).length > 0, "Aucun réglage");
 export type Reglages = z.input<typeof schemaReglages>;
@@ -52,13 +54,16 @@ export interface Entreprise {
   /** Imprimés sur le ticket. */
   telephone: string | null;
   adresse: string | null;
+  /** Le rôle, dans cette activité, de la personne connectée. */
+  role: Role;
 }
 
 /** Le compte Fiessou : une personne, et toutes ses activités. */
 export interface Compte {
   id: string;
   nom: string;
-  email: string;
+  /** Null pour un employé entré avec son seul numéro. */
+  email: string | null;
   emailVerifie: boolean;
   telephone: string | null;
   telephoneVerifie: boolean;
@@ -67,5 +72,8 @@ export interface Compte {
   personnel: Personne[];
 }
 
-/** L'e-mail et le numéro sont tous deux obligatoires et vérifiés. */
+/** Pour posséder une activité : e-mail et numéro, tous deux vérifiés. */
 export const compteVerifie = (c: Pick<Compte, "emailVerifie" | "telephoneVerifie">) => c.emailVerifie && c.telephoneVerifie;
+/** Pour entrer : un employé n'a besoin que de son numéro. */
+export const peutEntrer = (c: Pick<Compte, "email" | "emailVerifie" | "telephoneVerifie">) =>
+  c.telephoneVerifie && (c.emailVerifie || c.email === null);

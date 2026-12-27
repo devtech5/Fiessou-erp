@@ -29,6 +29,9 @@ gardée dans `apps/serveur/.donnees/`.
 - Le compte se crée par e-mail, puis un numéro mobile obligatoire y est associé. En développement, les codes s'affichent dans la console du serveur.
 - Chaque pointure ou taille est un article à part entière, avec son stock, relié à un modèle.
 - Un ticket porte le numéro de sa caisse puis son compteur (`03-000042`) : deux caisses hors ligne ne se croisent jamais. Il ne remplace pas la facture normalisée (FNE) ni le reçu normalisé (RNE).
+- Un employé entre avec un code reçu sur son numéro, si sa fiche porte un accès (vendeur ou gérant). Retirer l'accès de la fiche ferme la porte tout de suite. Le serveur refuse ce que le rôle interdit.
+- Les modules de base sont dans `packages/noyau/src/modules.ts`. Un métier y ajoute les siens et lit les mêmes fiches (clients, personnel, articles).
+- Le code court ferme l'écran, même sans réseau. Il ne chiffre pas les données de l'appareil.
 - Une personne a une seule fiche, commune à toutes les activités du compte. Une seule activité la paie.
 - Toute table métier porte `entreprise_id`, et toute requête filtre dessus.
 

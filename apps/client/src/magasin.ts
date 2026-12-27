@@ -1,9 +1,20 @@
 import { useSyncExternalStore } from "react";
 
-import { synchroniser, type Compte, type Corps, type Etat, type Reglages, type TypeOperation } from "@fiessou/noyau";
+import {
+  synchroniser,
+  type Compte,
+  type Corps,
+  type Etat,
+  type FiltreJournal,
+  type Moyen,
+  type Personne,
+  type Reglages,
+  type TypeOperation,
+} from "@fiessou/noyau";
 
-import { api, HorsLigne, SessionFinie } from "./api.ts";
+import { AccesRetire, api, HorsLigne, SessionFinie } from "./api.ts";
 import { ouvrirStockage, type DepotDistant, type Stockage } from "./depot.ts";
+import { aUnCode, oublierVerrou, REPOS } from "./verrou.ts";
 
 export interface Vue {
   phase: "ouverture" | "autre-onglet" | "impossible" | "pret";
@@ -11,6 +22,10 @@ export interface Vue {
   /** Activité ouverte à l'écran. */
   courante: string | null;
   etat: Etat | null;
+  /** Le code court est demandé. */
+  verrouille: boolean;
+  /** Accès retiré alors que des ventes attendaient encore sur cet appareil. */
+  orphelines: Orpheline[];
   /** Mesuré par de vraies réponses du serveur, pas par l'icône réseau de l'appareil. */
   enLigne: boolean | null;
   retour: boolean;
@@ -19,11 +34,18 @@ export interface Vue {
   erreur: string | null;
 }
 
+export interface Orpheline {
+  id: string;
+  nom: string;
+}
+
 let vue: Vue = {
   phase: "ouverture",
   compte: null,
   courante: null,
   etat: null,
+  verrouille: aUnCode(),
+  orphelines: [],
   enLigne: null,
   retour: false,
   enCours: false,
@@ -46,10 +68,13 @@ const depotCourant = () => stockage.depot(vue.courante!);
 
 /** Le compte reste lisible sans réseau. Les ventes, elles, sont dans SQLite. */
 const CLE = "fiessou-compte";
-const garder = (compte: Compte | null, courante: string | null) => {
-  if (compte) localStorage.setItem(CLE, JSON.stringify({ compte, courante }));
-  else localStorage.removeItem(CLE);
-  changer({ compte, courante });
+const garder = (compte: Compte | null, courante: string | null, orphelines = vue.orphelines) => {
+  if (compte) localStorage.setItem(CLE, JSON.stringify({ compte, courante, orphelines }));
+  else {
+    localStorage.removeItem(CLE);
+    oublierVerrou();
+  }
+  changer({ compte, courante, orphelines });
 };
 
 const RYTHME = 15_000;
@@ -75,8 +100,12 @@ export async function demarrer() {
     changer({ phase: "ouverture" });
     stockage = ouvrirStockage();
     await stockage.pret();
-    const garde = JSON.parse(localStorage.getItem(CLE) ?? "null") as { compte: Compte; courante: string | null } | null;
-    if (garde) garder(garde.compte, garde.courante);
+    const garde = JSON.parse(localStorage.getItem(CLE) ?? "null") as {
+      compte: Compte;
+      courante: string | null;
+      orphelines: Orpheline[];
+    } | null;
+    if (garde) garder(garde.compte, garde.courante, garde.orphelines);
     await rafraichir();
   } catch (erreur) {
     console.error(erreur);
@@ -93,9 +122,29 @@ export async function demarrer() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     void rafraichir();
+    // Un accès donné ou changé entre-temps apparaît ainsi sans rien faire.
+    if (vue.compte && !vue.sessionFinie) void actualiserCompte().catch(() => undefined);
     void synchroMaintenant();
   });
+  surveillerRepos();
 }
+
+function surveillerRepos() {
+  let dernierGeste = Date.now();
+  const voir = () => {
+    if (aUnCode() && !vue.verrouille && Date.now() - dernierGeste > REPOS) changer({ verrouille: true });
+  };
+  const geste = () => {
+    voir();
+    dernierGeste = Date.now();
+  };
+  // En capture : l'écran se ferme avant que le geste n'atteigne un bouton.
+  for (const type of ["pointerdown", "keydown"]) addEventListener(type, geste, { capture: true });
+  document.addEventListener("visibilitychange", voir);
+  setInterval(voir, 10_000);
+}
+
+export const deverrouiller = () => changer({ verrouille: false });
 
 function nomAppareil() {
   const a = navigator.userAgent;
@@ -135,6 +184,7 @@ async function uneSynchro() {
   } catch (erreur) {
     if (erreur instanceof HorsLigne) changer({ enLigne: false, retour: false });
     else if (erreur instanceof SessionFinie) changer({ sessionFinie: true });
+    else if (erreur instanceof AccesRetire) void actualiserCompte().catch(() => undefined);
     else changer({ erreur: (erreur as Error).message });
   } finally {
     changer({ enCours: false });
@@ -156,31 +206,65 @@ export async function noterTout(operations: Parameters<DepotDistant["ajouterTout
   void synchroMaintenant();
 }
 
+export const lireJournal = (filtre: FiltreJournal) => depotCourant().journal(filtre);
+
+/** Le salaire est une dépense de l'activité qui paie, même si l'on regarde une autre activité. */
+export async function payerPersonne(p: Personne, montant: number, moyen: Moyen) {
+  await stockage.depot(p.payeePar).ajouter("depense", { montant, motif: "Salaire", moyen, personne: { id: p.id, nom: p.nom } });
+  await rafraichir();
+  void synchroMaintenant();
+}
+export async function versementsDuMois(p: Personne) {
+  const jour = new Date();
+  return stockage.depot(p.payeePar).journal({ personneId: p.id, debut: new Date(jour.getFullYear(), jour.getMonth(), 1).getTime() });
+}
+
 export const lireTicket = (id: string) => depotCourant().ticket(id);
 
 /** Range le compte reçu du serveur et prépare un dépôt par activité. */
 export async function recevoirCompte(compte: Compte) {
   const garde = vue.compte;
+  const connues = [...(garde?.entreprises ?? []), ...vue.orphelines];
+  const orphelines: Orpheline[] = [];
   if (garde && garde.id !== compte.id) {
     // Un autre compte sur le même appareil : on ne jette jamais des ventes non envoyées.
-    for (const e of garde.entreprises) {
+    for (const e of connues) {
       if ((await stockage.depot(e.id).enAttente()) > 0) {
         await api.deconnecter();
-        throw new Error(`Cet appareil garde des ventes de ${e.nom} à envoyer. Connectez-vous d’abord avec le compte ${garde.email}.`);
+        throw new Error(
+          `Cet appareil garde des ventes de ${e.nom} à envoyer. Connectez-vous d’abord avec le compte de ${garde.nom} (${garde.email ?? garde.telephone}).`,
+        );
       }
     }
-    for (const e of garde.entreprises) await stockage.depot(e.id).deconnecter();
+    for (const e of connues) await stockage.depot(e.id).deconnecter();
+    oublierVerrou();
+  } else {
+    for (const { id, nom } of connues) {
+      if (compte.entreprises.some((e) => e.id === id)) continue;
+      if ((await stockage.depot(id).enAttente()) > 0) orphelines.push({ id, nom });
+      else await stockage.depot(id).deconnecter();
+    }
   }
   for (const e of compte.entreprises) {
     const depot = stockage.depot(e.id);
     await depot.definirEntreprise(e);
-    await depot.nommerAppareil(nomAppareil());
+    await depot.nommer(nomAppareil(), compte.nom);
   }
   const encoreLa = compte.entreprises.some((e) => e.id === vue.courante);
-  garder(compte, encoreLa ? vue.courante : compte.entreprises.length === 1 ? compte.entreprises[0]!.id : null);
+  garder(compte, encoreLa ? vue.courante : compte.entreprises.length === 1 ? compte.entreprises[0]!.id : null, orphelines);
   changer({ sessionFinie: false });
   await rafraichir();
   void synchroMaintenant();
+}
+
+/** Efface les ventes d'une activité dont l'accès a été retiré, si la personne le demande. */
+export async function oublierOrpheline(id: string) {
+  await stockage.depot(id).deconnecter(true);
+  garder(
+    vue.compte,
+    vue.courante,
+    vue.orphelines.filter((o) => o.id !== id),
+  );
 }
 
 export async function actualiserCompte() {
@@ -204,7 +288,7 @@ export async function retirer(appareil: string) {
 
 export async function quitter() {
   await synchroMaintenant();
-  const depots = vue.compte!.entreprises.map((e) => ({ ...e, depot: stockage.depot(e.id) }));
+  const depots = [...vue.compte!.entreprises, ...vue.orphelines].map(({ id, nom }) => ({ id, nom, depot: stockage.depot(id) }));
   for (const { nom, depot } of depots) {
     if ((await depot.enAttente()) > 0)
       throw new Error(`Des opérations de ${nom} attendent encore. Retrouvez Internet avant de vous déconnecter.`);
@@ -212,7 +296,7 @@ export async function quitter() {
   for (const { id, depot } of depots) await api.retirerAppareil(id, (await depot.etat(debutDuJour())).appareilId);
   await api.deconnecter();
   for (const { depot } of depots) await depot.deconnecter();
-  garder(null, null);
-  changer({ etat: null, enLigne: null, retour: false });
+  garder(null, null, []);
+  changer({ etat: null, verrouille: false, enLigne: null, retour: false });
   location.hash = "";
 }

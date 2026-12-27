@@ -18,6 +18,7 @@ CREATE TABLE "affectation" (
 	"personne_id" uuid NOT NULL,
 	"entreprise_id" uuid NOT NULL,
 	"poste" text NOT NULL,
+	"acces" text,
 	CONSTRAINT "affectation_personne_id_entreprise_id_pk" PRIMARY KEY("personne_id","entreprise_id")
 );
 --> statement-breakpoint
@@ -26,6 +27,7 @@ CREATE TABLE "appareil" (
 	"id" uuid NOT NULL,
 	"nom" text NOT NULL,
 	"caisse" integer NOT NULL,
+	"utilisateur_id" text NOT NULL,
 	"vu_le" timestamp with time zone DEFAULT now() NOT NULL,
 	"tour" uuid NOT NULL,
 	"retire_le" timestamp with time zone,
@@ -47,7 +49,6 @@ CREATE TABLE "entreprise" (
 CREATE TABLE "membre" (
 	"entreprise_id" uuid NOT NULL,
 	"utilisateur_id" text NOT NULL,
-	"role" text NOT NULL,
 	"cree_le" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "membre_entreprise_id_utilisateur_id_pk" PRIMARY KEY("entreprise_id","utilisateur_id")
 );
@@ -80,6 +81,7 @@ CREATE TABLE "personne" (
 	"nom" text NOT NULL,
 	"telephone" text,
 	"payee_par" uuid NOT NULL,
+	"salaire" integer,
 	"cree_le" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -130,6 +132,7 @@ ALTER TABLE "identifiant" ADD CONSTRAINT "identifiant_utilisateur_id_utilisateur
 ALTER TABLE "affectation" ADD CONSTRAINT "affectation_personne_id_personne_id_fk" FOREIGN KEY ("personne_id") REFERENCES "public"."personne"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "affectation" ADD CONSTRAINT "affectation_entreprise_id_entreprise_id_fk" FOREIGN KEY ("entreprise_id") REFERENCES "public"."entreprise"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "appareil" ADD CONSTRAINT "appareil_entreprise_id_entreprise_id_fk" FOREIGN KEY ("entreprise_id") REFERENCES "public"."entreprise"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "appareil" ADD CONSTRAINT "appareil_utilisateur_id_utilisateur_id_fk" FOREIGN KEY ("utilisateur_id") REFERENCES "public"."utilisateur"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "membre" ADD CONSTRAINT "membre_entreprise_id_entreprise_id_fk" FOREIGN KEY ("entreprise_id") REFERENCES "public"."entreprise"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "membre" ADD CONSTRAINT "membre_utilisateur_id_utilisateur_id_fk" FOREIGN KEY ("utilisateur_id") REFERENCES "public"."utilisateur"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "operation" ADD CONSTRAINT "operation_entreprise_id_entreprise_id_fk" FOREIGN KEY ("entreprise_id") REFERENCES "public"."entreprise"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -145,5 +148,6 @@ CREATE UNIQUE INDEX "appareil_entreprise_id_caisse_index" ON "appareil" USING bt
 CREATE INDEX "membre_utilisateur_id_index" ON "membre" USING btree ("utilisateur_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "operation_entreprise_id_rang_index" ON "operation" USING btree ("entreprise_id","rang");--> statement-breakpoint
 CREATE UNIQUE INDEX "personne_compte_id_telephone_index" ON "personne" USING btree ("compte_id","telephone");--> statement-breakpoint
+CREATE INDEX "personne_telephone_index" ON "personne" USING btree ("telephone");--> statement-breakpoint
 CREATE INDEX "session_utilisateur_id_index" ON "session" USING btree ("utilisateur_id");--> statement-breakpoint
 CREATE INDEX "verification_cible_index" ON "verification" USING btree ("cible");

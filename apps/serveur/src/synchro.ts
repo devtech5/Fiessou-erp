@@ -11,11 +11,15 @@ import {
   type Operation,
   type OperationRecue,
   type Reponse,
+  type Role,
+  peutNoter,
+  peutVoir,
   type schemaEnvoi,
 } from "@fiessou/noyau";
 
 import type { Base } from "./base.ts";
-import { appareil, entreprise, operation, part, stock } from "./schema.ts";
+import { rolesDe } from "./droits.ts";
+import { appareil, entreprise, operation, part, stock, user } from "./schema.ts";
 
 const PAGE = 500;
 type EnvoiRecu = z.infer<typeof schemaEnvoi>;
@@ -24,21 +28,22 @@ type Transaction = Parameters<Parameters<Base["transaction"]>[0]>[0];
 /** L'horloge d'un téléphone peut avancer : une opération n'est jamais datée du futur. */
 const jamaisFutur = (op: Operation, maintenant: number): Operation => ({ ...op, faiteLe: Math.min(op.faiteLe, maintenant) });
 
-export async function traiterEnvoi(base: Base, entrepriseId: string, utilisateurId: string, envoi: EnvoiRecu): Promise<Reponse> {
+export async function traiterEnvoi(base: Base, entrepriseId: string, qui: { id: string; role: Role }, envoi: EnvoiRecu): Promise<Reponse> {
   return base.transaction(async (tx) => {
     // Verrou : les envois d'une même entreprise passent l'un après l'autre.
     // Sans lui, un rang plus grand pourrait être visible avant un plus petit.
     const [e] = await tx.select().from(entreprise).where(eq(entreprise.id, entrepriseId)).for("update");
     if (!e) throw new Error("Entreprise introuvable");
 
-    const { recues, refusees, nouvelles, dernierRang } = await enregistrer(tx, e.id, e.dernierRang, utilisateurId, envoi);
+    const { recues, refusees, nouvelles, dernierRang } = await enregistrer(tx, e.id, e.dernierRang, qui, envoi);
     if (dernierRang !== e.dernierRang) await tx.update(entreprise).set({ dernierRang }).where(eq(entreprise.id, e.id));
     await mettreAJourStock(tx, e.id, nouvelles);
-    const { parts, tour, caisse } = await repartir(tx, e.id, envoi, nouvelles);
+    const { parts, tour, caisse } = await repartir(tx, e.id, qui.id, envoi, nouvelles);
 
     const journal = await tx
-      .select()
+      .select({ o: operation, auteur: user.name })
       .from(operation)
+      .innerJoin(user, eq(user.id, operation.utilisateurId))
       .where(and(eq(operation.entrepriseId, e.id), gt(operation.rang, envoi.depuis)))
       .orderBy(asc(operation.rang))
       .limit(PAGE);
@@ -48,26 +53,38 @@ export async function traiterEnvoi(base: Base, entrepriseId: string, utilisateur
       recues,
       refusees,
       operations: journal
-        .filter((o) => o.appareilId !== envoi.appareil.id)
-        .map((o) => ({ id: o.id, type: o.type, corps: o.corps, faiteLe: o.faiteLe, rang: o.rang, appareilId: o.appareilId }) as OperationRecue),
-      rang: reste ? journal.at(-1)!.rang : dernierRang,
+        .filter(({ o }) => o.appareilId !== envoi.appareil.id && peutVoir(qui.role, o.type))
+        .map(
+          ({ o, auteur }) =>
+            ({
+              id: o.id,
+              type: o.type,
+              corps: o.corps,
+              faiteLe: o.faiteLe,
+              rang: o.rang,
+              appareilId: o.appareilId,
+              auteur,
+            }) as OperationRecue,
+        ),
+      rang: reste ? journal.at(-1)!.o.rang : dernierRang,
       reste,
       tour,
       caisse,
       parts,
       appareils: (
         await tx
-          .select({ id: appareil.id, nom: appareil.nom, vuLe: appareil.vuLe })
+          .select({ id: appareil.id, nom: appareil.nom, vuLe: appareil.vuLe, par: user.name })
           .from(appareil)
+          .innerJoin(user, eq(user.id, appareil.utilisateurId))
           .where(and(eq(appareil.entrepriseId, e.id), isNull(appareil.retireLe)))
           .orderBy(asc(appareil.nom))
       ).map((a) => ({ ...a, vuLe: a.vuLe.getTime() })),
-      entreprise: versEntreprise(e),
+      entreprise: versEntreprise(e, qui.role),
     };
   });
 }
 
-export const versEntreprise = (e: typeof entreprise.$inferSelect): Entreprise => ({
+export const versEntreprise = (e: typeof entreprise.$inferSelect, role: Role): Entreprise => ({
   id: e.id,
   nom: e.nom,
   metier: e.metier,
@@ -75,9 +92,10 @@ export const versEntreprise = (e: typeof entreprise.$inferSelect): Entreprise =>
   depassement: e.depassement,
   telephone: e.telephone,
   adresse: e.adresse,
+  role,
 });
 
-async function enregistrer(tx: Transaction, entrepriseId: string, rangInitial: number, utilisateurId: string, envoi: EnvoiRecu) {
+async function enregistrer(tx: Transaction, entrepriseId: string, rangInitial: number, qui: { id: string; role: Role }, envoi: EnvoiRecu) {
   const recues: Reponse["recues"] = [];
   const refusees: Reponse["refusees"] = [];
   const nouvelles: Operation[] = [];
@@ -107,9 +125,15 @@ async function enregistrer(tx: Transaction, entrepriseId: string, rangInitial: n
       refusees.push({ id: brute.id, raison: lue.error.issues[0]?.message ?? "Opération illisible" });
       continue;
     }
+    if (!peutNoter(qui.role, lue.data.type)) {
+      refusees.push({ id: brute.id, raison: "Votre accès ne permet pas de faire cela" });
+      continue;
+    }
     const op = jamaisFutur(lue.data, maintenant);
     const recue = { id: op.id, rang: ++dernierRang, faiteLe: op.faiteLe };
-    await tx.insert(operation).values({ ...recue, entrepriseId, type: op.type, corps: op.corps, appareilId: envoi.appareil.id, utilisateurId });
+    await tx
+      .insert(operation)
+      .values({ ...recue, entrepriseId, type: op.type, corps: op.corps, appareilId: envoi.appareil.id, utilisateurId: qui.id });
     dejaLa.set(op.id, recue);
     recues.push(recue);
     nouvelles.push(op);
@@ -136,7 +160,7 @@ async function mettreAJourStock(tx: Transaction, entrepriseId: string, operation
  * l'avoir reçue, on réserve la plus grande des deux parts possibles :
  * l'ancienne ou la nouvelle. Sinon, un article compterait dans deux caisses.
  */
-async function repartir(tx: Transaction, entrepriseId: string, envoi: EnvoiRecu, nouvelles: Operation[]) {
+async function repartir(tx: Transaction, entrepriseId: string, utilisateurId: string, envoi: EnvoiRecu, nouvelles: Operation[]) {
   const moi = and(eq(appareil.entrepriseId, entrepriseId), eq(appareil.id, envoi.appareil.id));
   const [avant] = await tx.select().from(appareil).where(moi);
   // Un paquet plein peut laisser des ventes en attente : la confirmation compte au paquet suivant.
@@ -144,16 +168,28 @@ async function repartir(tx: Transaction, entrepriseId: string, envoi: EnvoiRecu,
   const tour = nouvelId();
   const caisse =
     avant?.caisse ??
-    1 + ((await tx.select({ n: max(appareil.caisse) }).from(appareil).where(eq(appareil.entrepriseId, entrepriseId)))[0]?.n ?? 0);
+    1 +
+      ((
+        await tx
+          .select({ n: max(appareil.caisse) })
+          .from(appareil)
+          .where(eq(appareil.entrepriseId, entrepriseId))
+      )[0]?.n ?? 0);
   await tx
     .insert(appareil)
-    .values({ entrepriseId, id: envoi.appareil.id, nom: envoi.appareil.nom, caisse, tour })
-    .onConflictDoUpdate({ target: [appareil.entrepriseId, appareil.id], set: { nom: envoi.appareil.nom, tour, vuLe: new Date(), retireLe: null } });
+    .values({ entrepriseId, id: envoi.appareil.id, nom: envoi.appareil.nom, caisse, tour, utilisateurId })
+    .onConflictDoUpdate({
+      target: [appareil.entrepriseId, appareil.id],
+      set: { nom: envoi.appareil.nom, tour, utilisateurId, vuLe: new Date(), retireLe: null },
+    });
 
   const ecarts = new Map<string, number>();
   for (const e of nouvelles.flatMap(effetsStock)) ecarts.set(e.articleId, (ecarts.get(e.articleId) ?? 0) + e.ecart);
 
-  const suivis = await tx.select().from(stock).where(and(eq(stock.entrepriseId, entrepriseId), eq(stock.suivi, true)));
+  const suivis = await tx
+    .select()
+    .from(stock)
+    .where(and(eq(stock.entrepriseId, entrepriseId), eq(stock.suivi, true)));
   const toutes = await tx.select().from(part).where(eq(part.entrepriseId, entrepriseId));
   const autresAppareils = (
     await tx
@@ -195,10 +231,29 @@ async function repartir(tx: Transaction, entrepriseId: string, envoi: EnvoiRecu,
 }
 
 /** Libère les parts d'un appareil perdu ou déconnecté. Ses ventes resteront acceptées s'il revient. */
-export async function retirerAppareil(base: Base, entrepriseId: string, id: string) {
+export async function retirerAppareil(base: Base, entrepriseId: string, id: string, seulementDe?: string) {
   await base.transaction(async (tx) => {
     await tx.select().from(entreprise).where(eq(entreprise.id, entrepriseId)).for("update");
-    await tx.update(appareil).set({ retireLe: new Date() }).where(and(eq(appareil.entrepriseId, entrepriseId), eq(appareil.id, id)));
-    await tx.delete(part).where(and(eq(part.entrepriseId, entrepriseId), eq(part.appareilId, id)));
+    const [retire] = await tx
+      .update(appareil)
+      .set({ retireLe: new Date() })
+      .where(
+        and(
+          eq(appareil.entrepriseId, entrepriseId),
+          eq(appareil.id, id),
+          seulementDe ? eq(appareil.utilisateurId, seulementDe) : undefined,
+        ),
+      )
+      .returning({ id: appareil.id });
+    if (retire) await tx.delete(part).where(and(eq(part.entrepriseId, entrepriseId), eq(part.appareilId, id)));
   });
+}
+
+/** Après un accès retiré : le stock réservé à cette personne revient aux autres caisses. */
+export async function libererAppareils(base: Base, entrepriseId: string) {
+  const actifs = await base
+    .select({ id: appareil.id, utilisateurId: appareil.utilisateurId })
+    .from(appareil)
+    .where(and(eq(appareil.entrepriseId, entrepriseId), isNull(appareil.retireLe)));
+  for (const a of actifs) if (!(await rolesDe(base, a.utilisateurId)).has(entrepriseId)) await retirerAppareil(base, entrepriseId, a.id);
 }

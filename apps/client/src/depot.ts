@@ -14,7 +14,8 @@ export type DepotDistant = Pick<
   | "enAttente"
   | "preparerEnvoi"
   | "integrer"
-  | "nommerAppareil"
+  | "nommer"
+  | "journal"
 >;
 
 export interface Stockage {

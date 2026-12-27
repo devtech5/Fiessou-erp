@@ -1,56 +1,114 @@
 import { useRef, useState } from "react";
 
-import { METIERS, nouvelId, TAILLES, type Compte, type Metier, type Taille } from "@fiessou/noyau";
+import { ACCES, compteVerifie, METIERS, nouvelId, TAILLES, type Metier, type Taille } from "@fiessou/noyau";
 
 import { api } from "../api.ts";
-import { Logo } from "../App.tsx";
-import { ouvrirActivite, recevoirCompte } from "../magasin.ts";
+import { oublierOrpheline, ouvrirActivite, recevoirCompte, type Orpheline, type Vue } from "../magasin.ts";
 import { Erreur, useAction } from "../outils.tsx";
+import { ChampCode, ChampEmail, ChampMotDePasse, Formulaire, Renvoi } from "./Acces.tsx";
 
-/** Un compte, plusieurs activités : chacune a son stock, sa caisse et ses appareils. */
-export function Activites({ compte }: { compte: Compte }) {
+/** Un compte, plusieurs activités : les siennes, et celles où un patron a donné un accès. */
+export function Activites({ vue }: { vue: Vue }) {
+  const compte = vue.compte!;
   const [ajout, definirAjout] = useState(false);
   const aucune = compte.entreprises.length === 0;
+  const employe = !compteVerifie(compte);
   const entrer = async (id: string) => {
     await ouvrirActivite(id);
     location.hash = "";
   };
+  if (ajout && employe) return <AjoutEmail fermer={() => definirAjout(false)} />;
+  if (ajout || (aucune && !employe)) return <Ajout premiere={aucune} fermer={() => definirAjout(false)} entrer={entrer} />;
   return (
     <>
-      <header className="entete">
-        <div>
-          <Logo />
-          <strong>{compte.nom}</strong>
-        </div>
-      </header>
-      <main className="pile">
-        {ajout || aucune ? (
-          <Ajout premiere={aucune} fermer={() => definirAjout(false)} entrer={entrer} />
-        ) : (
-          <>
-            <h1>Mes activités</h1>
-            <ul className="liste">
-              {compte.entreprises.map((e) => (
-                <li key={e.id}>
-                  <div className="pousse">
-                    {e.nom}
-                    <p className="doux">{METIERS[e.metier]}</p>
-                  </div>
-                  <button className="bouton" aria-label={`Entrer dans ${e.nom}`} onClick={() => void entrer(e.id)}>
-                    Entrer
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <button className="bouton creux large" onClick={() => definirAjout(true)}>
-              Ajouter une activité
-            </button>
-            <a className="bouton creux large" href="#personnel">
-              Mon personnel
-            </a>
-          </>
-        )}
-      </main>
+      <h1>{aucune ? `Bonjour ${compte.nom}` : "Mes activités"}</h1>
+      {vue.orphelines.map((o) => (
+        <AccesFerme key={o.id} orpheline={o} />
+      ))}
+      {aucune && <p>Aucune activité ne vous est ouverte en ce moment. Demandez à votre patron de vérifier votre accès.</p>}
+      {!aucune && (
+        <ul className="liste">
+          {compte.entreprises.map((e) => (
+            <li key={e.id}>
+              <div className="pousse">
+                {e.nom}
+                <p className="doux">
+                  {METIERS[e.metier]}
+                  {e.role !== "proprietaire" && `. Vous y êtes ${ACCES[e.role].nom.toLowerCase()}`}
+                </p>
+              </div>
+              <button className="bouton" aria-label={`Entrer dans ${e.nom}`} onClick={() => void entrer(e.id)}>
+                Entrer
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button className="bouton creux large" onClick={() => definirAjout(true)}>
+        {employe ? "Ouvrir ma propre activité" : "Ajouter une activité"}
+      </button>
+    </>
+  );
+}
+
+function AccesFerme({ orpheline }: { orpheline: Orpheline }) {
+  const [sur, definirSur] = useState(false);
+  const { enCours, erreur, lancer } = useAction();
+  return (
+    <div className="message">
+      <p>
+        Votre accès à {orpheline.nom} a été retiré, mais des ventes notées sur cet appareil ne sont pas encore parties. Demandez au patron
+        de rouvrir l’accès : elles partiront toutes seules.
+      </p>
+      <Erreur texte={erreur} />
+      {sur ? (
+        <button className="bouton creux" disabled={enCours} onClick={() => void lancer(() => oublierOrpheline(orpheline.id))}>
+          Oui, effacer ces ventes pour toujours
+        </button>
+      ) : (
+        <button className="lien" onClick={() => definirSur(true)}>
+          Effacer ces ventes
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Pour posséder une activité, il faut un compte complet : e-mail vérifié et mot de passe. */
+function AjoutEmail({ fermer }: { fermer: () => void }) {
+  const [email, definirEmail] = useState<string | null>(null);
+  return (
+    <>
+      {email ? (
+        <>
+          <Formulaire
+            key={email}
+            titre="Vérifiez votre e-mail"
+            aide={`Tapez le code envoyé à ${email}, et choisissez un mot de passe. Ensuite, vous entrerez avec eux.`}
+            bouton="Continuer"
+            action={async (champ) => recevoirCompte(await api.ajouterEmail(email, champ("code"), champ("motdepasse")))}
+          >
+            <ChampCode />
+            <ChampMotDePasse nouveau />
+          </Formulaire>
+          <Renvoi envoyer={() => api.codeNouvelEmail(email)} />
+        </>
+      ) : (
+        <Formulaire
+          titre="Ajoutez votre e-mail"
+          aide="Il protège les activités qui vous appartiennent. Votre accès actuel ne change pas."
+          bouton="Recevoir mon code"
+          action={async (champ) => {
+            await api.codeNouvelEmail(champ("email"));
+            definirEmail(champ("email"));
+          }}
+        >
+          <ChampEmail />
+        </Formulaire>
+      )}
+      <button className="lien" onClick={fermer}>
+        Retour
+      </button>
     </>
   );
 }
@@ -99,14 +157,14 @@ function Ajout({ premiere, fermer, entrer }: { premiere: boolean; fermer: () => 
   );
 }
 
-const Choix = ({ titre, nom, options }: { titre: string; nom: string; options: [string, string][] }) => (
+export const Choix = ({ titre, nom, options, choisi }: { titre: string; nom: string; options: [string, string][]; choisi?: string }) => (
   <fieldset>
     <legend>
       <h2>{titre}</h2>
     </legend>
     {options.map(([valeur, texte], i) => (
       <label key={valeur} className="option">
-        <input type="radio" name={nom} value={valeur} defaultChecked={i === 0} />
+        <input type="radio" name={nom} value={valeur} defaultChecked={choisi ? valeur === choisi : i === 0} />
         {texte}
       </label>
     ))}

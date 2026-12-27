@@ -1,19 +1,29 @@
-import { and, asc, eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { csrf } from "hono/csrf";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
+import { APIError } from "better-auth/api";
 import { z } from "zod";
 
-import { compteVerifie, schemaEnvoi, schemaNouvelleEntreprise, schemaPersonne, schemaReglages, type Compte } from "@fiessou/noyau";
+import {
+  compteVerifie,
+  schemaEnvoi,
+  schemaNouvelleEntreprise,
+  schemaPersonne,
+  schemaReglages,
+  type Compte,
+  type Role,
+} from "@fiessou/noyau";
 
 import type { Base } from "./base.ts";
-import { creerComptes } from "./comptes.ts";
+import { creerComptes, sansEmail } from "./comptes.ts";
+import { rolesDe } from "./droits.ts";
 import type { Messager } from "./messager.ts";
 import { enregistrerPersonne, lirePersonnel } from "./personnel.ts";
 import * as schema from "./schema.ts";
-import { retirerAppareil, traiterEnvoi, versEntreprise } from "./synchro.ts";
+import { libererAppareils, retirerAppareil, traiterEnvoi, versEntreprise } from "./synchro.ts";
 
 export interface Options {
   base: Base;
@@ -24,7 +34,6 @@ export interface Options {
 }
 
 type Env = { Variables: { utilisateur: { id: string } } };
-type Role = (typeof schema.membre.$inferSelect)["role"];
 
 const refuser = (status: 400 | 401 | 403 | 404, message: string): never => {
   throw new HTTPException(status, { message });
@@ -50,59 +59,62 @@ export function creerApplication({ base, adresse, secret, messager }: Options) {
 
   const compte = async (id: string): Promise<Compte> => {
     const [u] = await base.select().from(schema.user).where(eq(schema.user.id, id));
-    const activites = await base
-      .select({ entreprise: schema.entreprise })
-      .from(schema.membre)
-      .innerJoin(schema.entreprise, eq(schema.entreprise.id, schema.membre.entrepriseId))
-      .where(eq(schema.membre.utilisateurId, id))
-      .orderBy(asc(schema.entreprise.creeLe), asc(schema.entreprise.id));
+    const roles = await rolesDe(base, id);
+    const activites =
+      roles.size === 0
+        ? []
+        : await base
+            .select()
+            .from(schema.entreprise)
+            .where(inArray(schema.entreprise.id, [...roles.keys()]))
+            .orderBy(asc(schema.entreprise.creeLe), asc(schema.entreprise.id));
     return {
       id,
       nom: u!.name,
-      email: u!.email,
+      email: sansEmail(u!.email) ? null : u!.email,
       emailVerifie: u!.emailVerified,
       telephone: u!.phoneNumber,
       telephoneVerifie: u!.phoneNumberVerified,
-      entreprises: activites.map((a) => versEntreprise(a.entreprise)),
+      entreprises: activites.map((e) => versEntreprise(e, roles.get(e.id)!)),
       personnel: await lirePersonnel(base, id),
     };
   };
 
   api.get("/compte", async (c) => c.json(await compte(c.var.utilisateur.id)));
 
-  // Au-delà de ce point, l'e-mail et le numéro doivent être vérifiés.
+  /** Un employé entré avec son numéro ajoute un e-mail, puis ce mot de passe, pour ouvrir ses propres activités. */
+  api.post("/compte/mot-de-passe", async (c) => {
+    const { motDePasse } = await lireCorps(c.req.raw, z.object({ motDePasse: z.string().min(8).max(128) }));
+    await auth.api.setPassword({ body: { newPassword: motDePasse }, headers: c.req.raw.headers });
+    return c.json(await compte(c.var.utilisateur.id));
+  });
+
   const exigerVerifie = createMiddleware<Env>(async (c, suite) => {
-    const [u] = await base
-      .select({ emailVerifie: schema.user.emailVerified, telephoneVerifie: schema.user.phoneNumberVerified })
-      .from(schema.user)
-      .where(eq(schema.user.id, c.var.utilisateur.id));
-    if (!compteVerifie(u!)) return refuser(403, "Vérifiez d’abord votre e-mail et votre numéro");
+    if (!compteVerifie(await compte(c.var.utilisateur.id))) return refuser(403, "Vérifiez d’abord votre e-mail et votre numéro");
     await suite();
   });
-  api.use("/entreprises/*", exigerVerifie);
   api.use("/personnel/*", exigerVerifie);
 
   /** Refuse de la même façon une activité inconnue et celle d'un autre compte. */
-  const exigerRole = async (utilisateurId: string, entrepriseId: string, ...roles: Role[]) => {
-    const connu = z.uuid().safeParse(entrepriseId);
-    const [m] = connu.success
-      ? await base
-          .select({ role: schema.membre.role })
-          .from(schema.membre)
-          .where(and(eq(schema.membre.utilisateurId, utilisateurId), eq(schema.membre.entrepriseId, connu.data)))
-      : [];
-    if (!m) return refuser(404, "Activité introuvable");
-    if (!roles.includes(m.role)) return refuser(403, "Seul le propriétaire peut faire cela");
+  const exigerRole = async (utilisateurId: string, entrepriseId: string, ...roles: Role[]): Promise<Role> => {
+    const role = (await rolesDe(base, utilisateurId)).get(entrepriseId);
+    if (!role) return refuser(404, "Activité introuvable");
+    if (!roles.includes(role)) return refuser(403, "Seul le propriétaire peut faire cela");
+    return role;
   };
 
-  api.put("/entreprises/:id", async (c) => {
+  api.put("/entreprises/:id", exigerVerifie, async (c) => {
     const donnees = await lireCorps(c.req.raw, schemaNouvelleEntreprise);
     const id = z.uuid().safeParse(c.req.param("id"));
     if (!id.success) return refuser(400, "Identifiant mal formé");
     // L'identifiant vient de l'appareil : un double appui ne crée pas deux activités.
     await base.transaction(async (tx) => {
-      const [creee] = await tx.insert(schema.entreprise).values({ id: id.data, ...donnees }).onConflictDoNothing().returning();
-      if (creee) await tx.insert(schema.membre).values({ entrepriseId: id.data, utilisateurId: c.var.utilisateur.id, role: "proprietaire" });
+      const [creee] = await tx
+        .insert(schema.entreprise)
+        .values({ id: id.data, ...donnees })
+        .onConflictDoNothing()
+        .returning();
+      if (creee) await tx.insert(schema.membre).values({ entrepriseId: id.data, utilisateurId: c.var.utilisateur.id });
     });
     await exigerRole(c.var.utilisateur.id, id.data, "proprietaire");
     return c.json(await compte(c.var.utilisateur.id));
@@ -111,7 +123,10 @@ export function creerApplication({ base, adresse, secret, messager }: Options) {
   api.patch("/entreprises/:id", async (c) => {
     const reglages = await lireCorps(c.req.raw, schemaReglages);
     await exigerRole(c.var.utilisateur.id, c.req.param("id"), "proprietaire");
-    await base.update(schema.entreprise).set(reglages).where(eq(schema.entreprise.id, c.req.param("id")));
+    await base
+      .update(schema.entreprise)
+      .set(reglages)
+      .where(eq(schema.entreprise.id, c.req.param("id")));
     return c.json(await compte(c.var.utilisateur.id));
   });
 
@@ -121,20 +136,23 @@ export function creerApplication({ base, adresse, secret, messager }: Options) {
     if (!id.success) return refuser(400, "Identifiant mal formé");
     const refus = await enregistrerPersonne(base, c.var.utilisateur.id, { id: id.data, ...fiche });
     if (refus) return refuser(400, refus);
-    return c.json(await compte(c.var.utilisateur.id));
+    const a = await compte(c.var.utilisateur.id);
+    for (const e of a.entreprises) if (e.role === "proprietaire") await libererAppareils(base, e.id);
+    return c.json(a);
   });
 
   api.post("/entreprises/:id/synchro", async (c) => {
     const envoi = await lireCorps(c.req.raw, schemaEnvoi);
-    await exigerRole(c.var.utilisateur.id, c.req.param("id"), "proprietaire", "vendeur");
-    return c.json(await traiterEnvoi(base, c.req.param("id"), c.var.utilisateur.id, envoi));
+    const role = await exigerRole(c.var.utilisateur.id, c.req.param("id"), "proprietaire", "gerant", "vendeur");
+    return c.json(await traiterEnvoi(base, c.req.param("id"), { id: c.var.utilisateur.id, role }, envoi));
   });
 
   api.post("/entreprises/:id/appareils/:appareil/retirer", async (c) => {
     const appareil = z.uuid().safeParse(c.req.param("appareil"));
     if (!appareil.success) return refuser(400, "Appareil inconnu");
-    await exigerRole(c.var.utilisateur.id, c.req.param("id"), "proprietaire");
-    await retirerAppareil(base, c.req.param("id"), appareil.data);
+    const role = await exigerRole(c.var.utilisateur.id, c.req.param("id"), "proprietaire", "gerant", "vendeur");
+    // Un employé qui se déconnecte rend le stock réservé à son propre appareil, et seulement celui-là.
+    await retirerAppareil(base, c.req.param("id"), appareil.data, role === "proprietaire" ? undefined : c.var.utilisateur.id);
     return c.json({ ok: true });
   });
 
@@ -143,6 +161,7 @@ export function creerApplication({ base, adresse, secret, messager }: Options) {
   app.on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw));
   app.route("/api", api);
   app.onError((erreur, c) => {
+    if (erreur instanceof APIError) return c.json(erreur.body ?? {}, erreur.statusCode as 400);
     if (erreur instanceof HTTPException) return c.json({ message: erreur.message || "Demande refusée" }, erreur.status);
     console.error(erreur);
     return c.json({ message: "Le serveur a rencontré un problème. Réessayez." }, 500);

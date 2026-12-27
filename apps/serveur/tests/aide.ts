@@ -11,7 +11,8 @@ export const codes = new Map<string, string>();
 export const envois: string[] = [];
 const noter = (cible: string, texte: string) => {
   envois.push(cible);
-  codes.set(cible, /\d{6}/.exec(texte)![0]);
+  const code = /^\d{6}/.exec(texte);
+  if (code) codes.set(cible, code[0]);
 };
 
 export async function ouvrirApplication() {

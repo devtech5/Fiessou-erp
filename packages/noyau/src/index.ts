@@ -9,3 +9,6 @@ export * from "./synchro.ts";
 export * from "./telephone.ts";
 export * from "./ticket.ts";
 export * from "./variantes.ts";
+export * from "./bilan.ts";
+export * from "./droits.ts";
+export * from "./modules.ts";

@@ -1,63 +1,150 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { normaliserTelephone, nouvelId, type Compte, type Personne } from "@fiessou/noyau";
+import { ACCES, formaterF, nouvelId, type Acces, type Compte, type Ecriture, type Moyen, type Personne } from "@fiessou/noyau";
 
 import { api } from "../api.ts";
-import { Logo } from "../App.tsx";
-import { recevoirCompte } from "../magasin.ts";
-import { Erreur, useAction } from "../outils.tsx";
+import { payerPersonne, recevoirCompte, versementsDuMois, type Vue } from "../magasin.ts";
+import { entier, Erreur, useAction } from "../outils.tsx";
+import { lireTelephone, Moyens } from "./Clients.tsx";
 
 /** Commun à toutes les activités : on choisit une personne déjà connue au lieu de la ressaisir. */
-export function Personnel({ compte, courante }: { compte: Compte; courante: string | null }) {
-  const [choix, definirChoix] = useState<Personne | "nouvelle" | null>(null);
+export function Personnel({ vue }: { vue: Vue }) {
+  const compte = vue.compte!;
+  const [choix, definirChoix] = useState<string | null>(null);
+  const [modifie, definirModifie] = useState(false);
   const nomDe = (id: string) => compte.entreprises.find((e) => e.id === id)?.nom ?? "Autre activité";
+  const personne = compte.personnel.find((p) => p.id === choix) ?? null;
+  const fermer = () => definirChoix(null);
+  if (choix === "nouvelle") return <Fiche compte={compte} courante={vue.courante} personne={null} fermer={fermer} />;
+  if (personne && modifie)
+    return <Fiche compte={compte} courante={vue.courante} personne={personne} fermer={() => definirModifie(false)} />;
+  if (personne) {
+    return (
+      <>
+        <div className="serre">
+          <h1>{personne.nom}</h1>
+          {personne.telephone && <a href={`tel:${personne.telephone}`}>{personne.telephone}</a>}
+        </div>
+        <ul className="liste">
+          {personne.affectations.map((a) => (
+            <li key={a.entrepriseId}>
+              <div className="pousse">
+                {a.poste}, {nomDe(a.entrepriseId)}
+                <p className="doux">
+                  {a.acces ? `Accès ${ACCES[a.acces].nom.toLowerCase()} à l’application` : "Pas d’accès à l’application"}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <Salaire personne={personne} payeur={nomDe(personne.payeePar)} />
+        <button className="bouton creux large" onClick={() => definirModifie(true)}>
+          Modifier la fiche ou l’accès
+        </button>
+        <button className="lien" onClick={fermer}>
+          Retour
+        </button>
+      </>
+    );
+  }
   return (
     <>
-      <header className="entete">
-        <div>
-          <a href="#" aria-label="Accueil">
-            <Logo />
-          </a>
-          <strong>Mon personnel</strong>
-        </div>
-      </header>
-      <main className="pile">
-        {choix ? (
-          <Fiche compte={compte} courante={courante} personne={choix === "nouvelle" ? null : choix} fermer={() => definirChoix(null)} />
-        ) : (
-          <>
-            <div className="serre">
-              <h1>Mon personnel</h1>
-              <p className="doux">Une seule fiche par personne, même si elle travaille dans plusieurs activités.</p>
-            </div>
-            <button className="bouton large" onClick={() => definirChoix("nouvelle")}>
-              Ajouter une personne
-            </button>
-            {compte.personnel.length > 0 && (
-              <ul className="liste">
-                {compte.personnel.map((p) => (
-                  <li key={p.id}>
-                    <div className="pousse">
-                      {p.nom}
-                      {p.affectations.map((a) => (
-                        <p key={a.entrepriseId} className="doux">
-                          {a.poste}, {nomDe(a.entrepriseId)}
-                          {p.affectations.length > 1 && a.entrepriseId === p.payeePar && " (paie le salaire)"}
-                        </p>
-                      ))}
-                    </div>
-                    <button className="bouton creux" aria-label={`Ouvrir ${p.nom}`} onClick={() => definirChoix(p)}>
-                      Ouvrir
-                    </button>
-                  </li>
+      <div className="serre">
+        <h1>Mon personnel</h1>
+        <p className="doux">Une seule fiche par personne, même si elle travaille dans plusieurs activités.</p>
+      </div>
+      <button
+        className="bouton large"
+        onClick={() => {
+          definirModifie(false);
+          definirChoix("nouvelle");
+        }}
+      >
+        Ajouter une personne
+      </button>
+      {compte.personnel.length > 0 && (
+        <ul className="liste">
+          {compte.personnel.map((p) => (
+            <li key={p.id}>
+              <div className="pousse">
+                {p.nom}
+                {p.affectations.map((a) => (
+                  <p key={a.entrepriseId} className="doux">
+                    {a.poste}, {nomDe(a.entrepriseId)}
+                    {p.affectations.length > 1 && a.entrepriseId === p.payeePar && " (paie le salaire)"}
+                  </p>
                 ))}
-              </ul>
-            )}
-            <a href="#activites">Mes activités</a>
-          </>
-        )}
-      </main>
+              </div>
+              <button
+                className="bouton creux"
+                aria-label={`Ouvrir ${p.nom}`}
+                onClick={() => {
+                  definirModifie(false);
+                  definirChoix(p.id);
+                }}
+              >
+                Ouvrir
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
+  );
+}
+
+/** Le versement devient une dépense « Salaire » dans la comptabilité de l'activité qui paie. */
+function Salaire({ personne, payeur }: { personne: Personne; payeur: string }) {
+  const [versements, definirVersements] = useState<Ecriture[] | null>(null);
+  const [ouvert, definirOuvert] = useState(false);
+  const { enCours, erreur, lancer } = useAction();
+  const charger = async () => definirVersements(await versementsDuMois(personne));
+  useEffect(() => void charger(), [personne]);
+  if (!versements) return null;
+  const verse = versements.reduce((s, v) => s + v.montant, 0);
+  const reste = personne.salaire === null ? null : Math.max(0, personne.salaire - verse);
+  return (
+    <section className="pile">
+      <div className="serre">
+        <h2>Salaire, payé par {payeur}</h2>
+        <p>
+          {personne.salaire !== null && `${formaterF(personne.salaire)} par mois. `}
+          {verse > 0 ? `Déjà versé ce mois-ci : ${formaterF(verse)}.` : "Rien de versé ce mois-ci."}
+          {reste !== null && verse > 0 && reste > 0 && ` Reste ${formaterF(reste)}.`}
+        </p>
+      </div>
+      {ouvert ? (
+        <form
+          className="pile"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            const moyen = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") as Moyen;
+            void lancer(async () => {
+              const montant = entier(f.get("montant"));
+              if (montant === 0) throw new Error("Tapez le montant versé.");
+              await payerPersonne(personne, montant, moyen);
+              await charger();
+              definirOuvert(false);
+            });
+          }}
+        >
+          <label className="champ">
+            Montant versé en F
+            <input className="montant" name="montant" inputMode="numeric" autoComplete="off" required defaultValue={reste || undefined} />
+          </label>
+          <Erreur texte={erreur} />
+          <Moyens occupe={enCours} />
+          <button type="button" className="lien" onClick={() => definirOuvert(false)}>
+            Annuler
+          </button>
+        </form>
+      ) : (
+        <button className="bouton large" onClick={() => definirOuvert(true)}>
+          Noter un versement
+        </button>
+      )}
+    </section>
   );
 }
 
@@ -73,14 +160,15 @@ function Fiche({
   fermer: () => void;
 }) {
   const [id] = useState(() => personne?.id ?? nouvelId());
-  const [postes, definirPostes] = useState<Record<string, string>>(() =>
+  const siennes = compte.entreprises.filter((e) => e.role === "proprietaire");
+  const [postes, definirPostes] = useState<Record<string, { poste: string; acces: Acces | null }>>(() =>
     personne
-      ? Object.fromEntries(personne.affectations.map((a) => [a.entrepriseId, a.poste]))
-      : { [courante ?? compte.entreprises[0]!.id]: "" },
+      ? Object.fromEntries(personne.affectations.map((a) => [a.entrepriseId, { poste: a.poste, acces: a.acces }]))
+      : { [siennes.find((e) => e.id === courante)?.id ?? siennes[0]!.id]: { poste: "", acces: null } },
   );
   const [payeur, definirPayeur] = useState(personne?.payeePar ?? "");
   const { enCours, erreur, lancer } = useAction();
-  const choisies = compte.entreprises.filter((e) => e.id in postes);
+  const choisies = siennes.filter((e) => e.id in postes);
   const payeePar = choisies.some((e) => e.id === payeur) ? payeur : (choisies[0]?.id ?? "");
 
   return (
@@ -90,12 +178,14 @@ function Fiche({
         e.preventDefault();
         const f = new FormData(e.currentTarget);
         void lancer(async () => {
-          const saisi = String(f.get("telephone")).trim();
-          const telephone = saisi ? normaliserTelephone(saisi) : null;
-          if (saisi && !telephone) throw new Error("Donnez un numéro mobile à 10 chiffres, ou laissez vide.");
+          const telephone = lireTelephone(f.get("telephone"));
           if (choisies.length === 0) throw new Error("Choisissez au moins une activité.");
-          const affectations = choisies.map((a) => ({ entrepriseId: a.id, poste: postes[a.id]! }));
-          await recevoirCompte(await api.enregistrerPersonne({ id, nom: String(f.get("nom")), telephone, affectations, payeePar }));
+          const affectations = choisies.map((a) => ({ entrepriseId: a.id, ...postes[a.id]! }));
+          if (!telephone && affectations.some((a) => a.acces)) throw new Error("Pour donner un accès, il faut son numéro mobile.");
+          const salaire = entier(f.get("salaire")) || null;
+          await recevoirCompte(
+            await api.enregistrerPersonne({ id, nom: String(f.get("nom")), telephone, affectations, payeePar, salaire }),
+          );
           fermer();
         });
       }}
@@ -106,14 +196,14 @@ function Fiche({
         <input name="nom" required pattern=".*\S.*" maxLength={120} defaultValue={personne?.nom} autoComplete="off" />
       </label>
       <label className="champ">
-        Téléphone (facultatif)
+        Téléphone, obligatoire pour lui donner un accès
         <input name="telephone" type="tel" inputMode="tel" defaultValue={personne?.telephone ?? ""} autoComplete="off" />
       </label>
       <fieldset>
         <legend>
           <h2>Où travaille cette personne ?</h2>
         </legend>
-        {compte.entreprises.map((a) => (
+        {siennes.map((a) => (
           <div key={a.id}>
             <label className="option">
               <input
@@ -121,23 +211,42 @@ function Fiche({
                 checked={a.id in postes}
                 onChange={(e) => {
                   const { [a.id]: _, ...autres } = postes;
-                  definirPostes(e.target.checked ? { ...autres, [a.id]: "" } : autres);
+                  definirPostes(e.target.checked ? { ...autres, [a.id]: { poste: "", acces: null } } : autres);
                 }}
               />
               {a.nom}
             </label>
             {a.id in postes && (
-              <label className="champ">
-                <span className="doux">Son poste chez {a.nom}</span>
-                <input
-                  required
-                  pattern=".*\S.*"
-                  maxLength={80}
-                  placeholder="Vendeuse, chauffeur, comptable…"
-                  value={postes[a.id]}
-                  onChange={(e) => definirPostes({ ...postes, [a.id]: e.target.value })}
-                />
-              </label>
+              <div className="pile retrait">
+                <label className="champ">
+                  <span className="doux">Son poste chez {a.nom}</span>
+                  <input
+                    required
+                    pattern=".*\S.*"
+                    maxLength={80}
+                    placeholder="Vendeuse, chauffeur, comptable…"
+                    value={postes[a.id]!.poste}
+                    onChange={(e) => definirPostes({ ...postes, [a.id]: { ...postes[a.id]!, poste: e.target.value } })}
+                  />
+                </label>
+                <fieldset>
+                  <legend className="doux">Peut-elle ouvrir l’application ?</legend>
+                  {([null, "vendeur", "gerant"] as const).map((acces) => (
+                    <label key={acces ?? "non"} className="option">
+                      <input
+                        type="radio"
+                        name={`acces-${a.id}`}
+                        checked={postes[a.id]!.acces === acces}
+                        onChange={() => definirPostes({ ...postes, [a.id]: { ...postes[a.id]!, acces } })}
+                      />
+                      <span>
+                        {acces ? ACCES[acces].nom : "Non"}
+                        {acces && <span className="doux bloc">{ACCES[acces].detail}</span>}
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+              </div>
             )}
           </div>
         ))}
@@ -154,6 +263,13 @@ function Fiche({
             </label>
           ))}
         </fieldset>
+      )}
+      <label className="champ">
+        Salaire par mois en F (facultatif)
+        <input name="salaire" inputMode="numeric" autoComplete="off" defaultValue={personne?.salaire ?? ""} />
+      </label>
+      {choisies.some((a) => postes[a.id]!.acces) && (
+        <p className="doux">Pour entrer, cette personne choisit « Mon patron m’a donné un accès » et reçoit un code sur son numéro.</p>
       )}
       <Erreur texte={erreur} />
       <button className="bouton large" disabled={enCours}>
