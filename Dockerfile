@@ -1,47 +1,28 @@
-# Image de production de Fiessou — serveur Next autonome (output: "standalone").
-#
-# Debian (glibc) et non Alpine : @node-rs/argon2 est un binaire natif, et sa
-# variante musl est la moins éprouvée. Construire DANS l'image garantit que le
-# binaire embarqué est celui de la plateforme qui l'exécute.
-
-FROM node:22-bookworm-slim AS base
-ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH NEXT_TELEMETRY_DISABLED=1
+# Image de la DÉMONSTRATION : exemples inventés, base en mémoire, rien à sauvegarder.
+# La production aura la sienne quand l'envoi des codes sera branché.
+FROM node:22-bookworm-slim AS construction
 RUN corepack enable
 WORKDIR /app
-
-FROM base AS dependances
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY packages/noyau/package.json packages/noyau/
+COPY apps/client/package.json apps/client/
+COPY apps/serveur/package.json apps/serveur/
 RUN pnpm install --frozen-lockfile
+COPY packages packages
+COPY apps apps
+RUN VITE_DEMO=1 pnpm build && pnpm --filter @fiessou/serveur deploy --legacy --prod /sortie
 
-FROM base AS construction
-COPY --from=dependances /app/node_modules ./node_modules
-COPY . .
-RUN pnpm build && pnpm build:scripts
-
-FROM node:22-bookworm-slim AS execution
+FROM node:22-bookworm-slim
+ENV NODE_ENV=production PORT=3000 DOSSIER_CLIENT=./client
 WORKDIR /app
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
-
-# Utilisateur sans privilège ; /donnees/fichiers reçoit les pièces jointes
-# (volume persistant, emporté par la sauvegarde).
-RUN groupadd --system fiessou && useradd --system --gid fiessou fiessou \
-  && mkdir -p /app/.next/cache /donnees/fichiers \
-  && chown -R fiessou:fiessou /app /donnees
-
-COPY --from=construction --chown=fiessou:fiessou /app/.next/standalone ./
-COPY --from=construction --chown=fiessou:fiessou /app/.next/static ./.next/static
-COPY --from=construction --chown=fiessou:fiessou /app/public ./public
-# Lues au démarrage par MIGRATIONS_AU_DEMARRAGE=1.
-COPY --from=construction --chown=fiessou:fiessou /app/drizzle ./drizzle
-# Scripts d'exploitation empaquetés (esbuild), lancés depuis le terminal du
-# conteneur : `node scripts/compte-demo.cjs`. Seul @node-rs/argon2 reste
-# externe, et le serveur autonome l'embarque déjà.
-COPY --from=construction --chown=fiessou:fiessou /app/build/scripts ./scripts
-
-USER fiessou
+COPY --from=construction /sortie/node_modules ./node_modules
+COPY --from=construction /sortie/package.json ./
+COPY --from=construction /app/apps/serveur/dist ./dist
+COPY --from=construction /app/apps/serveur/migrations ./migrations
+COPY --from=construction /app/apps/client/dist ./client
+USER node
 EXPOSE 3000
-
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-
-CMD ["node", "server.js"]
+  CMD node -e "fetch('http://127.0.0.1:3000/api/sante').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+# Sans DEMO_CODE, le serveur refuse de démarrer.
+CMD ["node", "dist/index.js"]
