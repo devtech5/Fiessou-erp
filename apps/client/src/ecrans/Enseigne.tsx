@@ -180,7 +180,14 @@ function Nuancier({
       </legend>
       <div className="nuancier">
         {choix.map((c, i) => (
-          <button key={c} type="button" style={{ background: c }} aria-label={`Couleur ${i + 1}`} aria-pressed={valeur === c} onClick={() => definir(c)} />
+          <button
+            key={c}
+            type="button"
+            style={{ background: c }}
+            aria-label={`Couleur ${i + 1}`}
+            aria-pressed={valeur === c}
+            onClick={() => definir(c)}
+          />
         ))}
         <label className="option">
           <input type="color" value={valeur ?? "#0e5e6b"} onChange={(ev) => definir(ev.target.value)} />
@@ -206,10 +213,16 @@ function Invitation({ id, nom }: { id: string; nom: string }) {
       <div className="serre">
         <h2>Inviter mon personnel</h2>
         <p className="doux">
-          Le téléphone s’ouvre directement à vos couleurs. Seules les personnes inscrites dans <a href="#personnel">votre personnel</a> pourront entrer.
+          Le téléphone s’ouvre directement à vos couleurs. Seules les personnes inscrites dans <a href="#personnel">votre personnel</a>{" "}
+          pourront entrer.
         </p>
       </div>
-      <div className="qr" role="img" aria-label="Code QR du lien d’invitation" dangerouslySetInnerHTML={{ __html: renderSVG(lien, { border: 2 }) }} />
+      <div
+        className="qr"
+        role="img"
+        aria-label="Code QR du lien d’invitation"
+        dangerouslySetInnerHTML={{ __html: renderSVG(lien, { border: 2 }) }}
+      />
       <button className="bouton creux" onClick={() => void envoyer()}>
         {"share" in navigator ? "Envoyer le lien" : "Copier le lien"}
       </button>

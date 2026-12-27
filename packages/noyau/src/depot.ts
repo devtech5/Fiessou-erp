@@ -191,7 +191,8 @@ export class Depot {
     if (!avant || (avant.role === apres.role && (avant.moi?.id ?? null) === apres.personneId)) return;
     const ici = (await this.meta("appareil"))!;
     for (const l of await this.base.lire<LigneOperation>(`SELECT id, type, corps, faite_le FROM operation WHERE appareil_id <> ?`, [ici]))
-      if (!peutVoir(apres, { type: l.type, corps: JSON.parse(l.corps) })) await this.base.ecrire(`DELETE FROM operation WHERE id = ?`, [l.id]);
+      if (!peutVoir(apres, { type: l.type, corps: JSON.parse(l.corps) }))
+        await this.base.ecrire(`DELETE FROM operation WHERE id = ?`, [l.id]);
     // Qui voyait tout a déjà reçu tout ce qui lui reste permis.
     if (!voitTout(avant.role)) await this.ecrireMeta("rang", "0");
     await this.reconstruire();

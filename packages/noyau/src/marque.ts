@@ -47,16 +47,16 @@ export function contraste(a: string, b: string) {
   const [x, y] = [luminance(a), luminance(b)];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
-/** Le texte à poser sur une couleur. */
 const NOIR = "#000000";
 const BLANC = "#ffffff";
+/** Le texte à poser sur une couleur. */
 export const texteSur = (fond: string) => (contraste(fond, BLANC) >= 4.5 ? BLANC : contraste(fond, "#10272d") >= 4.5 ? "#10272d" : NOIR);
-/** Fonce ou éclaircit une couleur jusqu'à ce qu'on la lise bien sur ce fond. */
-function lisible(couleur: string, fond: string) {
-  const vers = luminance(fond) > 0.5 ? NOIR : BLANC;
+/** Fonce ou éclaircit une couleur jusqu'à ce qu'on la lise bien sur ces fonds. */
+function lisible(couleur: string, ...fonds: string[]) {
+  const vers = luminance(fonds[0]!) > 0.5 ? NOIR : BLANC;
   for (let part = 0; part < 1; part += 0.05) {
     const essai = melanger(couleur, vers, part);
-    if (contraste(essai, fond) >= 4.5) return essai;
+    if (fonds.every((f) => contraste(essai, f) >= 4.5)) return essai;
   }
   return vers;
 }
@@ -75,7 +75,6 @@ export function palette({ couleur, accent }: Pick<Marque, "couleur" | "accent">)
     accent: second,
     "sur-accent": texteSur(second),
     teinte: `light-dark(${teinte.clair}, ${teinte.sombre})`,
-    // La teinte est le fond le moins contrasté où ces textes se posent.
-    action: `light-dark(${lisible(couleur, teinte.clair)}, ${lisible(couleur, teinte.sombre)})`,
+    action: `light-dark(${lisible(couleur, FOND.clair, teinte.clair)}, ${lisible(couleur, FOND.sombre, teinte.sombre)})`,
   };
 }

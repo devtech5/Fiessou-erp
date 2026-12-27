@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { id, libelle, montant, MOYENS, moyen, quelquun, type Moyen } from "../champs.ts";
 import type { Base, Valeur } from "../depot.ts";
-import type { Role } from "../droits.ts";
+import type { Acces, Role } from "../droits.ts";
 import type { Entreprise } from "../profil.ts";
 import type { Extension } from "./extension.ts";
 
@@ -18,6 +18,12 @@ export const avecDemandes = (e: Pick<Entreprise, "taille" | "metier">) =>
   e.taille === "entreprise" || (e.taille === "equipe" && e.metier === "bureau");
 /** Services et visiteurs : seulement au-delà de dix personnes. */
 export const grandeEntreprise = (e: Pick<Entreprise, "taille">) => e.taille === "entreprise";
+
+/** Les accès proposés sur une fiche : on ne parle de gardien qu'à une grande entreprise. */
+export function accesPour(e: Pick<Entreprise, "taille" | "metier">): Acces[] {
+  if (!avecDemandes(e)) return ["vendeur", "gerant"];
+  return ["employe", "comptable", "gerant", "vendeur", ...(grandeEntreprise(e) ? (["gardien"] as const) : [])];
+}
 
 export const MOTIFS_ACHAT = ["Carburant, transport", "Fournitures", "Réparation, entretien", "Mission, déplacement", "Autre"] as const;
 export const MOTIF_AVANCE = "Avance sur salaire";
@@ -261,6 +267,8 @@ export interface Bureau {
   avances: { id: string; nom: string; reste: number }[];
   /** Dépenses du mois passées par une demande, service par service. */
   parService: { nom: string; montant: number }[];
+  /** Toutes les dépenses du mois. */
+  depenseMois: number;
 }
 
 const AVANCES = `SELECT demandeur_id AS id, demandeur AS nom, montant, payee_le AS le FROM demande WHERE genre = 'avance' AND payee_op IS NOT NULL
@@ -308,6 +316,9 @@ export async function lireBureau(base: Base, debutMois: number): Promise<Bureau>
        WHERE payee_le >= ? GROUP BY 1 ORDER BY 2 DESC, 1`,
       [debutMois],
     ),
+    depenseMois: (
+      await base.lire<{ n: number }>(`SELECT coalesce(sum(montant), 0) AS n FROM ecriture WHERE genre = 'depense' AND le >= ?`, [debutMois])
+    )[0]!.n,
   };
 }
 

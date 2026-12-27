@@ -44,6 +44,20 @@ export function BoutonsTicket({ id, entreprise }: { id: string; entreprise: Entr
   );
 }
 
+/** Le haut de tout papier imprimé : ticket, addition, bon de caisse. */
+export function EnTete({ entreprise }: { entreprise: Entreprise }) {
+  const logo = lireLogo(entreprise);
+  return (
+    <header>
+      {logo && <img src={logo} alt="" />}
+      <strong>{entreprise.nom}</strong>
+      {entreprise.marque?.slogan && <p>{entreprise.marque.slogan}</p>}
+      {entreprise.adresse && <p>{entreprise.adresse}</p>}
+      {entreprise.telephone && <p>{entreprise.telephone}</p>}
+    </header>
+  );
+}
+
 /** Invisible à l'écran : seule l'impression le montre, à la largeur du rouleau. */
 export function Papier({
   titre,
@@ -58,16 +72,9 @@ export function Papier({
   /** Absent sur une addition, pas encore payée. */
   paiement?: string;
 }) {
-  const logo = lireLogo(entreprise);
   return (
     <section className="papier" aria-hidden="true">
-      <header>
-        {logo && <img src={logo} alt="" />}
-        <strong>{entreprise.nom}</strong>
-        {entreprise.marque?.slogan && <p>{entreprise.marque.slogan}</p>}
-        {entreprise.adresse && <p>{entreprise.adresse}</p>}
-        {entreprise.telephone && <p>{entreprise.telephone}</p>}
-      </header>
+      <EnTete entreprise={entreprise} />
       <p>
         {titre && (
           <>

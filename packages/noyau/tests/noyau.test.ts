@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  accesPour,
   bilan,
   billetsPour,
   comparerVariantes,
   Depot,
   SANS_MARQUE,
+  modulesPour,
   normaliserTelephone,
   nouvelId,
   partPour,
@@ -55,6 +57,10 @@ describe("identifiants", () => {
     const [a, b] = [nouvelId(1000), nouvelId(2000)];
     expect(a).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(a < b).toBe(true);
+  });
+  it("gardent l'ordre dans une même milliseconde", () => {
+    const suite = Array.from({ length: 500 }, () => nouvelId(5000));
+    expect(suite.toSorted()).toEqual(suite);
   });
 });
 
@@ -137,6 +143,19 @@ describe("pointures et tailles", () => {
     const bonne = { type: "depense", corps: { montant: 100, motif: "x" } } as const;
     await expect(depot.ajouterTout([bonne, { type: "depense", corps: { montant: -1, motif: "x" } }])).rejects.toThrow();
     expect((await depot.etat(0)).attente).toBe(0);
+  });
+});
+
+describe("module Entreprise", () => {
+  const cles = (e: Partial<Entreprise>) => modulesPour({ ...entreprise, ...e }).map((m) => m.cle);
+  it("ne montre sa complexité qu'à ceux qui en ont besoin", () => {
+    expect(cles({ metier: "boutique", taille: "equipe" })).not.toContain("demandes");
+    expect(cles({ metier: "bureau", taille: "solo" })).not.toContain("demandes");
+    expect(cles({ metier: "bureau", taille: "equipe" })).toContain("demandes");
+    expect(cles({ metier: "bureau", taille: "equipe" })).not.toContain("visiteurs");
+    expect(cles({ metier: "bureau", taille: "entreprise" })).toContain("visiteurs");
+    expect(cles({ metier: "bureau", taille: "entreprise", role: "employe" })).toEqual(["demandes", "parametres"]);
+    expect(accesPour({ metier: "boutique", taille: "equipe" })).toEqual(["vendeur", "gerant"]);
   });
 });
 

@@ -86,7 +86,9 @@ describe("demandes d'argent", () => {
     for (const x of [s, serge]) await x.synchro();
     expect((await serge.depot.etat(0)).bureau!.demandes).toMatchObject([{ statut: "payee", moyen: "Espèces", payeePar: "Nadège" }]);
     const chezPatron = await s.depot.etat(0);
-    expect(chezPatron.jour.ecritures).toMatchObject([{ genre: "depense", montant: 75_000, motif: "Carburant, transport", personneId: null }]);
+    expect(chezPatron.jour.ecritures).toMatchObject([
+      { genre: "depense", montant: 75_000, motif: "Carburant, transport", personneId: null },
+    ]);
     expect(chezPatron.bureau!.soldes.find((x) => x.moyen === "especes")!.montant).toBe(125_000);
     // L'employé ne reçoit pas les mouvements de la caisse.
     expect((await serge.depot.etat(0)).bureau!.fonds).toEqual([]);

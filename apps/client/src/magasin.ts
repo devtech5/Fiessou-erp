@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 import {
+  MOTIF_AVANCE,
   synchroniser,
   type Compte,
   type Corps,
@@ -208,15 +209,28 @@ export async function noterTout(operations: Parameters<DepotDistant["ajouterTout
 
 export const lireJournal = (filtre: FiltreJournal) => depotCourant().journal(filtre);
 
-/** Le salaire est une dépense de l'activité qui paie, même si l'on regarde une autre activité. */
-export async function payerPersonne(p: Personne, montant: number, moyen: Moyen) {
-  await stockage.depot(p.payeePar).ajouter("depense", { montant, motif: "Salaire", moyen, personne: { id: p.id, nom: p.nom } });
+/**
+ * Le salaire est une dépense de l'activité qui paie, même si l'on regarde une
+ * autre activité. Une avance retenue réduit ce qu'on verse, sans rien faire
+ * entrer en caisse.
+ */
+export async function payerPersonne(p: Personne, montant: number, moyen: Moyen, retenue = 0) {
+  const personne = { id: p.id, nom: p.nom };
+  const operations: Parameters<DepotDistant["ajouterTout"]>[0] = [];
+  if (montant > 0) operations.push({ type: "depense", corps: { montant, motif: "Salaire", moyen, personne } });
+  if (retenue > 0) operations.push({ type: "avance.retenue", corps: { personne, montant: retenue } });
+  await stockage.depot(p.payeePar).ajouterTout(operations);
   await rafraichir();
   void synchroMaintenant();
 }
-export async function versementsDuMois(p: Personne) {
+
+/** Ce qui a été versé et retenu ce mois-ci, et l'avance encore due. */
+export async function salaireDuMois(p: Personne) {
   const jour = new Date();
-  return stockage.depot(p.payeePar).journal({ personneId: p.id, debut: new Date(jour.getFullYear(), jour.getMonth(), 1).getTime() });
+  const debut = new Date(jour.getFullYear(), jour.getMonth(), 1).getTime();
+  const depot = stockage.depot(p.payeePar);
+  const versements = (await depot.journal({ personneId: p.id, debut })).filter((v) => v.motif !== MOTIF_AVANCE);
+  return { verse: versements.reduce((s, v) => s + v.montant, 0), ...(await depot.avance(p.id, debut)) };
 }
 
 export const lirePhoto = (articleId: string) => depotCourant().photo(articleId);

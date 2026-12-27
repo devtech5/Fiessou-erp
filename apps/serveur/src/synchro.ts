@@ -127,7 +127,11 @@ async function verifier(tx: Transaction, entrepriseId: string, qui: Place, equip
     .select({ type: operation.type, corps: operation.corps })
     .from(operation)
     .where(
-      and(eq(operation.entrepriseId, entrepriseId), like(operation.type, "demande.%"), sql`${operation.corps}->>'demandeId' = ${demandeId}`),
+      and(
+        eq(operation.entrepriseId, entrepriseId),
+        like(operation.type, "demande.%"),
+        sql`${operation.corps}->>'demandeId' = ${demandeId}`,
+      ),
     );
   return refusDemande(op, versQui(qui), histoireDe(suite));
 }
@@ -209,7 +213,13 @@ async function mettreAJourStock(tx: Transaction, entrepriseId: string, operation
  * l'avoir reçue, on réserve la plus grande des deux parts possibles :
  * l'ancienne ou la nouvelle. Sinon, un article compterait dans deux caisses.
  */
-async function repartir(tx: Transaction, entrepriseId: string, { id: utilisateurId, role }: Personne, envoi: EnvoiRecu, nouvelles: Operation[]) {
+async function repartir(
+  tx: Transaction,
+  entrepriseId: string,
+  { id: utilisateurId, role }: Personne,
+  envoi: EnvoiRecu,
+  nouvelles: Operation[],
+) {
   const moi = and(eq(appareil.entrepriseId, entrepriseId), eq(appareil.id, envoi.appareil.id));
   const [avant] = await tx.select().from(appareil).where(moi);
   // Un paquet plein peut laisser des ventes en attente : la confirmation compte au paquet suivant.

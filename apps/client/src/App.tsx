@@ -17,6 +17,7 @@ import { NouveauCode, Verrou } from "./ecrans/Verrou.tsx";
 import { useVue, type Vue } from "./magasin.ts";
 import { useEnseigne } from "./marque.ts";
 import { BUREAU, GESTION, PATRON, TOUS, VENTE, type Ecrans } from "./metiers/ecran.ts";
+import { accueilPour, ECRANS_ENTREPRISE } from "./metiers/entreprise/index.ts";
 import { ECRANS_RESTAURANT } from "./metiers/restaurant/index.ts";
 import { codePropose, noterCodePropose } from "./verrou.ts";
 
@@ -34,6 +35,7 @@ const ECRANS: Ecrans = {
   synchro: { ecran: Synchro, roles: TOUS, module: "parametres" },
   compte: { ecran: MonCompte, roles: TOUS, module: "parametres" },
   // Les écrans de chaque métier.
+  ...ECRANS_ENTREPRISE,
   ...ECRANS_RESTAURANT,
 };
 
@@ -92,7 +94,7 @@ export function App() {
   const [cle, argument] = [ecran.split("-", 1)[0]!, ecran.slice(ecran.indexOf("-") + 1)];
   const ticket = /^ticket-(.+)$/.exec(ecran)?.[1];
   const choisi = ECRANS[cle]?.roles.includes(role) ? ECRANS[cle] : null;
-  const Ecran = choisi?.ecran ?? Jour;
+  const Ecran = choisi?.ecran ?? accueilPour(etat.entreprise) ?? Jour;
   return (
     <Cadre
       vue={vue}

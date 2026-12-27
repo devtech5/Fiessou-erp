@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 
-import type { Etat , Enseigne } from "@fiessou/noyau";
+import type { Etat, Enseigne } from "@fiessou/noyau";
 
 import type { Vue } from "./magasin.ts";
 

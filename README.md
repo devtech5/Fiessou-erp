@@ -17,6 +17,9 @@ pnpm verifier   # types, tests, puis construction
 Sans `DATABASE_URL`, le serveur utilise une base PostgreSQL embarquée (PGlite),
 gardée dans `apps/serveur/.donnees/`.
 
+Pour montrer le module Entreprise, `pnpm --filter @fiessou/serveur exemple` remplit une base locale vide avec une
+entreprise inventée et affiche ses accès. Arrêtez le serveur avant.
+
 - `packages/noyau` : règles communes (argent, journal des opérations, stock, parts des caisses, synchronisation).
 - `apps/serveur` : comptes, journal central et répartition du stock.
 - `apps/client` : l'application, qui garde ses données sur l'appareil.
@@ -31,6 +34,8 @@ gardée dans `apps/serveur/.donnees/`.
 - Un ticket porte le numéro de sa caisse puis son compteur (`03-000042`) : deux caisses hors ligne ne se croisent jamais. Il ne remplace pas la facture normalisée (FNE) ni le reçu normalisé (RNE).
 - Un employé entre avec un code reçu sur son numéro, si sa fiche porte un accès (vendeur ou gérant). Retirer l'accès de la fiche ferme la porte tout de suite. Le serveur refuse ce que le rôle interdit.
 - Les modules de base sont dans `packages/noyau/src/modules.ts`. Un métier y ajoute les siens et lit les mêmes fiches (clients, personnel, articles).
+- Module Entreprise : l'employé demande de l'argent, la direction valide, la comptable paie, et le paiement devient une dépense. Le serveur n'accepte qu'une décision et qu'un paiement par demande. Un employé ne reçoit que ce qui le concerne.
+- Ce module s'ouvre pour un bureau dès deux personnes, et pour toute activité de plus de dix. Services et visiteurs : au-delà de dix seulement.
 - Le code court ferme l'écran, même sans réseau. Il ne chiffre pas les données de l'appareil.
 - Une personne a une seule fiche, commune à toutes les activités du compte. Une seule activité la paie.
 - Toute table métier porte `entreprise_id`, et toute requête filtre dessus.
