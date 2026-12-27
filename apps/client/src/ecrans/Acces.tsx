@@ -1,17 +1,19 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
-import { normaliserTelephone, type Compte } from "@fiessou/noyau";
+import { jugerMotDePasse, normaliserTelephone, type Compte, type Securite } from "@fiessou/noyau";
 
-import { api } from "../api.ts";
-import { actualiserCompte, quitter, useVue } from "../magasin.ts";
-import { accueillirInvite, oublierEnseigne, useEnseigneRetenue } from "../marque.ts";
+import { api, type Canal } from "../api.ts";
+import { empreintePossible, entrerParEmpreinte } from "../empreinte.ts";
+import { abandonnerEntree, actualiserCompte, quitter, terminerEntree, useVue } from "../magasin.ts";
+import { accueillirInvite, lireInvitation, oublierEnseigne, oublierInvitation, useEnseigneRetenue } from "../marque.ts";
 import { Erreur, useAction } from "../outils.tsx";
 import { Facade, Signature } from "./Enseigne.tsx";
+import { Jauge, Suite } from "./Protection.tsx";
 
 type Porte = "inscription" | "connexion" | "oubli" | "employe";
 
-/** Comme Google : le compte se crée par e-mail, puis on y associe un numéro. Les deux sont vérifiés. */
-export function Acces({ compte }: { compte: Compte | null }) {
+/** Comme Google : le compte se crée par e-mail, puis on y associe un numéro, puis on le protège. */
+export function Acces({ compte, securite }: { compte: Compte | null; securite: Securite | null }) {
   const [voulue, definirPorte] = useState<Porte | null>(null);
   const enseigne = useEnseigneRetenue();
   // Sur un appareil qui connaît déjà la maison, on se connecte : on ne crée pas de compte.
@@ -22,21 +24,21 @@ export function Acces({ compte }: { compte: Compte | null }) {
     definirPorte("inscription");
   };
   const { enCours, erreur, lancer } = useAction();
-  const etape = !compte ? 1 : !compte.emailVerifie ? 2 : 3;
   return (
     <>
       <Facade enseigne={enseigne} />
       <main className="pile">
-        {(compte || porte === "inscription") && (
-          <div className="pas" role="img" aria-label={`Étape ${etape} sur 3`}>
-            {[1, 2, 3].map((i) => (
-              <i key={i} className={i <= etape ? "fait" : ""} />
-            ))}
-          </div>
-        )}
-        {compte ? (
+        {securite ? (
           <>
-            {compte.emailVerifie ? <Telephone /> : <Email email={compte.email!} />}
+            <Suite securite={securite} />
+            <button className="lien" disabled={enCours} onClick={() => void lancer(abandonnerEntree)}>
+              {compte ? "Plus tard" : "Utiliser un autre compte"}
+            </button>
+          </>
+        ) : compte ? (
+          <>
+            <Jauge niveau="rouge" />
+            <Telephone />
             <Erreur texte={erreur} />
             <button className="lien" disabled={enCours} onClick={() => void lancer(quitter)}>
               Utiliser un autre compte
@@ -60,7 +62,7 @@ export function Acces({ compte }: { compte: Compte | null }) {
             </button>
             {enseigne && (
               <button className="bouton creux large" onClick={() => definirPorte("employe")}>
-                Entrer avec mon numéro
+                Entrer avec un code reçu sur mon numéro
               </button>
             )}
             <button className="lien" onClick={inscrire}>
@@ -90,7 +92,7 @@ export function Acces({ compte }: { compte: Compte | null }) {
         )}
         {enseigne && (
           <>
-            {!compte && porte !== "inscription" && (
+            {!compte && !securite && porte !== "inscription" && (
               <button className="lien" onClick={inscrire}>
                 Ce n’est pas mon entreprise
               </button>
@@ -163,43 +165,75 @@ export const ChampCode = () => (
   </label>
 );
 
+/** Une question par écran. Le compte n'existe qu'à la fin, avec un e-mail déjà vérifié. */
 function Inscription() {
-  return (
-    <Formulaire
-      titre="Créez votre compte Fiessou"
-      aide="Un seul compte pour toutes vos activités et tous nos services."
-      bouton="Continuer"
-      action={async (champ) => {
-        await api.inscrire(champ("nom"), champ("email"), champ("motdepasse"));
-        await actualiserCompte();
-      }}
-    >
-      <label className="champ">
-        Votre nom
-        <input name="nom" required maxLength={120} autoComplete="name" />
-      </label>
-      <ChampEmail />
-      <ChampMotDePasse nouveau />
-    </Formulaire>
-  );
-}
-
-function Email({ email }: { email: string }) {
-  return (
-    <>
+  const [d, definir] = useState<{ nom?: string; email?: string; envoye?: boolean; jeton?: string }>({});
+  const { nom, email, jeton } = d;
+  if (!nom)
+    return (
       <Formulaire
-        titre="Vérifiez votre e-mail"
-        aide={`Tapez le code envoyé à ${email}.`}
-        bouton="Vérifier"
+        key="nom"
+        titre="Comment vous appelez-vous ?"
+        aide="Un seul compte Fiessou pour toutes vos activités et tous nos services."
+        bouton="Continuer"
+        action={async (champ) => definir({ ...d, nom: champ("nom") })}
+      >
+        <label className="champ">
+          Votre nom complet
+          <input name="nom" required pattern=".*\S.*" maxLength={120} autoComplete="name" />
+        </label>
+      </Formulaire>
+    );
+  if (!email)
+    return (
+      <Formulaire
+        key="email"
+        titre={`Bonjour ${nom}, quel est votre e-mail ?`}
+        aide="Nous y envoyons un code à 6 chiffres."
+        bouton="Recevoir mon code"
         action={async (champ) => {
-          await api.verifierEmail(email, champ("code"));
-          await actualiserCompte();
+          await api.codeInscription(champ("email"));
+          definir({ ...d, email: champ("email") });
         }}
       >
-        <ChampCode />
+        <ChampEmail />
       </Formulaire>
-      <Renvoi envoyer={() => api.codeEmail(email)} />
-    </>
+    );
+  if (!jeton)
+    return (
+      <>
+        <Formulaire
+          key="code"
+          titre="Vérifiez votre e-mail"
+          aide={`Tapez le code envoyé à ${email}. Il est valable 10 minutes.`}
+          bouton="Vérifier"
+          action={async (champ) => definir({ ...d, jeton: await api.verifierInscription(email, champ("code")) })}
+        >
+          <ChampCode />
+        </Formulaire>
+        <Renvoi envoyer={() => api.codeInscription(email)} />
+        <button className="lien" onClick={() => definir({ nom })}>
+          Changer d’adresse
+        </button>
+      </>
+    );
+  return (
+    <Formulaire
+      key="mot"
+      titre="Choisissez un mot de passe"
+      aide="8 caractères au moins, sans votre nom ni votre e-mail."
+      bouton="Créer mon compte"
+      action={async (champ) => {
+        const raison = jugerMotDePasse(champ("motdepasse"), { nom, email });
+        if (raison) throw new Error(raison);
+        await api.inscrire(jeton, nom, email, champ("motdepasse"));
+        await terminerEntree();
+      }}
+    >
+      {/* Le gestionnaire de mots de passe du téléphone retient ainsi la bonne adresse. */}
+      <input className="cache" name="identifiant" autoComplete="username" value={email} readOnly tabIndex={-1} aria-hidden="true" />
+      <ChampMotDePasse nouveau />
+    </Formulaire>
   );
 }
 
@@ -212,15 +246,29 @@ const lireNumero = (saisie: string) => {
   return lu;
 };
 const ChampNumero = () => (
-  <label className="champ">
-    Numéro de téléphone mobile
-    <input name="telephone" type="tel" inputMode="tel" required autoComplete="tel" />
-  </label>
+  <>
+    <label className="champ">
+      Numéro de téléphone mobile
+      <input name="telephone" type="tel" inputMode="tel" required autoComplete="tel" />
+    </label>
+    <fieldset>
+      <legend>Recevoir le code par</legend>
+      <label className="option">
+        <input type="radio" name="canal" value="whatsapp" defaultChecked />
+        WhatsApp
+      </label>
+      <label className="option">
+        <input type="radio" name="canal" value="sms" />
+        SMS
+      </label>
+    </fieldset>
+  </>
 );
 
 /** Un employé n'a besoin ni d'e-mail ni de mot de passe : son patron a inscrit son numéro. */
 export function Employe({ reussi }: { reussi?: () => void }) {
   const [numero, definirNumero] = useState<string | null>(null);
+  const [canal, definirCanal] = useState<Canal>("whatsapp");
   if (!numero) {
     return (
       <Formulaire
@@ -231,7 +279,8 @@ export function Employe({ reussi }: { reussi?: () => void }) {
           const lu = lireNumero(champ("telephone"));
           // Une ancienne session d'une autre personne sur ce téléphone gênerait l'entrée.
           await api.deconnecter().catch(() => undefined);
-          await api.codeTelephone(lu);
+          await api.codeTelephone(lu, champ("canal") as Canal);
+          definirCanal(champ("canal") as Canal);
           definirNumero(lu);
         }}
       >
@@ -248,41 +297,43 @@ export function Employe({ reussi }: { reussi?: () => void }) {
         bouton="Entrer"
         action={async (champ) => {
           await api.entrerParTelephone(numero, champ("code"));
-          await actualiserCompte();
-          reussi?.();
+          const jeton = lireInvitation();
+          // Une invitation périmée n'empêche rien : le patron acceptera ce téléphone à la main.
+          if (jeton) await api.securite.invitation(jeton).catch(() => undefined);
+          oublierInvitation();
+          if (await terminerEntree()) reussi?.();
         }}
       >
         <ChampCode />
       </Formulaire>
-      <Renvoi envoyer={() => api.codeTelephone(numero)} />
+      <Renvoi envoyer={() => api.codeTelephone(numero, canal)} />
     </>
   );
 }
 
-/** À l'inscription, ou plus tard avec le mot de passe pour remplacer un numéro. */
-export function Telephone({ remplacer = false, fini }: { remplacer?: boolean; fini?: () => void }) {
+/** Associe le numéro à l'inscription, ou le remplace plus tard : le changement attend alors 48 heures. */
+export function Telephone({ remplacer }: { remplacer?: (s: Securite) => void }) {
   const [numero, definirNumero] = useState<string | null>(null);
-  const [motDePasse, definirMotDePasse] = useState<string | undefined>();
+  const [canal, definirCanal] = useState<Canal>("whatsapp");
+  const envoyer = (n: string, par: Canal) => (remplacer ? api.securite.codeNumero(n, par) : api.codeTelephone(n, par));
   if (!numero) {
     return (
       <Formulaire
-        titre={remplacer ? "Changer de numéro" : "Associez votre numéro"}
+        titre={remplacer ? "Changer de numéro" : "Votre numéro de téléphone"}
         aide={
           remplacer
-            ? "Le code arrivera sur le nouveau numéro. Vous recevrez aussi un e-mail de confirmation."
-            : "Il est obligatoire. Il protège votre compte et aide à le retrouver."
+            ? "Par sécurité, le nouveau numéro sert après 48 heures. Vous pouvez annuler jusque-là."
+            : "Il est obligatoire, et un numéro ne sert qu’à un seul compte."
         }
         bouton="Recevoir mon code"
         action={async (champ) => {
-          const lu = lireNumero(champ("telephone"));
-          const secret = remplacer ? champ("motdepasse") : undefined;
-          await api.codeTelephone(lu, secret);
-          definirMotDePasse(secret);
+          const [lu, par] = [lireNumero(champ("telephone")), champ("canal") as Canal];
+          await envoyer(lu, par);
+          definirCanal(par);
           definirNumero(lu);
         }}
       >
         <ChampNumero />
-        {remplacer && <ChampMotDePasse />}
       </Formulaire>
     );
   }
@@ -291,19 +342,19 @@ export function Telephone({ remplacer = false, fini }: { remplacer?: boolean; fi
       <Formulaire
         key={numero}
         titre="Entrez le code reçu"
-        aide={`Envoyé au ${numero}.`}
+        aide={`Envoyé au ${numero} par ${canal === "sms" ? "SMS" : "WhatsApp"}.`}
         bouton="Vérifier"
         action={async (champ) => {
-          await api.verifierTelephone(numero, champ("code"), motDePasse);
+          if (remplacer) return remplacer(await api.securite.changerNumero(numero, champ("code")));
+          await api.verifierTelephone(numero, champ("code"));
           await actualiserCompte();
-          fini?.();
         }}
       >
         <ChampCode />
       </Formulaire>
-      <Renvoi envoyer={() => api.codeTelephone(numero, motDePasse)} />
+      <Renvoi envoyer={() => envoyer(numero, canal)} />
       <button className="lien" onClick={() => definirNumero(null)}>
-        Changer de numéro
+        Corriger le numéro
       </button>
     </>
   );
@@ -346,7 +397,7 @@ function Oubli() {
         aide="Nous envoyons un code à votre adresse e-mail."
         bouton="Recevoir mon code"
         action={async (champ) => {
-          await api.codeMotDePasse(champ("email"));
+          await api.codeOubli(champ("email"));
           definirEmail(champ("email"));
         }}
       >
@@ -355,39 +406,63 @@ function Oubli() {
     );
   }
   return (
-    <Formulaire
-      key={email}
-      titre="Choisissez un nouveau mot de passe"
-      aide={`Si un compte existe pour ${email}, un code vient d’y être envoyé.`}
-      bouton="Changer et entrer"
-      action={async (champ) => {
-        await api.changerMotDePasse(email, champ("code"), champ("motdepasse"));
-        await api.connecter(email, champ("motdepasse"));
-        await actualiserCompte();
-      }}
-    >
-      <ChampCode />
-      <ChampMotDePasse nouveau />
-    </Formulaire>
+    <>
+      <Formulaire
+        key={email}
+        titre="Entrez le code reçu"
+        aide={`Si un compte existe pour ${email}, un code vient d’y être envoyé.`}
+        bouton="Continuer"
+        action={async (champ) => {
+          await api.verifierOubli(email, champ("code"));
+          await terminerEntree();
+        }}
+      >
+        <ChampCode />
+      </Formulaire>
+      <Renvoi envoyer={() => api.codeOubli(email)} />
+    </>
   );
 }
 
-/** Se reconnecter : par e-mail, ou par numéro pour un employé. */
+/** Se reconnecter : par empreinte, par mot de passe, ou par numéro pour un employé. */
 export function Connexion({ reussi }: { reussi?: () => void }) {
   const parNumero = useVue().compte?.email === null;
+  const { enCours, erreur, lancer } = useAction();
   if (parNumero) return <Employe reussi={reussi} />;
+  const finir = async () => {
+    if (await terminerEntree()) reussi?.();
+  };
   return (
-    <Formulaire
-      titre="Se connecter"
-      bouton="Entrer"
-      action={async (champ) => {
-        await api.connecter(champ("email"), champ("motdepasse"));
-        await actualiserCompte();
-        reussi?.();
-      }}
-    >
-      <ChampEmail />
-      <ChampMotDePasse />
-    </Formulaire>
+    <>
+      <Formulaire
+        titre="Se connecter"
+        bouton="Entrer"
+        action={async (champ) => {
+          await api.connecter(champ("identifiant"), champ("motdepasse"));
+          await finir();
+        }}
+      >
+        <label className="champ">
+          E-mail ou numéro de téléphone
+          <input name="identifiant" required autoComplete="username webauthn" autoCapitalize="none" spellCheck={false} />
+        </label>
+        <ChampMotDePasse />
+      </Formulaire>
+      {empreintePossible() && (
+        <button
+          className="bouton creux large"
+          disabled={enCours}
+          onClick={() =>
+            void lancer(async () => {
+              await entrerParEmpreinte();
+              await finir();
+            })
+          }
+        >
+          Entrer avec mon empreinte ou mon visage
+        </button>
+      )}
+      <Erreur texte={erreur} />
+    </>
   );
 }

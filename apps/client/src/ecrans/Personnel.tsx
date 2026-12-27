@@ -8,6 +8,7 @@ import {
   MOYENS,
   nouvelId,
   type Acces,
+  type AppareilEnAttente,
   type Compte,
   type Entreprise,
   type Moyen,
@@ -16,7 +17,8 @@ import {
 
 import { api } from "../api.ts";
 import { payerPersonne, recevoirCompte, salaireDuMois, type Vue } from "../magasin.ts";
-import { entier, Erreur, useAction } from "../outils.tsx";
+import { lienPersonnel } from "../marque.ts";
+import { date, entier, Erreur, heure, useAction } from "../outils.tsx";
 import { lireTelephone, Moyens } from "./Clients.tsx";
 
 const TOUS_MOYENS = Object.keys(MOYENS) as Moyen[];
@@ -52,6 +54,7 @@ export function Personnel({ vue }: { vue: Vue }) {
             </li>
           ))}
         </ul>
+        {personne.telephone && personne.affectations.some((a) => a.acces) && <Inviter personne={personne} />}
         <Salaire personne={personne} payeur={nomDe(personne.payeePar)} />
         <button className="bouton creux large" onClick={() => definirModifie(true)}>
           Modifier la fiche ou l’accès
@@ -79,6 +82,9 @@ export function Personnel({ vue }: { vue: Vue }) {
       >
         Nouveau collaborateur
       </button>
+      {(compte.appareilsEnAttente ?? []).map((a) => (
+        <Accord key={a.id} attente={a} />
+      ))}
       {groupes.map(([service, personnes]) => (
         <section key={service} className="pile">
           {service && (
@@ -114,6 +120,82 @@ export function Personnel({ vue }: { vue: Vue }) {
         </section>
       ))}
     </>
+  );
+}
+
+/** Un nouveau téléphone du personnel n'entre jamais tout seul. */
+function Accord({ attente: a }: { attente: AppareilEnAttente }) {
+  const { enCours, erreur, lancer } = useAction();
+  const decider = (accepter: boolean) => lancer(async () => recevoirCompte(await api.deciderAppareil(a.id, accepter)));
+  return (
+    <div className="message">
+      <p>
+        {a.personne} veut entrer depuis un nouvel appareil ({a.appareil}), le {date(a.quand)} à {heure(a.quand)}. Appelez cette personne en
+        cas de doute.
+      </p>
+      <Erreur texte={erreur} />
+      <div className="rang">
+        <button className="bouton" disabled={enCours} onClick={() => void decider(true)}>
+          Accepter
+        </button>
+        <button className="bouton creux" disabled={enCours} onClick={() => void decider(false)}>
+          Refuser
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Le lien accepte d'avance le téléphone de cette personne, une seule fois et pendant 24 heures. */
+function Inviter({ personne }: { personne: Personne }) {
+  const [lien, definirLien] = useState<string | null>(null);
+  const [copie, definirCopie] = useState(false);
+  const { enCours, erreur, lancer } = useAction();
+  const texte = `Bonjour ${personne.nom}, ouvrez ce lien sur votre téléphone, puis entrez votre numéro : ${lien}`;
+  if (!lien)
+    return (
+      <>
+        <button
+          className="bouton large"
+          disabled={enCours}
+          onClick={() =>
+            void lancer(async () =>
+              definirLien(lienPersonnel(personne.affectations.find((a) => a.acces)!.entrepriseId, await api.inviter(personne.id))),
+            )
+          }
+        >
+          Inviter sur son téléphone
+        </button>
+        <Erreur texte={erreur} />
+      </>
+    );
+  return (
+    <section className="carte pile">
+      <div className="serre">
+        <h2>Invitation prête</h2>
+        <p className="doux">Valable 24 heures, pour un seul téléphone. Elle ne marche qu’avec le {personne.telephone}.</p>
+      </div>
+      <a
+        className="bouton large"
+        target="_blank"
+        rel="noreferrer"
+        href={`https://wa.me/${personne.telephone!.slice(1)}?text=${encodeURIComponent(texte)}`}
+      >
+        Envoyer par WhatsApp
+      </a>
+      <button
+        className="bouton creux"
+        onClick={() =>
+          void lancer(async () => {
+            await navigator.clipboard.writeText(texte);
+            definirCopie(true);
+          })
+        }
+      >
+        {copie ? "Message copié" : "Copier le message"}
+      </button>
+      <Erreur texte={erreur} />
+    </section>
   );
 }
 
@@ -341,7 +423,7 @@ function Fiche({
         <input name="salaire" inputMode="numeric" autoComplete="off" defaultValue={personne?.salaire ?? ""} />
       </label>
       {choisies.some((a) => postes[a.id]!.acces) && (
-        <p className="doux">Pour entrer, cette personne choisit « Mon patron m’a donné un accès » et reçoit un code sur son numéro.</p>
+        <p className="doux">Après l’enregistrement, ouvrez sa fiche et envoyez-lui une invitation. Un gérant ou un comptable installera aussi un double facteur.</p>
       )}
       <Erreur texte={erreur} />
       <button className="bouton large" disabled={enCours}>

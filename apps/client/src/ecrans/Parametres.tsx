@@ -5,7 +5,7 @@ import { METIERS, TAILLES, type Metier, type Taille } from "@fiessou/noyau";
 import { quitter, regler, retirer, synchroMaintenant } from "../magasin.ts";
 import { date, Erreur, heure, useAction, type PropsEcran } from "../outils.tsx";
 import { aUnCode, retirerCode } from "../verrou.ts";
-import { Connexion, Telephone } from "./Acces.tsx";
+import { Connexion } from "./Acces.tsx";
 import { Choix } from "./Activites.tsx";
 import { NouveauCode } from "./Verrou.tsx";
 
@@ -39,9 +39,15 @@ export function Parametres({ etat, vue }: PropsEcran) {
           </a>
         </li>
         <li>
+          <a href="#securite">
+            Sécurité
+            <span className="doux bloc">Double facteur, mot de passe, numéro, appareils</span>
+          </a>
+        </li>
+        <li>
           <a href="#compte">
             Mon compte
-            <span className="doux bloc">Numéro, code court, déconnexion</span>
+            <span className="doux bloc">Code court, déconnexion</span>
           </a>
         </li>
         <li>
@@ -183,19 +189,19 @@ export function Synchro({ etat, vue }: PropsEcran) {
 }
 
 export function MonCompte({ vue }: PropsEcran) {
-  const [ouvert, definirOuvert] = useState<"numero" | "code" | null>(null);
+  const [ouvert, definirOuvert] = useState(false);
   const [code, definirCode] = useState(aUnCode);
   const { enCours, erreur, lancer } = useAction();
   const compte = vue.compte!;
   if (vue.sessionFinie) return <Connexion />;
   const fermer = () => {
-    definirOuvert(null);
+    definirOuvert(false);
     definirCode(aUnCode());
   };
   if (ouvert) {
     return (
       <>
-        {ouvert === "code" ? <NouveauCode fini={fermer} /> : <Telephone remplacer fini={fermer} />}
+        <NouveauCode fini={fermer} />
         <button className="lien" onClick={fermer}>
           Annuler
         </button>
@@ -219,18 +225,13 @@ export function MonCompte({ vue }: PropsEcran) {
             Numéro
             <p className="doux">{compte.telephone}</p>
           </div>
-          {compte.email && (
-            <button className="bouton creux" aria-label="Changer de numéro" onClick={() => definirOuvert("numero")}>
-              Changer
-            </button>
-          )}
         </li>
         <li>
           <div className="pousse">
             Code court
             <p className="doux">{code ? "Demandé après 5 minutes sans toucher l’écran" : "Aucun code sur cet appareil"}</p>
           </div>
-          <button className="bouton creux" aria-label="Choisir un code court" onClick={() => definirOuvert("code")}>
+          <button className="bouton creux" aria-label="Choisir un code court" onClick={() => definirOuvert(true)}>
             {code ? "Changer" : "Choisir"}
           </button>
           {code && (

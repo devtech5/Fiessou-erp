@@ -85,10 +85,18 @@ export function useEnseigne(entreprise: Entreprise | null, neutre: boolean): Ens
 }
 
 export const lienInvitation = (id: string) => `${location.origin}/#chez-${id}`;
+/** Le lien envoyé à une seule personne : il accepte d'avance son téléphone. */
+export const lienPersonnel = (id: string, jeton: string) => `${location.origin}/#invite-${id}-${jeton}`;
+const INVITATION = "fiessou-invitation";
+export const lireInvitation = () => localStorage.getItem(INVITATION);
+export const oublierInvitation = () => localStorage.removeItem(INVITATION);
+
 /** Le lien reçu du patron habille l'écran avant même la connexion. */
 export async function accueillirInvite() {
-  const id = /^#chez-([0-9a-f-]{36})$/.exec(location.hash)?.[1];
-  if (!id) return;
+  const lu = /^#(?:chez|invite)-([0-9a-f-]{36})(?:-([\w-]{20,100}))?$/.exec(location.hash);
+  if (!lu) return;
+  const id = lu[1]!;
+  if (lu[2]) localStorage.setItem(INVITATION, lu[2]);
   history.replaceState(null, "", location.pathname);
   retenir({ ...(await api.enseigne(id)), employe: true });
 }
