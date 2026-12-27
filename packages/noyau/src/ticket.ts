@@ -1,5 +1,5 @@
 import { formaterF } from "./argent.ts";
-import { MOYENS, type Ligne, type Moyen } from "./operations.ts";
+import { MOYENS, type Ligne, type Moyen } from "./champs.ts";
 import type { Entreprise } from "./profil.ts";
 
 export interface Ticket {

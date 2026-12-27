@@ -7,6 +7,8 @@ import type { Vue } from "./magasin.ts";
 export interface PropsEcran {
   etat: Etat;
   vue: Vue;
+  /** Ce qui suit le premier tiret dans l'adresse, par exemple l'identifiant d'une table. */
+  argument?: string;
 }
 
 /** Lance une action une seule fois à la fois et garde son message d'erreur. */

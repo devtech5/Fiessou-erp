@@ -1,6 +1,10 @@
 import { bilan } from "./bilan.ts";
 import { nouvelId } from "./ids.ts";
-import { effetsStock, MOYENS, schemaOperation, type Corps, type Operation, type TypeOperation } from "./operations.ts";
+import { EXTENSIONS } from "./metiers/index.ts";
+import { lireRestaurant, type EtatRestaurant } from "./metiers/restaurant.ts";
+import { aRestaurant } from "./modules.ts";
+import { MOYENS } from "./champs.ts";
+import { effetsStock, schemaOperation, type Corps, type Operation, type TypeOperation } from "./operations.ts";
 import { peutNoter, peutVoir } from "./droits.ts";
 import type { Entreprise } from "./profil.ts";
 import { numeroTicket, type Ticket } from "./ticket.ts";
@@ -61,6 +65,8 @@ export interface Etat {
   articles: Article[];
   jour: { encaisse: number; depense: number; ecritures: Ecriture[] };
   clients: Client[];
+  /** Null si l'activité n'a pas de restaurant. */
+  restaurant: EtatRestaurant | null;
   attente: number;
   refus: { id: string; raison: string }[];
   derniereSynchro: number | null;
@@ -69,8 +75,8 @@ export interface Etat {
 }
 
 /** À augmenter quand une table déduite change : elle est alors refaite depuis le journal. */
-const VERSION = 3;
-const DEDUITES = ["article", "stock", "client", "ecriture"];
+const VERSION = 4;
+const DEDUITES = ["article", "stock", "client", "ecriture", ...EXTENSIONS.flatMap((x) => Object.keys(x.tables))];
 
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS meta (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL)`,
@@ -90,6 +96,7 @@ const TABLES = [
      id TEXT PRIMARY KEY, genre TEXT NOT NULL, libelle TEXT NOT NULL, montant INTEGER NOT NULL,
      moyen TEXT NOT NULL, le INTEGER NOT NULL, motif TEXT, client TEXT, client_id TEXT, personne_id TEXT)`,
   `CREATE INDEX IF NOT EXISTS ecriture_le ON ecriture (le)`,
+  ...EXTENSIONS.flatMap((x) => Object.entries(x.tables).map(([nom, colonnes]) => `CREATE TABLE IF NOT EXISTS ${nom} (${colonnes})`)),
   `CREATE INDEX IF NOT EXISTS ecriture_client ON ecriture (client_id) WHERE client_id IS NOT NULL`,
 ];
 
@@ -185,8 +192,7 @@ export class Depot {
   }
 
   private async vider() {
-    for (const table of ["meta", "operation", "article", "stock", "client", "part", "ecriture"])
-      await this.base.ecrire(`DELETE FROM ${table}`);
+    for (const table of ["meta", "operation", "part", ...DEDUITES]) await this.base.ecrire(`DELETE FROM ${table}`);
     await this.ecrireMeta("appareil", nouvelId());
   }
 
@@ -233,6 +239,13 @@ export class Depot {
     return numeroTicket(Number(caisse), compteur);
   }
 
+  photo(articleId: string): Promise<string | null> {
+    return this.transaction(
+      async () =>
+        (await this.base.lire<{ image: string }>(`SELECT image FROM resto_photo WHERE article_id = ?`, [articleId]))[0]?.image ?? null,
+    );
+  }
+
   ticket(id: string): Promise<Ticket | null> {
     return this.transaction(async () => {
       const [ligne] = await this.base.lire<LigneOperation>(`SELECT * FROM operation WHERE id = ? AND type = 'vente'`, [id]);
@@ -252,6 +265,7 @@ export class Depot {
   }
 
   private async appliquer(op: Operation) {
+    for (const x of EXTENSIONS) await x.appliquer(this.base, op);
     for (const e of effetsStock(op)) {
       await this.base.ecrire(
         `INSERT INTO stock VALUES (?, ?, ?) ON CONFLICT (article_id)
@@ -325,8 +339,11 @@ export class Depot {
 
   private async reconstruire() {
     for (const table of DEDUITES) await this.base.ecrire(`DELETE FROM ${table}`);
-    for (const l of await this.base.lire<LigneOperation>(`SELECT * FROM operation WHERE refus IS NULL ORDER BY id`))
-      await this.appliquer(lireOperation(l));
+    for (const l of await this.base.lire<LigneOperation>(`SELECT * FROM operation WHERE refus IS NULL ORDER BY id`)) {
+      // Une version plus récente a pu envoyer un type encore inconnu ici : il reste au journal, pour après la mise à jour.
+      const lue = schemaOperation.safeParse({ id: l.id, type: l.type, corps: JSON.parse(l.corps), faiteLe: l.faite_le });
+      if (lue.success) await this.appliquer(lue.data);
+    }
   }
 
   private async compterAttente() {
@@ -490,6 +507,7 @@ export class Depot {
         articles: await this.articles(),
         jour: { encaisse, depense, ecritures },
         clients: await this.clients(),
+        restaurant: entreprise && aRestaurant(entreprise) ? await lireRestaurant(this.base, jourDe(debutJour)) : null,
         attente: await this.compterAttente(),
         refus: await this.base.lire<{ id: string; raison: string }>(`SELECT id, refus AS raison FROM operation WHERE refus IS NOT NULL`),
         derniereSynchro: Number(await this.meta("synchro")) || null,
@@ -498,6 +516,12 @@ export class Depot {
       };
     });
   }
+}
+
+/** La date locale, au format du journal : 2026-12-27. */
+export function jourDe(instant: number) {
+  const d = new Date(instant);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 export interface FiltreJournal {

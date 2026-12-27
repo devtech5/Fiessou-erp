@@ -9,7 +9,16 @@ export const ACCES = {
 } as const;
 export type Acces = keyof typeof ACCES;
 
-const VENDEUR: readonly TypeOperation[] = ["vente", "credit.regle", "client.enregistre"];
+// Annuler un plat déjà commandé reste au gérant : c'est là que l'argent se perd.
+const VENDEUR: readonly TypeOperation[] = [
+  "vente",
+  "credit.regle",
+  "client.enregistre",
+  "commande.bon",
+  "bon.etat",
+  "commande.deplacee",
+  "plat.epuise",
+];
 
 /** L'écran s'en sert pour cacher, le serveur pour refuser. */
 export const peutNoter = (role: Role, type: TypeOperation) => role !== "vendeur" || VENDEUR.includes(type);

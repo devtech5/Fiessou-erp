@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { modulesPour, peutEntrer, type Role } from "@fiessou/noyau";
+import { modulesPour, peutEntrer, type Entreprise } from "@fiessou/noyau";
 
 import { Acces } from "./ecrans/Acces.tsx";
 import { Activites } from "./ecrans/Activites.tsx";
@@ -14,14 +14,12 @@ import { BoutonsTicket } from "./ecrans/Ticket.tsx";
 import { Vendre } from "./ecrans/Vendre.tsx";
 import { NouveauCode, Verrou } from "./ecrans/Verrou.tsx";
 import { useVue, type Vue } from "./magasin.ts";
-import type { PropsEcran } from "./outils.tsx";
+import { GESTION, PATRON, TOUS, type Ecrans } from "./metiers/ecran.ts";
+import { ECRANS_RESTAURANT } from "./metiers/restaurant/index.ts";
 import { codePropose, noterCodePropose } from "./verrou.ts";
 
-const TOUS: Role[] = ["proprietaire", "gerant", "vendeur"];
-const GESTION: Role[] = ["proprietaire", "gerant"];
-const PATRON: Role[] = ["proprietaire"];
 /** Chaque écran dit qui peut l'ouvrir. Le serveur vérifie de nouveau ce que chacun note. */
-const ECRANS: Record<string, { ecran: (p: PropsEcran) => React.ReactNode; roles: Role[]; module?: string }> = {
+const ECRANS: Ecrans = {
   vendre: { ecran: Vendre, roles: TOUS },
   depense: { ecran: Depense, roles: GESTION },
   clients: { ecran: Clients, roles: TOUS },
@@ -32,6 +30,8 @@ const ECRANS: Record<string, { ecran: (p: PropsEcran) => React.ReactNode; roles:
   activite: { ecran: Activite, roles: PATRON, module: "parametres" },
   synchro: { ecran: Synchro, roles: TOUS, module: "parametres" },
   compte: { ecran: MonCompte, roles: TOUS, module: "parametres" },
+  // Les écrans de chaque métier.
+  ...ECRANS_RESTAURANT,
 };
 
 function useEcran() {
@@ -81,11 +81,19 @@ export function App() {
   }
 
   const { role, nom } = etat.entreprise;
+  const [cle, argument] = [ecran.split("-", 1)[0]!, ecran.slice(ecran.indexOf("-") + 1)];
   const ticket = /^ticket-(.+)$/.exec(ecran)?.[1];
-  const choisi = ECRANS[ecran]?.roles.includes(role) ? ECRANS[ecran] : null;
+  const choisi = ECRANS[cle]?.roles.includes(role) ? ECRANS[cle] : null;
   const Ecran = choisi?.ecran ?? Jour;
   return (
-    <Cadre vue={vue} titre={nom} role={role} actif={choisi ? (choisi.module ?? ecran) : ""} attente={etat.attente}>
+    <Cadre
+      vue={vue}
+      titre={nom}
+      entreprise={etat.entreprise}
+      large={choisi?.large}
+      actif={choisi ? (choisi.module ?? cle) : ""}
+      attente={etat.attente}
+    >
       {vue.sessionFinie && !["parametres", "synchro", "compte"].includes(ecran) && (
         <p className="message">
           Vos ventes sont gardées ici. <a href="#synchro">Connectez-vous de nouveau pour les envoyer</a>
@@ -99,7 +107,7 @@ export function App() {
         </>
       ) : (
         // La clé remet l'écran à zéro quand on change d'activité.
-        <Ecran key={vue.courante} etat={etat} vue={vue} />
+        <Ecran key={`${vue.courante} ${ecran}`} etat={etat} vue={vue} argument={argument} />
       )}
     </Cadre>
   );
@@ -109,27 +117,30 @@ export function App() {
 function Cadre({
   vue,
   titre,
-  role,
+  entreprise,
+  large = false,
   actif,
   attente = 0,
   children,
 }: {
   vue: Vue;
   titre: string;
-  role?: Role;
+  /** Donnée une fois entré dans une activité : le menu apparaît. */
+  entreprise?: Entreprise;
+  large?: boolean;
   actif?: string;
   attente?: number;
   children: React.ReactNode;
 }) {
   const barre = texteBarre(vue);
   return (
-    <div className={`${barre ? "avec-barre" : ""} ${role ? "avec-cote" : ""}`}>
+    <div className={`${barre ? "avec-barre" : ""} ${entreprise ? "avec-cote" : ""} ${large ? "large" : ""}`}>
       <header className="entete">
         <div>
           <a className="logo" href="#" aria-label="Accueil">
             <Logo />
           </a>
-          {role ? (
+          {entreprise ? (
             <a className="titre" href="#activites" aria-label={`${titre}, changer d’activité`}>
               <strong>{titre}</strong>
             </a>
@@ -143,12 +154,12 @@ function Cadre({
           )}
         </div>
       </header>
-      {role && (
+      {entreprise && (
         <nav className="cote" aria-label="Menu">
           <a href="#" aria-current={actif === "" ? "page" : undefined}>
             Accueil
           </a>
-          {modulesPour(role).map((m) => (
+          {modulesPour(entreprise).map((m) => (
             <a key={m.cle} href={`#${m.cle}`} aria-current={actif === m.cle ? "page" : undefined}>
               {m.nom}
             </a>

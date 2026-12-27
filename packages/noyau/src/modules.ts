@@ -1,18 +1,35 @@
 import type { Role } from "./droits.ts";
+import type { Entreprise } from "./profil.ts";
+
+const TOUS: readonly Role[] = ["proprietaire", "gerant", "vendeur"];
+const GESTION: readonly Role[] = ["proprietaire", "gerant"];
+
+export interface Module {
+  cle: string;
+  nom: string;
+  roles: readonly Role[];
+  /** Module d'un métier : pour quelles activités il s'affiche. Sans cela, il est dans toutes. */
+  pour?: (e: Entreprise) => boolean;
+}
+
+/** L'hôtel comprend un restaurant. */
+export const aRestaurant = (e: Pick<Entreprise, "metier">) => e.metier === "restaurant" || e.metier === "hotel";
 
 /**
- * Les modules de base, présents dans chaque activité. Un métier (restaurant,
- * hôtel, VTC…) ajoutera les siens à cette liste et lira les mêmes fiches :
- * clients, personnel et articles ne se saisissent qu'une fois.
+ * Les modules d'un métier d'abord, puis ceux de base, présents partout. Tous
+ * lisent les mêmes fiches : clients, personnel et articles ne se saisissent
+ * qu'une fois. Le premier de la liste est le grand bouton de l'accueil.
  */
-export const MODULES = [
-  { cle: "vendre", nom: "Vendre", roles: ["proprietaire", "gerant", "vendeur"] },
-  { cle: "clients", nom: "Clients", roles: ["proprietaire", "gerant", "vendeur"] },
-  { cle: "articles", nom: "Stock et articles", roles: ["proprietaire", "gerant"] },
-  { cle: "comptes", nom: "Comptabilité", roles: ["proprietaire", "gerant"] },
+export const MODULES: readonly Module[] = [
+  { cle: "salle", nom: "La salle", roles: TOUS, pour: aRestaurant },
+  { cle: "cuisine", nom: "Cuisine et bar", roles: TOUS, pour: aRestaurant },
+  { cle: "carte", nom: "Le menu", roles: TOUS, pour: aRestaurant },
+  { cle: "vendre", nom: "Vendre", roles: TOUS },
+  { cle: "clients", nom: "Clients", roles: TOUS },
+  { cle: "articles", nom: "Stock et articles", roles: GESTION },
+  { cle: "comptes", nom: "Comptabilité", roles: GESTION },
   { cle: "personnel", nom: "Personnel", roles: ["proprietaire"] },
-  { cle: "parametres", nom: "Paramètres", roles: ["proprietaire", "gerant", "vendeur"] },
-] as const satisfies readonly { cle: string; nom: string; roles: readonly Role[] }[];
-export type CleModule = (typeof MODULES)[number]["cle"];
+  { cle: "parametres", nom: "Paramètres", roles: TOUS },
+];
 
-export const modulesPour = (role: Role) => MODULES.filter((m) => (m.roles as readonly Role[]).includes(role));
+export const modulesPour = (e: Entreprise) => MODULES.filter((m) => m.roles.includes(e.role) && (m.pour?.(e) ?? true));

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { id, libelle, montant, moyen, quelquun, schemaLigne, type Ligne } from "./champs.ts";
+import { corpsRestaurant } from "./metiers/restaurant.ts";
 import { schemaTelephone } from "./telephone.ts";
 
 /**
@@ -12,33 +14,6 @@ import { schemaTelephone } from "./telephone.ts";
  * Une opération ne se modifie jamais. Son identifiant vient de l'appareil :
  * envoyée deux fois, elle ne compte qu'une fois.
  */
-const id = z.uuid();
-const montant = z.int().min(0).max(1_000_000_000_000);
-const quantite = z.int().min(1).max(1_000_000);
-const libelle = z.string().trim().min(1).max(160);
-
-export const MOYENS = {
-  especes: "Espèces",
-  wave: "Wave",
-  orange: "Orange Money",
-  mtn: "MTN MoMo",
-  moov: "Moov Money",
-} as const;
-export type Moyen = keyof typeof MOYENS;
-const moyen = z.enum(Object.keys(MOYENS) as [Moyen, ...Moyen[]]);
-
-/** Le nom est recopié : un ticket reste lisible même si la fiche change. */
-const quelquun = z.object({ id, nom: libelle });
-
-export const schemaLigne = z.object({
-  /** Absent quand le vendeur a tapé un prix sans choisir d'article. */
-  articleId: id.nullable(),
-  nom: libelle,
-  prix: montant,
-  quantite,
-});
-export type Ligne = z.infer<typeof schemaLigne>;
-
 export const totalLignes = (lignes: readonly Ligne[]) => lignes.reduce((somme, l) => somme + l.prix * l.quantite, 0);
 
 const corps = {
@@ -75,6 +50,8 @@ const corps = {
       /** Donné par la caisse au moment de la vente, même sans réseau. */
       numero: z.string().max(20).nullable().default(null),
       client: quelquun.nullable().default(null),
+      /** Lignes de commande soldées par cette vente (une table, plus tard une chambre). */
+      regle: z.array(id).max(200).default([]),
       paiement: z.discriminatedUnion("genre", [
         z.object({ genre: z.literal("comptant"), moyen }),
         z.object({ genre: z.literal("credit") }),
@@ -90,6 +67,8 @@ const corps = {
     personne: quelquun.nullable().default(null),
   }),
   "credit.regle": z.object({ client: quelquun, montant: montant.min(1), moyen }),
+  // Chaque métier apporte ses propres opérations.
+  ...corpsRestaurant,
 } as const;
 
 export type TypeOperation = keyof typeof corps;
@@ -97,15 +76,13 @@ export type TypeOperation = keyof typeof corps;
 export type Corps<T extends TypeOperation> = z.input<(typeof corps)[T]>;
 
 const entete = { id, faiteLe: z.int().min(0) };
-export const schemaOperation = z.discriminatedUnion("type", [
-  z.object({ ...entete, type: z.literal("article.enregistre"), corps: corps["article.enregistre"] }),
-  z.object({ ...entete, type: z.literal("stock.mouvement"), corps: corps["stock.mouvement"] }),
-  z.object({ ...entete, type: z.literal("client.enregistre"), corps: corps["client.enregistre"] }),
-  z.object({ ...entete, type: z.literal("vente"), corps: corps.vente }),
-  z.object({ ...entete, type: z.literal("depense"), corps: corps.depense }),
-  z.object({ ...entete, type: z.literal("credit.regle"), corps: corps["credit.regle"] }),
-]);
-export type Operation = z.infer<typeof schemaOperation>;
+export type Operation = {
+  [T in TypeOperation]: { id: string; faiteLe: number; type: T; corps: z.output<(typeof corps)[T]> };
+}[TypeOperation];
+export const schemaOperation = z.discriminatedUnion(
+  "type",
+  Object.entries(corps).map(([type, c]) => z.object({ ...entete, type: z.literal(type), corps: c })) as never,
+) as unknown as z.ZodType<Operation>;
 
 /** Effet d'une opération sur le stock, article par article. */
 export function effetsStock(op: Operation): { articleId: string; ecart: number; suivi: boolean }[] {

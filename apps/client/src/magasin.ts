@@ -219,6 +219,7 @@ export async function versementsDuMois(p: Personne) {
   return stockage.depot(p.payeePar).journal({ personneId: p.id, debut: new Date(jour.getFullYear(), jour.getMonth(), 1).getTime() });
 }
 
+export const lirePhoto = (articleId: string) => depotCourant().photo(articleId);
 export const lireTicket = (id: string) => depotCourant().ticket(id);
 
 /** Range le compte reçu du serveur et prépare un dépôt par activité. */

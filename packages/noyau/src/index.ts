@@ -1,4 +1,6 @@
 export * from "./argent.ts";
+export { MOYENS, schemaLigne, type Ligne, type Moyen } from "./champs.ts";
+export * from "./metiers/restaurant.ts";
 export * from "./depot.ts";
 export * from "./ids.ts";
 export * from "./operations.ts";

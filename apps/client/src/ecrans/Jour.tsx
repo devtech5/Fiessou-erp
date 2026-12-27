@@ -1,7 +1,8 @@
-import { bilan, formaterF, modulesPour, type CleModule, type Moyen } from "@fiessou/noyau";
+import { bilan, formaterF, modulesPour, type Moyen } from "@fiessou/noyau";
 
 import { noter } from "../magasin.ts";
 import { entier, Erreur, heure, useAction, type PropsEcran } from "../outils.tsx";
+import { resumesRestaurant } from "../metiers/restaurant/resumes.ts";
 import { Moyens } from "./Clients.tsx";
 
 /** L'accueil : la caisse du jour, puis les modules de base, chacun avec son chiffre utile. */
@@ -11,6 +12,7 @@ export function Jour({ etat, vue }: PropsEcran) {
   const role = etat.entreprise!.role;
   const vendeur = role === "vendeur";
   const resume = resumes({ etat, vue });
+  const [premier, ...modules] = modulesPour(etat.entreprise!);
   return (
     <>
       <section className="caisse">
@@ -19,22 +21,20 @@ export function Jour({ etat, vue }: PropsEcran) {
         {depense > 0 && <span>Dépensé : {formaterF(depense)}</span>}
       </section>
       <nav className="gros" aria-label="Modules">
-        <a className="premier" href="#vendre">
-          Vendre
+        <a className="premier" href={`#${premier!.cle}`}>
+          {premier!.nom}
         </a>
         {!vendeur && (
           <a className="large" href="#depense">
             J’ai dépensé
           </a>
         )}
-        {modulesPour(role)
-          .filter((m) => m.cle !== "vendre")
-          .map((m) => (
-            <a key={m.cle} href={`#${m.cle}`} className="module">
-              <strong>{m.nom}</strong>
-              <span className="doux">{resume[m.cle]}</span>
-            </a>
-          ))}
+        {modules.map((m) => (
+          <a key={m.cle} href={`#${m.cle}`} className="module">
+            <strong>{m.nom}</strong>
+            <span className="doux">{resume[m.cle]}</span>
+          </a>
+        ))}
       </nav>
       <section className="pile">
         <h2>Aujourd’hui</h2>
@@ -72,13 +72,15 @@ export function Jour({ etat, vue }: PropsEcran) {
 
 const pluriel = (n: number, nom: string) => `${n} ${nom}${n > 1 ? "s" : ""}`;
 
-function resumes({ etat, vue }: PropsEcran): Record<CleModule, string> {
+function resumes({ etat, vue }: PropsEcran): Record<string, string> {
   const du = etat.clients.reduce((s, c) => s + c.du, 0);
   const finis = etat.articles.filter((a) => a.suivi && a.stock <= 0).length;
   const equipe = vue.compte!.personnel.filter((p) => p.affectations.some((a) => a.entrepriseId === etat.entreprise!.id)).length;
   const articles = new Set(etat.articles.map((a) => a.modeleId ?? a.id)).size;
   return {
-    vendre: "",
+    // Les métiers donnent leurs propres chiffres.
+    ...(etat.restaurant ? resumesRestaurant(etat.restaurant) : {}),
+    vendre: "Vente directe",
     clients:
       du > 0 ? `On vous doit ${formaterF(du)}` : etat.clients.length > 0 ? pluriel(etat.clients.length, "client") : "Qui achète, qui doit",
     articles: articles === 0 ? "Ajoutez vos articles" : finis > 0 ? `${pluriel(finis, "stock")} à zéro` : pluriel(articles, "article"),
