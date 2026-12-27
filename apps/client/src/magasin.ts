@@ -15,6 +15,7 @@ import {
 
 import { AccesRetire, api, HorsLigne, SessionFinie } from "./api.ts";
 import { ouvrirStockage, type DepotDistant, type Stockage } from "./depot.ts";
+import { oublierEnseigne } from "./marque.ts";
 import { aUnCode, oublierVerrou, REPOS } from "./verrou.ts";
 
 export interface Vue {
@@ -299,6 +300,18 @@ export async function regler(reglages: Reglages) {
 export async function retirer(appareil: string) {
   await api.retirerAppareil(vue.courante!, appareil);
   await synchroMaintenant();
+}
+
+/** Démonstration : quitte le personnage et oublie tout, puisque rien n'y est vrai. */
+export async function quitterPersonnage() {
+  const depots = (vue.compte?.entreprises ?? []).map(({ id }) => ({ id, depot: stockage.depot(id) }));
+  for (const { id, depot } of depots) await api.retirerAppareil(id, (await depot.etat(debutDuJour())).appareilId).catch(() => undefined);
+  await api.deconnecter().catch(() => undefined);
+  for (const { depot } of depots) await depot.deconnecter(true);
+  garder(null, null, []);
+  oublierEnseigne();
+  changer({ etat: null, verrouille: false, sessionFinie: false, enLigne: null, retour: false });
+  location.hash = "";
 }
 
 export async function quitter() {

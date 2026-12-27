@@ -2,11 +2,13 @@ import { Fragment, useEffect, useState } from "react";
 
 import { modulesPour, parGroupe, peutEntrer, type Enseigne, type Entreprise } from "@fiessou/noyau";
 
+import { DEMO } from "./demo.ts";
 import { Acces } from "./ecrans/Acces.tsx";
 import { Activites } from "./ecrans/Activites.tsx";
 import { Articles } from "./ecrans/Articles.tsx";
 import { Clients } from "./ecrans/Clients.tsx";
 import { Comptes } from "./ecrans/Comptes.tsx";
+import { ChangerDePersonnage, Demo } from "./ecrans/Demo.tsx";
 import { Embleme, MaMarque, Signature } from "./ecrans/Enseigne.tsx";
 import { Definition } from "./ecrans/Modules.tsx";
 import { Depense, Jour } from "./ecrans/Jour.tsx";
@@ -66,6 +68,7 @@ export function App() {
   const enseigne = useEnseigne(entre ? (etat?.entreprise ?? null) : null, chezFiessou);
 
   if (vue.phase !== "pret") return <Attente phase={vue.phase} nom={enseigne?.nom} />;
+  if (DEMO && !compte) return <Demo />;
   if (!compte || !peutEntrer(compte)) return <Acces compte={compte} />;
   if (vue.verrouille) return <Verrou enseigne={enseigne} />;
   if (!vue.courante || ecran === "activites") {
@@ -76,7 +79,7 @@ export function App() {
     );
   }
   if (!etat?.entreprise) return <Attente phase="ouverture" nom={enseigne?.nom} />;
-  if (!codePropose()) {
+  if (!DEMO && !codePropose()) {
     const fini = () => {
       noterCodePropose();
       redessiner((n) => n + 1);
@@ -166,6 +169,7 @@ function Cadre({
               {attente} à envoyer
             </a>
           )}
+          {DEMO && <ChangerDePersonnage />}
         </div>
       </header>
       {entreprise && (

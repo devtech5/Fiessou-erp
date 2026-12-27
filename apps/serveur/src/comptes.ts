@@ -29,7 +29,7 @@ const OBJETS = {
  * Le compte se crée par e-mail ; le numéro s'ajoute ensuite, une fois l'e-mail
  * vérifié. Un employé entre avec son seul numéro, si son patron lui a donné un accès.
  */
-export function creerComptes(options: { base: Base; adresse: string; secret: string; messager: Messager }) {
+export function creerComptes(options: { base: Base; adresse: string; secret: string; messager: Messager; sansLimite?: boolean }) {
   const { base, adresse, secret, messager } = options;
   return betterAuth({
     baseURL: adresse,
@@ -38,6 +38,8 @@ export function creerComptes(options: { base: Base; adresse: string; secret: str
     emailAndPassword: { enabled: true, minPasswordLength: 8, revokeSessionsOnPasswordReset: true },
     // Une caisse peut rester longtemps sans réseau : la session dure 90 jours.
     session: { expiresIn: 90 * 24 * 3600, updateAge: 24 * 3600 },
+    // La démonstration garde sa propre porte, et ses personnages entrent souvent.
+    ...(options.sansLimite && { rateLimit: { enabled: false } }),
     telemetry: { enabled: false },
     // Un propriétaire entre toujours avec son mot de passe : un code reçu ne suffit pas.
     disabledPaths: [

@@ -1,0 +1,123 @@
+import { useEffect, useState } from "react";
+
+import { api, SessionFinie, type Personnage } from "../api.ts";
+import { actualiserCompte, quitterPersonnage, useVue } from "../magasin.ts";
+import { Erreur, grouper, useAction } from "../outils.tsx";
+import { Formulaire } from "./Acces.tsx";
+import { Facade } from "./Enseigne.tsx";
+
+/** L'entrée de la démonstration : un code, puis la personne dont on prend la place. */
+export function Demo() {
+  /** Null : le code n'a pas encore été donné. */
+  const [personnages, definirPersonnages] = useState<Personnage[] | null | undefined>();
+  const [aZero, definirAZero] = useState(false);
+  const { enCours, erreur, lancer } = useAction();
+  const lire = async () => {
+    try {
+      definirPersonnages(await api.demo.personnages());
+    } catch (e) {
+      if (!(e instanceof SessionFinie)) throw e;
+      definirPersonnages(null);
+    }
+  };
+  useEffect(() => void lancer(lire), []);
+  return (
+    <>
+      <Facade enseigne={null} />
+      <main className="pile">
+        {personnages === null && (
+          <Formulaire
+            titre="Démonstration de Fiessou"
+            aide="Les entreprises et les personnes que vous allez voir sont inventées."
+            bouton="Entrer"
+            action={async (champ) => {
+              await api.demo.code(champ("code"));
+              await lire();
+            }}
+          >
+            <label className="champ">
+              Code de la démonstration
+              <input name="code" required autoComplete="off" autoCapitalize="none" spellCheck={false} />
+            </label>
+          </Formulaire>
+        )}
+        <Erreur texte={erreur} />
+        {personnages === undefined && erreur && (
+          <button className="bouton" onClick={() => void lancer(lire)}>
+            Réessayer
+          </button>
+        )}
+        {personnages && (
+          <>
+            <div className="serre">
+              <h1>Qui êtes-vous ?</h1>
+              <p className="doux">Chaque personne voit un écran différent, selon son rôle. Tout est inventé : essayez librement.</p>
+            </div>
+            {grouper(personnages, (p) => p.entreprise).map(([entreprise, liste]) => (
+              <section key={entreprise} className="pile">
+                <h2>{entreprise}</h2>
+                <div className="choix">
+                  {liste.map((p) => (
+                    <button
+                      key={p.cle}
+                      disabled={enCours}
+                      onClick={() =>
+                        void lancer(async () => {
+                          await api.demo.entrer(p.cle);
+                          await actualiserCompte();
+                        })
+                      }
+                    >
+                      {p.role}
+                      <span className="doux">{p.nom}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
+            {aZero ? (
+              <div className="message">
+                <p>Tout ce qui a été saisi dans la démonstration sera effacé, sur tous les appareils.</p>
+                <button
+                  className="bouton creux"
+                  disabled={enCours}
+                  onClick={() =>
+                    void lancer(async () => {
+                      await api.demo.remettreAZero();
+                      await lire();
+                      definirAZero(false);
+                    })
+                  }
+                >
+                  {enCours ? "Un instant…" : "Oui, remettre à zéro"}
+                </button>
+                <button className="lien" onClick={() => definirAZero(false)}>
+                  Non, garder
+                </button>
+              </div>
+            ) : (
+              <button className="lien" onClick={() => definirAZero(true)}>
+                Remettre les exemples à zéro
+              </button>
+            )}
+          </>
+        )}
+      </main>
+    </>
+  );
+}
+
+/** Dans l'en-tête : changer de personne sans chercher la déconnexion. */
+export function ChangerDePersonnage() {
+  const { sessionFinie } = useVue();
+  const { enCours, lancer } = useAction();
+  // Après une remise à zéro, cette session n'existe plus : on revient au choix.
+  useEffect(() => {
+    if (sessionFinie) void quitterPersonnage();
+  }, [sessionFinie]);
+  return (
+    <button className="personnage" disabled={enCours} onClick={() => void lancer(quitterPersonnage)}>
+      Changer de rôle
+    </button>
+  );
+}

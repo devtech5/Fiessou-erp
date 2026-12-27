@@ -52,3 +52,24 @@ L'ancienne version (Fiessou v2) est conservée en entier dans la branche
 ## Licence
 
 Logiciel propriétaire, tous droits réservés. Voir [LICENSE](./LICENSE).
+
+## Démonstration
+
+Un mode à part montre le Restaurant et l'Entreprise avec des données inventées.
+Il n'a pas de base à créer : tout vit en mémoire et repart à neuf au démarrage,
+chaque nuit à 3 h (UTC), ou avec « Remettre les exemples à zéro ».
+
+On entre avec un code, puis on choisit un personnage. Personne ne peut créer de
+compte et aucun message n'est envoyé. Les exemples sont dans
+`apps/serveur/src/exemples/`.
+
+Le `Dockerfile` construit cette démonstration, et rien d'autre. Dans Dokploy :
+une application séparée, branche `demonstration`, Build Type **Dockerfile**,
+port **3000**, 1 Go de mémoire, et deux variables :
+
+```
+DEMO_CODE=<12 caractères au moins>
+ADRESSE_PUBLIQUE=https://demo.exemple.ci
+```
+
+La branche `demonstration` n'avance que vers une version vérifiée.

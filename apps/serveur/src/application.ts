@@ -34,6 +34,8 @@ export interface Options {
   adresse: string;
   secret: string;
   messager: Messager;
+  /** Sans limite d'essais de connexion : seulement pour les exemples. */
+  sansLimite?: boolean;
 }
 
 type Env = { Variables: { utilisateur: { id: string } } };
@@ -42,8 +44,8 @@ const refuser = (status: 400 | 401 | 403 | 404, message: string): never => {
   throw new HTTPException(status, { message });
 };
 
-export function creerApplication({ base, adresse, secret, messager }: Options) {
-  const auth = creerComptes({ base, adresse, secret, messager });
+export function creerApplication({ base, adresse, secret, messager, sansLimite }: Options) {
+  const auth = creerComptes({ base, adresse, secret, messager, sansLimite });
 
   const lireCorps = async <S extends z.ZodType>(requete: Request, forme: S): Promise<z.infer<S>> => {
     const lu = forme.safeParse(await requete.json().catch(() => null));

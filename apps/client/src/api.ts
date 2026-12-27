@@ -60,6 +60,13 @@ async function appeler<T>(chemin: string, corps?: unknown, method = corps === un
   throw new Error(contenu.message ?? "Cette demande n’a pas pu aboutir.");
 }
 
+export interface Personnage {
+  cle: string;
+  entreprise: string;
+  nom: string;
+  role: string;
+}
+
 export const api = {
   inscrire: (name: string, email: string, password: string) => appeler("/auth/sign-up/email", { name, email, password }),
   connecter: (email: string, password: string) => appeler("/auth/sign-in/email", { email, password }),
@@ -85,5 +92,12 @@ export const api = {
   enregistrerPersonne: ({ id, ...fiche }: Personne) => appeler<Compte>(`/personnel/${id}`, fiche, "PUT"),
   regler: (id: string, reglages: Reglages) => appeler<Compte>(`/entreprises/${id}`, reglages, "PATCH"),
   synchro: (id: string, envoi: Envoi) => appeler<Reponse>(`/entreprises/${id}/synchro`, envoi),
+  /** Seulement sur l'adresse de démonstration. */
+  demo: {
+    code: (code: string) => appeler("/demo/code", { code }),
+    personnages: () => appeler<Personnage[]>("/demo"),
+    entrer: (cle: string) => appeler("/demo/personnage", { cle }),
+    remettreAZero: () => appeler("/demo/remise-a-zero", {}),
+  },
   retirerAppareil: (id: string, appareil: string) => appeler(`/entreprises/${id}/appareils/${appareil}/retirer`, {}),
 };
