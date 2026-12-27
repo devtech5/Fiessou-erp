@@ -33,6 +33,8 @@ const POUR_SOI: readonly TypeOperation[] = [
   "fiche.point",
   "fiche.lue",
   "fiche.reglee",
+  "fiche.encaissee",
+  "fiche.quittee",
   "fiche.photo",
   "fiche.fichier",
   "fiche.retiree",

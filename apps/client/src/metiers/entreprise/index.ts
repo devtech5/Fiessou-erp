@@ -1,6 +1,7 @@
-import { BUREAUX, type Entreprise } from "@fiessou/noyau";
+import { aTransport, BUREAUX, type Entreprise } from "@fiessou/noyau";
 
 import { BUREAU, GESTION, PATRON, TOUS, VENTE, type Ecran, type Ecrans } from "../ecran.ts";
+import { AccueilChauffeur, AccueilTransport } from "../transport/Accueil.tsx";
 import { AccueilComptable, AccueilDirection, AccueilEmploye, AccueilGardien } from "./Accueil.tsx";
 import { Avances } from "./Avances.tsx";
 import { BoiteMail } from "./BoiteMail.tsx";
@@ -54,9 +55,11 @@ export const ECRANS_ENTREPRISE: Ecrans = {
  * caisse du jour, convient mieux (un commerce, même grand, vit de ses ventes).
  */
 export function accueilPour(e: Entreprise): Ecran["ecran"] | null {
+  if (aTransport(e) && e.role === "employe") return AccueilChauffeur;
+  if (aTransport(e) && e.role !== "comptable" && e.role !== "gardien") return AccueilTransport;
   if (e.role === "comptable") return AccueilComptable;
   if (e.role === "employe") return AccueilEmploye;
   if (e.role === "gardien") return AccueilGardien;
-  const sansComptoir = BUREAUX.includes(e.metier) || e.metier === "medical" || e.metier === "transport";
+  const sansComptoir = BUREAUX.includes(e.metier) || e.metier === "medical";
   return e.role !== "vendeur" && sansComptoir && e.taille !== "solo" ? AccueilDirection : null;
 }

@@ -15,15 +15,19 @@ import { completer, DIRECTION, type Extension, type Qui } from "./extension.ts";
 
 /** Les activités qui vendent un travail ou un projet, plus qu’un article au comptoir. */
 export const BUREAUX: readonly Metier[] = ["bureau", "construction", "communication", "distribution"];
+const EN_EQUIPE: readonly Metier[] = [...BUREAUX, "transport"];
 /** Dès deux personnes pour un bureau. Un petit commerce ne voit rien de tout cela. */
 export const avecDemandes = (e: Pick<Entreprise, "taille" | "metier">) =>
-  e.taille === "entreprise" || (e.taille === "equipe" && BUREAUX.includes(e.metier));
+  e.taille === "entreprise" || (e.taille === "equipe" && EN_EQUIPE.includes(e.metier));
+/** Un transporteur tient ses courses en fiches, même seul. */
+export const avecFiches = (e: Pick<Entreprise, "taille" | "metier">) => avecDemandes(e) || e.metier === "transport";
 /** Services et visiteurs : seulement au-delà de dix personnes. */
 export const grandeEntreprise = (e: Pick<Entreprise, "taille">) => e.taille === "entreprise";
 
 /** Les accès proposés sur une fiche : on ne parle de gardien qu'à une grande entreprise. */
 export function accesPour(e: Pick<Entreprise, "taille" | "metier">): Acces[] {
-  if (!avecDemandes(e)) return ["vendeur", "gerant"];
+  // Un chauffeur entre comme employé : il ne voit que ses courses.
+  if (!avecDemandes(e)) return e.metier === "transport" ? ["employe", "vendeur", "gerant"] : ["vendeur", "gerant"];
   return ["employe", "comptable", "gerant", "vendeur", ...(grandeEntreprise(e) ? (["gardien"] as const) : [])];
 }
 

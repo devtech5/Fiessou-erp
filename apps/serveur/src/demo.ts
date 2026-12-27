@@ -14,6 +14,7 @@ import { semerEntreprise } from "./exemples/entreprise.ts";
 import type { Messager } from "./messager.ts";
 import { creerPlateau, type Personnage } from "./exemples/plateau.ts";
 import { semerRestaurant } from "./exemples/restaurant.ts";
+import { semerTransport } from "./exemples/transport.ts";
 
 const CLE = "fiessou-demo";
 /** Présent tant que le visiteur essaie l'inscription au lieu de jouer un personnage. */
@@ -55,7 +56,11 @@ export async function creerDemo({ adresse, code }: { adresse: string; code: stri
   const ouvrir = async () => {
     const base = await ouvrirBase(undefined);
     const plateau = creerPlateau({ base, adresse, secret });
-    const personnages: Personnage[] = [...(await semerRestaurant(plateau)), ...(await semerEntreprise(plateau))];
+    const personnages: Personnage[] = [
+      ...(await semerRestaurant(plateau)),
+      ...(await semerEntreprise(plateau)),
+      ...(await semerTransport(plateau)),
+    ];
     // Le parcours réel, avec toutes ses protections, dans la même base en mémoire.
     const essai = creerApplication({
       base,

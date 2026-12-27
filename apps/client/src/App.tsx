@@ -25,6 +25,7 @@ import { useEnseigne } from "./marque.ts";
 import { BUREAU, GESTION, PATRON, TOUS, VENTE, type Ecrans } from "./metiers/ecran.ts";
 import { accueilPour, ECRANS_ENTREPRISE } from "./metiers/entreprise/index.ts";
 import { ECRANS_RESTAURANT } from "./metiers/restaurant/index.ts";
+import { ECRANS_TRANSPORT } from "./metiers/transport/index.ts";
 import { codePropose, noterCodePropose } from "./verrou.ts";
 
 /** Chaque écran dit qui peut l'ouvrir. Le serveur vérifie de nouveau ce que chacun note. */
@@ -45,6 +46,7 @@ const ECRANS: Ecrans = {
   // Les écrans de chaque métier.
   ...ECRANS_ENTREPRISE,
   ...ECRANS_RESTAURANT,
+  ...ECRANS_TRANSPORT,
 };
 
 const REPORTE = "fiessou-protection-reportee";

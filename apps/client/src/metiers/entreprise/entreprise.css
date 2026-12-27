@@ -49,6 +49,7 @@ textarea { padding-block: 12px; resize: vertical; }
 progress { width: 100%; height: 10px; accent-color: var(--action); }
 progress.depasse { accent-color: var(--orange); }
 .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.photos figure { margin: 0; }
 .photos img { width: 100%; border-radius: 12px; }
 .semaine { display: grid; gap: 20px; }
 .semaine h2::first-letter { text-transform: uppercase; }

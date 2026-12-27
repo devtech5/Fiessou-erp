@@ -60,6 +60,16 @@ entreprise inventée et affiche ses accès. Arrêtez le serveur avant.
 - Une personne a une seule fiche, commune à toutes les activités du compte. Une seule activité la paie.
 - Toute table métier porte `entreprise_id`, et toute requête filtre dessus.
 
+## Transport
+
+Courses avec chauffeur, livraisons et location, repris de Tobi Drive. Tout se
+tient en registres (`registres-liste.ts`) ; les calculs de prix et de
+disponibilité sont dans `packages/noyau/src/metiers/transport.ts`, les écrans
+dans `apps/client/src/metiers/transport/`. Un chauffeur entre comme employé et
+ne reçoit que ses trajets : `conducteur` relie le trajet à sa fiche du
+personnel. `fiche.encaissee` note ce que le client paie, avec un numéro de
+ticket ; `fiche.quittee` retire la fiche à la personne qui ne la suit plus.
+
 ## Ancien code
 
 L'ancienne version (Fiessou v2) est conservée en entier dans la branche
