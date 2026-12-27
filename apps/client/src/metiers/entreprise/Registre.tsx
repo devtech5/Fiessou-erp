@@ -5,6 +5,7 @@ import {
   aRegler,
   concernes,
   coutDe,
+  estScellee,
   fichesLiees,
   formaterF,
   gestesPossibles,
@@ -25,6 +26,7 @@ import {
   type Entreprise,
   type Etat,
   type Fiche,
+  type Fichier,
   type Ligne,
   type Point,
   type Registre,
@@ -36,7 +38,9 @@ import { lirePhotoFiche, noter, noterTout } from "../../magasin.ts";
 import { date, entier, Erreur, heure, useAction, type PropsEcran } from "../../outils.tsx";
 import { preparerPhoto } from "../restaurant/Photo.tsx";
 import { affiche, champsOuverts, estOuvert, lien, rangerValeurs, Saisie, valeursDeDepart } from "./champs.tsx";
-import { aujourdhui, Champ, Feuille, Lignes, PasOuvert, PayerAvec, pluriel } from "./commun.tsx";
+import { aujourdhui, Champ, Exige, Feuille, Lignes, PasOuvert, PayerAvec, pluriel } from "./commun.tsx";
+
+import { BoutonFichier, LienFichier } from "./Fichiers.tsx";
 
 /**
  * L'écran de tous les registres : la liste, une fiche, sa saisie. Ce qu'il
@@ -135,6 +139,7 @@ export function Liste({ etat, module, choisi }: { etat: Etat; module: string; ch
   return (
     <>
       <h1>{nomModule}</h1>
+      <Exige entreprise={e} module={module} />
       {onglets.length > 1 && (
         <nav className="pastilles" aria-label={nomModule}>
           {onglets.map(([c, x]) => (
@@ -202,6 +207,7 @@ function Formulaire({ etat, cle, connues = {}, fiche }: { etat: Etat; cle: strin
   const r = registreDe(cle)!;
   const champs = champsOuverts(e, r.champs);
   const [valeurs, definir] = useState(() => valeursDeDepart(champs, e, fiche?.valeurs ?? connues));
+  const [fichiers, definirFichiers] = useState<Fichier[]>([]);
   const { enCours, erreur, lancer } = useAction();
   const retour = fiche ? adresseDe(fiche) : `#${r.module}-liste.${cle}`;
   if (!fiche && !peutCreer(r, e.role)) return <PasOuvert />;
@@ -218,8 +224,21 @@ function Formulaire({ etat, cle, connues = {}, fiche }: { etat: Etat; cle: strin
           const pour = [...new Set([...concernes(r, v), ...(par ? [par.id] : [])])];
           const ficheId = fiche?.id ?? nouvelId();
           if (fiche)
-            await noter("fiche.modifiee", { registre: cle, ficheId, pour, valeurs: v, numero: fiche.numero, statut: fiche.statut });
-          else await noter("fiche.creee", { registre: cle, ficheId, pour, par, valeurs: v });
+            await noter("fiche.modifiee", {
+              registre: cle,
+              ficheId,
+              pour,
+              valeurs: v,
+              numero: fiche.numero,
+              statut: fiche.statut,
+              // Une personne ajoutée maintenant n'a pas reçu ce qui a été joint avant elle.
+              fichiers: fiche.fichiers.map(({ le: _, auteur: __, ...x }) => x),
+            });
+          else
+            await noterTout([
+              { type: "fiche.creee", corps: { registre: cle, ficheId, pour, par, valeurs: v } },
+              ...fichiers.map((x) => ({ type: "fiche.fichier" as const, corps: { registre: cle, ficheId, pour, fichier: x } })),
+            ]);
           location.hash = adresseDe({ id: ficheId, registre: cle });
         });
       }}
@@ -243,6 +262,20 @@ function Formulaire({ etat, cle, connues = {}, fiche }: { etat: Etat; cle: strin
             changer={(x) => definir((avant) => ({ ...avant, [c.cle]: x }))}
           />
         ),
+      )}
+      {!fiche && r.fichiers && (
+        <section className="serre">
+          <h2>Fichiers</h2>
+          {fichiers.map((x) => (
+            <p key={x.id}>{x.nom}</p>
+          ))}
+          <BoutonFichier
+            texte={fichiers.length === 0 ? "Joindre un fichier" : "Joindre un autre fichier"}
+            occupe={enCours}
+            lancer={lancer}
+            recu={(x) => definirFichiers((avant) => [...avant, x])}
+          />
+        </section>
       )}
       <Erreur texte={erreur} />
       <button className="bouton large" disabled={enCours}>
@@ -283,7 +316,17 @@ function UneFiche({ etat, f }: { etat: Etat; f: Fiche }) {
           return (
             <li key={c.cle}>
               <span className="doux">{c.nom}</span>
-              <b>{cible && estOuvert(e, cible) ? <a href={adresseDe(cible)}>{nomDeFiche(cible)}</a> : affiche(c, f.valeurs)}</b>
+              <b>
+                {cible && estOuvert(e, cible) ? (
+                  <a href={adresseDe(cible)}>{nomDeFiche(cible)}</a>
+                ) : c.genre === "lien" ? (
+                  <a href={f.valeurs[c.cle] as string} target="_blank" rel="noreferrer">
+                    Rejoindre
+                  </a>
+                ) : (
+                  affiche(c, f.valeurs)
+                )}
+              </b>
             </li>
           );
         })}
@@ -332,6 +375,7 @@ function UneFiche({ etat, f }: { etat: Etat; f: Fiche }) {
         return null;
       })}
       <Liees etat={etat} f={f} />
+      {(r.photos || r.fichiers) && <Joints f={f} peut={suit} />}
       {r.photos && <Photos f={f} peut={suit} />}
       <Suivi f={f} titre={r.suivi ?? "Suivi"} peut={suit || Boolean(r.tous)} />
       <Erreur texte={erreur} />
@@ -530,7 +574,7 @@ function Accuse({ etat, f }: { etat: Etat; f: Fiche }) {
       {attendus.length > 0 && (
         <details>
           <summary>
-            Accusés de lecture : {attendus.length - manque.length} sur {attendus.length}
+            « {accuse} » : {attendus.length - manque.length} sur {attendus.length}
           </summary>
           <p className="doux">{manque.length === 0 ? "Tout le monde a répondu." : `En attente : ${manque.map((c) => c.nom).join(", ")}`}</p>
         </details>
@@ -664,6 +708,34 @@ function Suivi({ f, titre, peut }: { f: Fiche; titre: string; peut: boolean }) {
           </button>
         </form>
       )}
+    </section>
+  );
+}
+
+function Joints({ f, peut }: { f: Fiche; peut: boolean }) {
+  const { enCours, erreur, lancer } = useAction();
+  if (!peut && f.fichiers.length === 0) return null;
+  const preuve = registreDe(f.registre)!.scelle;
+  return (
+    <section className="serre">
+      <h2>Fichiers{f.fichiers.length > 0 && ` (${f.fichiers.length})`}</h2>
+      {f.fichiers.map((x) => (
+        <div key={x.id}>
+          <LienFichier fichier={x} />
+          {preuve && <p className="doux empreinte">Empreinte SHA-256 : {x.empreinte}</p>}
+        </div>
+      ))}
+      {estScellee(f) && <p className="message bien">Archive scellée : plus personne ne peut la modifier ni l’effacer.</p>}
+      {preuve && !estScellee(f) && <p className="doux">Cette archive se scellera 24 heures après sa création.</p>}
+      {peut && (
+        <BoutonFichier
+          texte="Joindre un fichier"
+          occupe={enCours}
+          lancer={lancer}
+          recu={(fichier) => noter("fiche.fichier", { registre: f.registre, ficheId: f.id, pour: f.pour, fichier })}
+        />
+      )}
+      <Erreur texte={erreur} />
     </section>
   );
 }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { id, libelle, montant, moyen, quelquun, schemaLigne, type Ligne } from "./champs.ts";
 import { corpsEntreprise } from "./metiers/entreprise.ts";
 import { corpsFactures } from "./metiers/factures.ts";
+import { corpsMessagerie } from "./metiers/messagerie.ts";
 import { corpsPaie } from "./metiers/paie.ts";
 import { corpsPresences } from "./metiers/presences.ts";
 import { corpsRegistres } from "./metiers/registres.ts";
@@ -72,12 +73,15 @@ const corps = {
     personne: quelquun.nullable().default(null),
   }),
   "credit.regle": z.object({ client: quelquun, montant: montant.min(1), moyen }),
+  /** Ce qu'un client devait déjà avant Fiessou : une créance, pas une vente. */
+  "credit.repris": z.object({ client: quelquun, montant: montant.min(1) }),
   // Chaque métier apporte ses propres opérations.
   ...corpsEntreprise,
   ...corpsPresences,
   ...corpsPaie,
   ...corpsFactures,
   ...corpsRegistres,
+  ...corpsMessagerie,
   ...corpsRestaurant,
 } as const;
 

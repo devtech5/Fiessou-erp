@@ -38,6 +38,9 @@ export async function rolesDe(base: Lecteur, utilisateurId: string): Promise<Map
   return places;
 }
 
+/** Un collègue, et s'il peut ouvrir Fiessou : on n'écrit pas à qui ne peut pas lire. */
+export type Equipier = Collegue & { ouvert: boolean };
+
 const versCollegue = (f: { personne: typeof personne.$inferSelect; affectation: typeof affectation.$inferSelect }): Collegue => ({
   id: f.personne.id,
   nom: f.personne.nom,
@@ -46,14 +49,14 @@ const versCollegue = (f: { personne: typeof personne.$inferSelect; affectation: 
   payeeIci: f.personne.payeePar === f.affectation.entrepriseId,
 });
 
-export async function lireEquipe(base: Lecteur, entrepriseId: string): Promise<Collegue[]> {
+export async function lireEquipe(base: Lecteur, entrepriseId: string): Promise<Equipier[]> {
   const fiches = await base
     .select({ personne, affectation })
     .from(affectation)
     .innerJoin(personne, eq(personne.id, affectation.personneId))
     .where(eq(affectation.entrepriseId, entrepriseId))
     .orderBy(asc(personne.nom), asc(personne.id));
-  return fiches.map(versCollegue);
+  return fiches.map((f) => ({ ...versCollegue(f), ouvert: f.affectation.acces !== null }));
 }
 
 /** Les comptes des employés qui n'encaissent jamais ici : leurs appareils ne comptent pas dans le partage du stock. */

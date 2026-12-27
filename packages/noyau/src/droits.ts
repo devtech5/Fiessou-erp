@@ -1,5 +1,6 @@
 import { concerne } from "./metiers/entreprise.ts";
 import type { Qui } from "./metiers/extension.ts";
+import { voitMessage } from "./metiers/messagerie.ts";
 import { voitFiche } from "./metiers/registres.ts";
 import type { TypeOperation } from "./operations.ts";
 
@@ -33,7 +34,13 @@ const POUR_SOI: readonly TypeOperation[] = [
   "fiche.lue",
   "fiche.reglee",
   "fiche.photo",
+  "fiche.fichier",
   "fiche.retiree",
+  "message.groupe",
+  "message.envoye",
+  "message.lu",
+  "message.reponse",
+  "message.retire",
 ];
 const VENTE: readonly TypeOperation[] = ["vente", "credit.regle", "client.enregistre"];
 const FACTURES: readonly TypeOperation[] = ["piece.emise", "piece.repondue", "piece.reglee"];
@@ -78,10 +85,12 @@ export const voitTout = (role: Role) => role === "proprietaire" || role === "ger
 
 /** Ce que l'appareil de cette personne a le droit de recevoir. */
 export function peutVoir(qui: Qui, op: { type: string; corps: unknown }): boolean {
+  // Une discussion et une archive personnelle restent fermées, même à la direction.
+  if (op.type.startsWith("message.")) return voitMessage(qui, op.corps);
+  if (op.type.startsWith("fiche.")) return voitFiche(qui, op.corps);
   if (voitTout(qui.role)) return true;
   // Les horaires et la règle des congés servent à tout le monde.
   if (op.type === "reglages.presences") return true;
-  if (op.type.startsWith("fiche.")) return voitFiche(qui, op.corps);
   if (personnel(op.type)) return (qui.role === "gardien" && /^(visite|presence)\./.test(op.type)) || concerne(op, qui.personneId);
   return qui.role === "vendeur" && !/^(depense$|fonds\.|reglages\.|cotisations\.)/.test(op.type);
 }

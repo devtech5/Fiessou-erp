@@ -75,3 +75,22 @@ progress.depasse { accent-color: var(--orange); }
   .a4 tr { break-inside: avoid; }
   .a4 .visas div { min-height: 26mm; }
 }
+.fichier { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 44px; }
+.fichier b { overflow-wrap: anywhere; font-weight: 500; }
+.fichier span { white-space: nowrap; }
+.empreinte { font-size: 13px; overflow-wrap: anywhere; }
+.liste .ligne-message b { white-space: normal; overflow-wrap: anywhere; }
+.liste .fichier { flex: 1 1 100%; }
+.liste .fichier b { white-space: normal; }
+.ligne-message { flex: 1 1 100%; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; min-height: 48px; text-align: left; font: inherit; color: inherit; text-decoration: none; background: none; border: 0; padding: 0; cursor: pointer; }
+.coupe { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.a-lire { justify-self: end; min-width: 26px; text-align: center; border-radius: 999px; padding: 1px 8px; font-size: 14px; font-weight: 700; background: var(--plein); color: var(--sur-plein); }
+.discussion { display: grid; gap: 10px; }
+.discussion .jour { justify-self: center; }
+.bulle { display: grid; gap: 6px; justify-self: start; max-width: min(520px, 88%); border-radius: 16px 16px 16px 4px; background: var(--carte); border: 1px solid var(--trait); padding: 10px 14px; overflow-wrap: anywhere; }
+.bulle.mienne { justify-self: end; border-radius: 16px 16px 4px 16px; background: var(--teinte); }
+.bulle .pied { font-size: 14px; }
+.bulle .pied .lien { font-size: inherit; min-height: 0; padding: 0 4px; }
+.vote { position: relative; overflow: hidden; display: flex; justify-content: space-between; gap: 16px; width: 100%; min-height: 44px; align-items: center; padding: 0 14px; font: inherit; color: inherit; background: var(--fond); border: 1.5px solid var(--champ); border-radius: 12px; cursor: pointer; }
+.vote[aria-pressed="true"] { border-color: var(--action); font-weight: 600; }
+.vote i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--action); }

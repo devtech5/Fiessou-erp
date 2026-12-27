@@ -36,6 +36,9 @@ entreprise inventée et affiche ses accès. Arrêtez le serveur avant.
 - Les modules de base sont dans `packages/noyau/src/modules.ts`. Un métier y ajoute les siens et lit les mêmes fiches (clients, personnel, articles).
 - Module Entreprise : l'employé demande de l'argent, la direction valide, la comptable paie, et le paiement devient une dépense. Le serveur n'accepte qu'une décision et qu'un paiement par demande. Un employé ne reçoit que ce qui le concerne.
 - Ce module s'ouvre pour un bureau dès deux personnes, et pour toute activité de plus de dix. Services et visiteurs : au-delà de dix seulement.
+- Messagerie : un message ne part qu’à ses participants. Le propriétaire lui-même ne lit pas les discussions où il n’est pas.
+- Fichiers joints : 10 Mo au plus, gardés dans la base du serveur (table `fichier`, 500 Mo par entreprise) et sauvegardés avec elle. Le journal n’en garde que le nom et l’empreinte. Un fichier s’ouvre seulement si la fiche ou le message qui le porte est visible, et demande Internet.
+- Pas encore reliés : boîte mail, vidéo de Meeting, images des caméras, envoi automatique WhatsApp. Le champ `exige` d’un module dit ce qui manque, et l’écran l’affiche.
 - Module Restaurant : la salle, la cuisine et le menu s'ouvrent pour un restaurant et pour un hôtel. Un plat est un article, avec une photo légère gardée dans le journal. Un paiement solde des lignes de commande, une par une si chacun paie sa part. Seul le gérant ou le propriétaire annule un plat commandé.
 - Une réservation occupe sa table deux heures. « En retard » se calcule et ne se note pas. Deux appareils sans Internet peuvent promettre la même table : l'écran le signale.
 - Chaque entreprise a son logo, son slogan et une ou deux couleurs. `packages/noyau/src/marque.ts` en déduit toute l'interface en gardant les textes lisibles : un écran n'utilise que les variables de `style.css`, jamais une couleur en dur.

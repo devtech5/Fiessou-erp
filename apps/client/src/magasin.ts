@@ -1,11 +1,15 @@
 import { useSyncExternalStore } from "react";
 
 import {
+  FICHIER_MAX,
   MOTIF_AVANCE,
+  nouvelId,
   synchroniser,
+  typeDeFichier,
   type Compte,
   type Corps,
   type Etat,
+  type Fichier,
   type FiltreJournal,
   type Moyen,
   type Personne,
@@ -207,6 +211,19 @@ export async function noterTout(operations: Parameters<DepotDistant["ajouterTout
   await rafraichir();
   void synchroMaintenant();
 }
+
+/** Envoie le fichier au serveur. Il se rattache ensuite à une fiche ou à un message. */
+export async function deposerFichier(fichier: File): Promise<Fichier> {
+  if (!typeDeFichier(fichier.name)) throw new Error("Ce format n’est pas accepté. Envoyez un PDF, une image, un document ou un tableur.");
+  if (fichier.size > FICHIER_MAX) throw new Error("Ce fichier dépasse 10 Mo.");
+  if (fichier.size === 0) throw new Error("Ce fichier est vide.");
+  try {
+    return await api.deposer(vue.courante!, nouvelId(), fichier);
+  } catch (e) {
+    throw e instanceof HorsLigne ? new Error("Un fichier ne s’envoie qu’avec Internet. Réessayez une fois connecté.") : e;
+  }
+}
+export const adresseFichier = (id: string) => api.adresseFichier(vue.courante!, id);
 
 export const lireJournal = (filtre: FiltreJournal) => depotCourant().journal(filtre);
 

@@ -3,12 +3,17 @@ import { BUREAUX, type Entreprise } from "@fiessou/noyau";
 import { BUREAU, GESTION, PATRON, TOUS, VENTE, type Ecran, type Ecrans } from "../ecran.ts";
 import { AccueilComptable, AccueilDirection, AccueilEmploye, AccueilGardien } from "./Accueil.tsx";
 import { Avances } from "./Avances.tsx";
+import { BoiteMail } from "./BoiteMail.tsx";
 import { Calculs } from "./Calculs.tsx";
 import { Caisse } from "./Caisse.tsx";
 import { Conges } from "./Conges.tsx";
+import { Demarrage } from "./Demarrage.tsx";
 import { DemandeSeule, Demandes } from "./Demandes.tsx";
 import "./entreprise.css";
 import { Factures, PieceSeule } from "./Factures.tsx";
+import { Fichiers } from "./Fichiers.tsx";
+import { Messagerie } from "./Messagerie.tsx";
+import { MessagesGroupes } from "./MessagesGroupes.tsx";
 import { BulletinSeul, ContratSeul, Paie } from "./Paie.tsx";
 import { Donnees, Guide, Journal, Rapports } from "./Pilotage.tsx";
 import { Planning } from "./Planning.tsx";
@@ -19,6 +24,11 @@ import { Visiteurs } from "./Visiteurs.tsx";
 export const ECRANS_ENTREPRISE: Ecrans = {
   // Le module dit déjà qui l'ouvre ; l'écran le vérifie avant d'afficher.
   ...Object.fromEntries(MODULES_REGISTRES.map((m) => [m, { ecran: ecranRegistre(m), roles: TOUS }])),
+  fichiers: { ecran: Fichiers, roles: BUREAU },
+  messagerie: { ecran: Messagerie, roles: TOUS },
+  messages_groupes: { ecran: MessagesGroupes, roles: VENTE },
+  boite_mail: { ecran: BoiteMail, roles: TOUS },
+  demarrage: { ecran: Demarrage, roles: GESTION },
   planning: { ecran: Planning, roles: TOUS },
   calculs: { ecran: Calculs, roles: TOUS },
   guide: { ecran: Guide, roles: TOUS },

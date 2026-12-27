@@ -1,8 +1,43 @@
-import { concernes, jourDe, nouvelId, registreDe, type Corps, type Moyen, type Valeurs } from "@fiessou/noyau";
+import {
+  CLE_DIRECTION,
+  cleDiscussion,
+  concernes,
+  jourDe,
+  nouvelId,
+  registreDe,
+  type Contenu,
+  type Corps,
+  type Fichier,
+  type Membre,
+  type Moyen,
+  type Valeurs,
+} from "@fiessou/noyau";
 
 import type { Appel, Plateau } from "./plateau.ts";
 
 const JOUR = 86_400_000;
+
+/** Un PDF d'une page, écrit à la main : une pièce jointe d'exemple qui s'ouvre vraiment. */
+function pdf(titre: string, ...lignes: string[]): Uint8Array {
+  const texte = (t: string) => t.replace(/[()\\]/g, "\\$&").replaceAll("’", "'");
+  const page = `BT /F1 20 Tf 60 770 Td (${texte(titre)}) Tj /F1 12 Tf ${lignes.map((l) => `0 -26 Td (${texte(l)}) Tj`).join(" ")} ET`;
+  const objets = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${page.length} >>\nstream\n${page}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+  ];
+  let fichier = "%PDF-1.4\n";
+  const places = objets.map((o, i) => {
+    const place = fichier.length;
+    fichier += `${i + 1} 0 obj\n${o}\nendobj\n`;
+    return `${String(place).padStart(10, "0")} 00000 n \n`;
+  });
+  const debut = fichier.length;
+  fichier += `xref\n0 6\n0000000000 65535 f \n${places.join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${debut}\n%%EOF`;
+  return Buffer.from(fichier, "latin1");
+}
 type Quelquun = { id: string; nom: string };
 
 /** Projets, tâches, missions, achats, véhicules, courrier : de quoi remplir chaque registre d'une entreprise inventée. */
@@ -449,5 +484,77 @@ export async function semerRegistres(s: {
     3,
     [],
     "Mariam",
+  );
+
+  // Fichiers : un dossier partagé, une archive scellée, une réunion, des caméras.
+  const deposer = (qui: Appel, nom: string, contenu: Uint8Array) =>
+    qui(`/entreprises/${s.entreprise}/fichiers/${nouvelId()}?nom=${encodeURIComponent(nom)}`, contenu, "PUT") as Promise<Fichier>;
+  const joindre = async (f: Fiche, nom: string, contenu: Uint8Array, ilYA: number) =>
+    s.plateau.noter(s.entreprise, s.directrice, [
+      { type: "fiche.fichier", corps: { ...f.lien, fichier: await deposer(s.directrice, nom, contenu) }, ilYA },
+    ]);
+  const modeles = await fiche(
+    "dossiers_partages",
+    { nom: "Modèles de l’entreprise", membres: [de("Mariam"), de("Clarisse"), de("Nadège")], description: "Les modèles à jour." },
+    15,
+  );
+  await joindre(modeles, "Modèle de compte rendu.pdf", pdf("Compte rendu de visite", "Date :", "Client :", "Travaux faits :"), 15);
+  const archive = await fiche("archives", { titre: "Statuts de la société", rubrique: "Juridique" }, 20);
+  await joindre(archive, "Statuts.pdf", pdf("Statuts", "Lagune Services, entreprise d’exemple"), 20);
+  await fiche(
+    "reunions",
+    {
+      titre: "Point de la semaine",
+      date: dans(1),
+      heure: "09:00",
+      duree: "min60",
+      participants: [de("Awa"), de("Nadège"), de("Issa"), de("Serge")],
+      lieu: "Salle de réunion",
+      ordre: "Chantier Les Manguiers\nTrésorerie\nPlanning des véhicules",
+    },
+    1,
+  );
+  const siege = await fiche("sites_cameras", { nom: "Siège", nature: "bureau", adresse: "Cocody, Abidjan", marque: "hikvision" }, 20);
+  await fiche("cameras", { nom: "Entrée principale", site: siege.ref, canal: 1, emplacement: "Portail" }, 20);
+  await fiche("cameras", { nom: "Parking", site: siege.ref, canal: 2, emplacement: "Cour" }, 20, ["panne"]);
+
+  // Messagerie : une discussion à deux et un groupe.
+  const direction: Membre = { cle: CLE_DIRECTION, nom: "La direction" };
+  const membre = (prenom: string): Membre => ({ cle: de(prenom).id, nom: de(prenom).nom });
+  const ecrire = (auteur: Membre, conversation: string, membres: Membre[], contenu: Contenu, ilYA: number) =>
+    s.plateau.noter(s.entreprise, s.equipe.find((p) => p.id === auteur.cle)?.appel ?? s.directrice, [
+      {
+        type: "message.envoye",
+        corps: { conversation, membres, pour: membres.map((m) => m.cle), de: auteur.cle, contenu, fichier: null },
+        ilYA,
+      },
+    ]);
+  const texte = (t: string): Contenu => ({ genre: "texte", texte: t });
+  const issa = membre("Issa");
+  const duo = cleDiscussion(direction.cle, issa.cle);
+  await ecrire(direction, duo, [direction, issa], texte("Bonjour Issa, où en est la pose aux Manguiers ?"), 0.12);
+  await ecrire(issa, duo, [direction, issa], texte("Bonjour Madame. Deux appareils sur trois sont posés."), 0.1);
+  const chantier = [direction, issa, membre("Serge"), membre("Mariam")];
+  const conversation = nouvelId();
+  await s.plateau.noter(s.entreprise, s.directrice, [
+    {
+      type: "message.groupe",
+      corps: {
+        conversation,
+        nom: "Chantier Les Manguiers",
+        membres: chantier,
+        pour: chantier.map((m) => m.cle),
+        de: direction.cle,
+      },
+      ilYA: 2,
+    },
+  ]);
+  await ecrire(chantier[2]!, conversation, chantier, texte("Le véhicule est prêt pour demain."), 0.9);
+  await ecrire(
+    direction,
+    conversation,
+    chantier,
+    { genre: "sondage", question: "Quelle heure pour le départ ?", options: ["7 h", "8 h"], multiple: false },
+    0.2,
   );
 }

@@ -1,4 +1,4 @@
-import type { Compte, Enseigne, Envoi, Metier, Personne, Reglages, Reponse, Taille } from "@fiessou/noyau";
+import type { Compte, Enseigne, Envoi, Fichier, Metier, Personne, Reglages, Reponse, Taille } from "@fiessou/noyau";
 
 /** Vide sur le web : même adresse que la page. Les versions installées donneront l'adresse du serveur. */
 const SERVEUR: string = import.meta.env.VITE_SERVEUR ?? "";
@@ -36,17 +36,19 @@ const MESSAGES: Record<string, string> = {
   PASSWORD_TOO_SHORT: "Le mot de passe doit avoir au moins 8 caractères.",
 };
 
-async function appeler<T>(chemin: string, corps?: unknown, method = corps === undefined ? "GET" : "POST"): Promise<T> {
+const appeler = <T>(chemin: string, corps?: unknown, method = corps === undefined ? "GET" : "POST") =>
+  demander<T>(chemin, {
+    method,
+    headers: { "content-type": "application/json" },
+    body: corps === undefined ? undefined : JSON.stringify(corps),
+    signal: AbortSignal.timeout(20_000),
+  });
+
+async function demander<T>(chemin: string, requete: RequestInit): Promise<T> {
   let reponse: Response;
   let contenu: { message?: string; code?: string };
   try {
-    reponse = await fetch(`${SERVEUR}/api${chemin}`, {
-      method,
-      credentials: "include",
-      headers: { "content-type": "application/json" },
-      body: corps === undefined ? undefined : JSON.stringify(corps),
-      signal: AbortSignal.timeout(20_000),
-    });
+    reponse = await fetch(`${SERVEUR}/api${chemin}`, { ...requete, credentials: "include" });
     // Un portail Wi-Fi ou un proxy répond parfois une page à la place du serveur.
     contenu = await reponse.json();
   } catch {
@@ -92,6 +94,15 @@ export const api = {
   enregistrerPersonne: ({ id, ...fiche }: Personne) => appeler<Compte>(`/personnel/${id}`, fiche, "PUT"),
   regler: (id: string, reglages: Reglages) => appeler<Compte>(`/entreprises/${id}`, reglages, "PATCH"),
   synchro: (id: string, envoi: Envoi) => appeler<Reponse>(`/entreprises/${id}/synchro`, envoi),
+  /** Un fichier de 10 Mo passe en quelques minutes sur un réseau lent. */
+  deposer: (id: string, fichier: string, contenu: File) =>
+    demander<Fichier>(`/entreprises/${id}/fichiers/${fichier}?nom=${encodeURIComponent(contenu.name)}`, {
+      method: "PUT",
+      headers: { "content-type": "application/octet-stream" },
+      body: contenu,
+      signal: AbortSignal.timeout(300_000),
+    }),
+  adresseFichier: (id: string, fichier: string) => `${SERVEUR}/api/entreprises/${id}/fichiers/${fichier}`,
   /** Seulement sur l'adresse de démonstration. */
   demo: {
     code: (code: string) => appeler("/demo/code", { code }),

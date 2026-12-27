@@ -4,6 +4,7 @@ import { avecDemandes, libelleDemande, lireAvance, lireBureau, MOTIF_AVANCE, typ
 import type { Passee, Qui } from "./metiers/extension.ts";
 import { avecFactures, lirePieces, type Piece } from "./metiers/factures.ts";
 import { EXTENSIONS } from "./metiers/index.ts";
+import { lireConversations, type Conversation } from "./metiers/messagerie.ts";
 import { lirePaie, ORGANISMES, type Paie } from "./metiers/paie.ts";
 import { lireFiches, type Fiche } from "./metiers/registres.ts";
 import { lireRh, type Rh } from "./metiers/presences.ts";
@@ -81,6 +82,8 @@ export interface Etat {
   pieces: Piece[];
   /** Projets, tâches, véhicules, courrier : tout ce qui se tient en registre. */
   fiches: Fiche[];
+  /** Discussions et groupes de cette personne, la plus récente d'abord. */
+  conversations: Conversation[];
   /** Null si l'activité n'a pas de restaurant. */
   restaurant: EtatRestaurant | null;
   attente: number;
@@ -91,7 +94,7 @@ export interface Etat {
 }
 
 /** À augmenter quand une table déduite change : elle est alors refaite depuis le journal. */
-const VERSION = 9;
+const VERSION = 10;
 const DEDUITES = ["article", "stock", "client", "ecriture", ...EXTENSIONS.flatMap((x) => Object.keys(x.tables))];
 
 const TABLES = [
@@ -195,8 +198,10 @@ export class Depot {
     for (const l of await this.base.lire<LigneOperation>(`SELECT id, type, corps, faite_le FROM operation WHERE appareil_id <> ?`, [ici]))
       if (!peutVoir(apres, { type: l.type, corps: JSON.parse(l.corps) }))
         await this.base.ecrire(`DELETE FROM operation WHERE id = ?`, [l.id]);
-    // Qui voyait tout a déjà reçu tout ce qui lui reste permis.
-    if (!voitTout(avant.role)) await this.ecrireMeta("rang", "0");
+    // Ce qui était caché jusqu'ici est redemandé ; ce qui est déjà là ne compte pas deux fois.
+    // Un bureau qui descend de rôle avait déjà tout reçu.
+    const dejaTout = voitTout(avant.role) && apres.role !== "proprietaire" && (avant.moi?.id ?? null) === apres.personneId;
+    if (!dejaTout) await this.ecrireMeta("rang", "0");
     await this.reconstruire();
   }
 
@@ -434,6 +439,11 @@ export class Depot {
       case "fiche.reglee":
         await ecrire("depense", op.corps.libelle, op.corps.montant, MOYENS[op.corps.moyen], { motif: op.corps.motif });
         break;
+      case "credit.repris":
+        await ecrire("credit", `Solde antérieur de ${op.corps.client.nom}`, op.corps.montant, "Repris à l’ouverture", {
+          client: op.corps.client,
+        });
+        break;
       case "credit.regle":
         await ecrire("reglement", `Payé par ${op.corps.client.nom}`, op.corps.montant, MOYENS[op.corps.moyen], { client: op.corps.client });
         break;
@@ -637,6 +647,7 @@ export class Depot {
         paie: entreprise && avecDemandes(entreprise) ? await lirePaie(this.base) : null,
         pieces: entreprise && avecFactures(entreprise) ? await lirePieces(this.base) : [],
         fiches: entreprise && avecDemandes(entreprise) ? await lireFiches(this.base) : [],
+        conversations: entreprise && avecDemandes(entreprise) ? await lireConversations(this.base, quiEst(entreprise)) : [],
         restaurant: entreprise && aRestaurant(entreprise) ? await lireRestaurant(this.base, jourDe(debutJour), debutJour) : null,
         attente: await this.compterAttente(),
         refus: await this.base.lire<{ id: string; raison: string }>(`SELECT id, refus AS raison FROM operation WHERE refus IS NOT NULL`),

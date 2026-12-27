@@ -32,7 +32,7 @@ export async function societe(app: Application) {
     const synchroSienne = () => synchroniser(sien, envoyer);
     await synchroSienne();
     const compte = async () => (await (await n.appeler("/compte")).json()) as Compte;
-    return { moi: { id: personneId, nom }, depot: sien, synchro: synchroSienne, envoyer, compte };
+    return { moi: { id: personneId, nom }, appeler: n.appeler, depot: sien, synchro: synchroSienne, envoyer, compte };
   };
   return { id, patron, depot, synchro, embaucher };
 }
