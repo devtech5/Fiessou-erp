@@ -1,18 +1,30 @@
-import type { Entreprise } from "@fiessou/noyau";
+import { BUREAUX, type Entreprise } from "@fiessou/noyau";
 
 import { BUREAU, GESTION, PATRON, TOUS, VENTE, type Ecran, type Ecrans } from "../ecran.ts";
 import { AccueilComptable, AccueilDirection, AccueilEmploye, AccueilGardien } from "./Accueil.tsx";
 import { Avances } from "./Avances.tsx";
+import { Calculs } from "./Calculs.tsx";
 import { Caisse } from "./Caisse.tsx";
 import { Conges } from "./Conges.tsx";
 import { DemandeSeule, Demandes } from "./Demandes.tsx";
 import "./entreprise.css";
 import { Factures, PieceSeule } from "./Factures.tsx";
 import { BulletinSeul, ContratSeul, Paie } from "./Paie.tsx";
+import { Donnees, Guide, Journal, Rapports } from "./Pilotage.tsx";
+import { Planning } from "./Planning.tsx";
 import { Presences } from "./Presences.tsx";
+import { ecranRegistre, MODULES_REGISTRES } from "./Registre.tsx";
 import { Visiteurs } from "./Visiteurs.tsx";
 
 export const ECRANS_ENTREPRISE: Ecrans = {
+  // Le module dit déjà qui l'ouvre ; l'écran le vérifie avant d'afficher.
+  ...Object.fromEntries(MODULES_REGISTRES.map((m) => [m, { ecran: ecranRegistre(m), roles: TOUS }])),
+  planning: { ecran: Planning, roles: TOUS },
+  calculs: { ecran: Calculs, roles: TOUS },
+  guide: { ecran: Guide, roles: TOUS },
+  rapports: { ecran: Rapports, roles: BUREAU },
+  journal: { ecran: Journal, roles: GESTION },
+  donnees: { ecran: Donnees, roles: PATRON },
   demandes: { ecran: Demandes, roles: TOUS },
   demande: { ecran: DemandeSeule, roles: TOUS, module: "demandes" },
   caisse: { ecran: Caisse, roles: BUREAU },
@@ -35,6 +47,6 @@ export function accueilPour(e: Entreprise): Ecran["ecran"] | null {
   if (e.role === "comptable") return AccueilComptable;
   if (e.role === "employe") return AccueilEmploye;
   if (e.role === "gardien") return AccueilGardien;
-  const sansComptoir = e.metier === "bureau" || e.metier === "medical" || e.metier === "transport";
+  const sansComptoir = BUREAUX.includes(e.metier) || e.metier === "medical" || e.metier === "transport";
   return e.role !== "vendeur" && sansComptoir && e.taille !== "solo" ? AccueilDirection : null;
 }

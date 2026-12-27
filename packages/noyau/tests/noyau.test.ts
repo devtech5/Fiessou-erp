@@ -154,13 +154,10 @@ describe("module Entreprise", () => {
     expect(cles({ metier: "bureau", taille: "equipe" })).toContain("demandes");
     expect(cles({ metier: "bureau", taille: "equipe" })).not.toContain("visiteurs");
     expect(cles({ metier: "bureau", taille: "entreprise" })).toContain("visiteurs");
-    expect(cles({ metier: "bureau", taille: "entreprise", role: "employe" })).toEqual([
-      "demandes",
-      "presences",
-      "conges",
-      "paie",
-      "parametres",
-    ]);
+    // Un petit bureau garde un menu court ; un employé ne voit ni achats, ni trésorerie, ni contrats.
+    const employe = cles({ metier: "bureau", taille: "entreprise", role: "employe" });
+    expect(employe).toEqual(expect.arrayContaining(["demandes", "presences", "conges", "paie", "taches", "courrier", "parametres"]));
+    for (const cle of ["achats", "caisse", "contrats", "personnel", "rapports", "journal"]) expect(employe).not.toContain(cle);
     expect(accesPour({ metier: "boutique", taille: "equipe" })).toEqual(["vendeur", "gerant"]);
   });
 });

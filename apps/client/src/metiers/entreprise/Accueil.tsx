@@ -1,9 +1,12 @@
-import { formaterF, modulesPour, type Bureau, type Etat } from "@fiessou/noyau";
+import { alerteDe, formaterF, modulesPour, registreDe, statutDe, type Bureau, type Etat } from "@fiessou/noyau";
 
+import { ListeModules } from "../../ecrans/Modules.tsx";
 import type { PropsEcran } from "../../outils.tsx";
 import { departNote } from "./Caisse.tsx";
-import { enCours, peutDecider, peutPayer, pluriel, somme } from "./commun.tsx";
+import { aujourdhui, enCours, peutDecider, peutPayer, pluriel, somme } from "./commun.tsx";
 import { ListeDemandes } from "./Demandes.tsx";
+import { MonTravail } from "./Planning.tsx";
+import { MODULES_REGISTRES } from "./Registre.tsx";
 import { Arrivee, MonAvance, SurPlace, VisiteurAttend } from "./Visiteurs.tsx";
 
 const Bonjour = ({ etat, vue }: PropsEcran) => {
@@ -45,17 +48,9 @@ function Argent({ bureau }: { bureau: Bureau }) {
   );
 }
 
-/** Les autres services, en plus petit : l'essentiel est au-dessus. */
+/** Les autres modules, rangés par groupe quand ils sont nombreux. */
 const Modules = ({ etat, sauf }: { etat: Etat; sauf: string[] }) => (
-  <nav className="gros" aria-label="Modules">
-    {modulesPour(etat.entreprise!)
-      .filter((m) => !sauf.includes(m.cle))
-      .map((m) => (
-        <a key={m.cle} href={`#${m.cle}`} className="module">
-          <strong>{m.nom}</strong>
-        </a>
-      ))}
-  </nav>
+  <ListeModules modules={modulesPour(etat.entreprise!).filter((m) => !sauf.includes(m.cle))} resume={resumesEntreprise(etat)} />
 );
 
 /** Le directeur voit d'abord ce qui attend sa décision, puis où est l'argent. */
@@ -167,6 +162,7 @@ export function AccueilEmploye({ etat, vue }: PropsEcran) {
       <a className="bouton large" href="#demandes-nouvelle">
         Demander un bon de caisse
       </a>
+      <MonTravail etat={etat} />
       <MonAvance bureau={bureau} entreprise={e} />
       <section className="pile">
         <h2>Mes bons de caisse</h2>
@@ -177,7 +173,10 @@ export function AccueilEmploye({ etat, vue }: PropsEcran) {
           vide="Vos bons de caisse s’afficheront ici."
         />
       </section>
-      <a href="#parametres">Paramètres et déconnexion</a>
+      <section className="pile petit-ecran">
+        <h2>Modules</h2>
+        <Modules etat={etat} sauf={["demandes"]} />
+      </section>
     </>
   );
 }
@@ -196,13 +195,28 @@ export function AccueilGardien({ etat, vue }: PropsEcran) {
 }
 
 /** Les chiffres montrés sur l'accueil commun, sous le nom de chaque module. */
-export function resumesEntreprise(b: Bureau): Record<string, string> {
+export function resumesEntreprise(etat: Etat): Record<string, string> {
+  const b = etat.bureau;
+  if (!b) return {};
   const ouvertes = b.demandes.filter(enCours).length;
   const presents = b.visites.filter((v) => v.depart === null).length;
   return {
+    ...resumesRegistres(etat),
     demandes: ouvertes > 0 ? `${ouvertes} en cours` : "Aucun en cours",
     caisse: departNote(b) ? formaterF(somme(b.soldes)) : "Caisses et banques",
     avances: b.avances.length > 0 ? pluriel(b.avances.length, "personne") : "Aucune en cours",
     visiteurs: `${presents} sur place`,
   };
+}
+
+/** Pour chaque module tenu en registres : ce qui presse, sinon ce qui est en cours. */
+function resumesRegistres({ fiches }: Etat): Record<string, string> {
+  const resumes: Record<string, string> = {};
+  for (const module of MODULES_REGISTRES) {
+    const siennes = fiches.filter((f) => registreDe(f.registre)!.module === module && !statutDe(f)?.clos);
+    const pressees = siennes.filter((f) => alerteDe(f, aujourdhui()) !== null).length;
+    if (pressees > 0) resumes[module] = `${pluriel(pressees, "échéance")} à surveiller`;
+    else if (siennes.length > 0) resumes[module] = pluriel(siennes.length, "fiche");
+  }
+  return resumes;
 }

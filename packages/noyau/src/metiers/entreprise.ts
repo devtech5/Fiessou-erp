@@ -3,7 +3,7 @@ import { z } from "zod";
 import { id, libelle, montant, MOYENS, moyen, quelquun, type Moyen } from "../champs.ts";
 import type { Base } from "../depot.ts";
 import type { Acces } from "../droits.ts";
-import type { Entreprise } from "../profil.ts";
+import type { Entreprise, Metier } from "../profil.ts";
 import { completer, DIRECTION, type Extension, type Qui } from "./extension.ts";
 
 /**
@@ -13,9 +13,11 @@ import { completer, DIRECTION, type Extension, type Qui } from "./extension.ts";
  * une dépense dans la comptabilité commune : rien n'est ressaisi.
  */
 
+/** Les activités qui vendent un travail ou un projet, plus qu’un article au comptoir. */
+export const BUREAUX: readonly Metier[] = ["bureau", "construction", "communication", "distribution"];
 /** Dès deux personnes pour un bureau. Un petit commerce ne voit rien de tout cela. */
 export const avecDemandes = (e: Pick<Entreprise, "taille" | "metier">) =>
-  e.taille === "entreprise" || (e.taille === "equipe" && e.metier === "bureau");
+  e.taille === "entreprise" || (e.taille === "equipe" && BUREAUX.includes(e.metier));
 /** Services et visiteurs : seulement au-delà de dix personnes. */
 export const grandeEntreprise = (e: Pick<Entreprise, "taille">) => e.taille === "entreprise";
 
@@ -47,6 +49,8 @@ export const corpsEntreprise = {
     montant: montant.min(1),
     demandeur: quelquun,
     service: z.string().max(80).nullable().default(null),
+    /** Le projet qui supporte la dépense. */
+    projet: quelquun.nullable().default(null),
     /** Donné par l'appareil, même sans réseau. */
     numero: z.string().max(20).nullable().default(null),
   }),
@@ -93,7 +97,7 @@ async function appliquer(base: Base, op: { type: string }): Promise<void> {
   if (!estEntreprise(op)) return;
   switch (op.type) {
     case "demande.faite": {
-      const { demandeId, demandeur, genre, motif, detail, montant, service, numero } = op.corps;
+      const { demandeId, demandeur, genre, motif, detail, montant, service, numero, projet } = op.corps;
       return completer(base, "demande", demandeId, {
         numero,
         genre,
@@ -103,6 +107,7 @@ async function appliquer(base: Base, op: { type: string }): Promise<void> {
         demandeur_id: demandeur.id,
         demandeur: demandeur.nom,
         service,
+        projet: projet && JSON.stringify(projet),
         le: op.faiteLe,
       });
     }
@@ -154,7 +159,7 @@ async function appliquer(base: Base, op: { type: string }): Promise<void> {
 export const extensionEntreprise: Extension = {
   tables: {
     demande: `id TEXT PRIMARY KEY, numero TEXT, genre TEXT, motif TEXT, detail TEXT, montant INTEGER, demandeur_id TEXT, demandeur TEXT,
-      service TEXT, le INTEGER, accord INTEGER, raison TEXT, decision_op TEXT, annulee INTEGER NOT NULL DEFAULT 0,
+      service TEXT, projet TEXT, le INTEGER, accord INTEGER, raison TEXT, decision_op TEXT, annulee INTEGER NOT NULL DEFAULT 0,
       payee_le INTEGER, payee_op TEXT, moyen TEXT`,
     retenue: `id TEXT PRIMARY KEY, personne_id TEXT NOT NULL, personne TEXT NOT NULL, montant INTEGER NOT NULL, le INTEGER NOT NULL`,
     fonds: `id TEXT PRIMARY KEY, de TEXT, vers TEXT, montant INTEGER NOT NULL, motif TEXT NOT NULL, le INTEGER NOT NULL`,
@@ -231,6 +236,7 @@ export interface Demande {
   montant: number;
   demandeur: { id: string; nom: string };
   service: string | null;
+  projet: { id: string; nom: string } | null;
   le: number;
   statut: Statut;
   raison: string | null;
@@ -266,9 +272,15 @@ const AVANCES = `SELECT demandeur_id AS id, demandeur AS nom, montant, payee_le 
 
 export async function lireBureau(base: Base, debutMois: number): Promise<Bureau> {
   const demandes = await base.lire<
-    Omit<Demande, "demandeur" | "statut"> & { demandeur_id: string; demandeur: string; accord: number | null; annulee: number }
+    Omit<Demande, "demandeur" | "statut" | "projet"> & {
+      demandeur_id: string;
+      demandeur: string;
+      projet: string | null;
+      accord: number | null;
+      annulee: number;
+    }
   >(
-    `SELECT d.id, d.numero, d.genre, d.motif, d.detail, d.montant, d.demandeur_id, d.demandeur, d.service, d.le, d.raison, d.accord,
+    `SELECT d.id, d.numero, d.genre, d.motif, d.detail, d.montant, d.demandeur_id, d.demandeur, d.service, d.projet, d.le, d.raison, d.accord,
             d.annulee, d.payee_le AS payeeLe, d.moyen, o.auteur AS decideePar, p.auteur AS payeePar
      FROM demande d LEFT JOIN operation o ON o.id = d.decision_op LEFT JOIN operation p ON p.id = d.payee_op
      WHERE d.montant IS NOT NULL
@@ -290,8 +302,9 @@ export async function lireBureau(base: Base, debutMois: number): Promise<Bureau>
     ).map((s) => [s.nom, s.montant]),
   );
   return {
-    demandes: demandes.map(({ demandeur_id, demandeur, accord, annulee, ...d }) => ({
+    demandes: demandes.map(({ demandeur_id, demandeur, projet, accord, annulee, ...d }) => ({
       ...d,
+      projet: projet ? (JSON.parse(projet) as Demande["projet"]) : null,
       demandeur: { id: demandeur_id, nom: demandeur },
       statut: annulee ? "annulee" : d.payeeLe !== null ? "payee" : accord === null ? "attente" : accord ? "validee" : "refusee",
     })),

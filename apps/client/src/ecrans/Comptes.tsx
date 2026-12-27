@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { bilan, formaterF, versCsv, type Ecriture } from "@fiessou/noyau";
 
 import { lireJournal } from "../magasin.ts";
-import { date, heure, type PropsEcran } from "../outils.tsx";
+import { date, heure, telechargerCsv, type PropsEcran } from "../outils.tsx";
 
 const UNITES = { jour: "Jour", semaine: "Semaine", mois: "Mois" } as const;
 type Unite = keyof typeof UNITES;
@@ -39,12 +39,8 @@ export function Comptes({ etat }: PropsEcran) {
   const b = bilan(ecritures ?? []);
   const du = etat.clients.reduce((s, c) => s + c.du, 0);
   const telecharger = () => {
-    const lien = document.createElement("a");
-    lien.href = URL.createObjectURL(new Blob([versCsv(ecritures!)], { type: "text/csv" }));
     const jour = `${debut.getFullYear()}-${String(debut.getMonth() + 1).padStart(2, "0")}-${String(debut.getDate()).padStart(2, "0")}`;
-    lien.download = `comptes-${unite}-${jour}.csv`;
-    lien.click();
-    setTimeout(() => URL.revokeObjectURL(lien.href), 10_000);
+    telechargerCsv(`comptes-${unite}-${jour}`, versCsv(ecritures!));
   };
   return (
     <>

@@ -36,6 +36,31 @@ select, textarea { font: inherit; color: inherit; width: 100%; min-height: 50px;
 .tableau :is(th, td) { padding: 10px 8px; text-align: right; border-bottom: 1px solid var(--trait); }
 .tableau :is(th, td):first-child { text-align: left; }
 .tableau th { font-size: 14px; color: var(--doux); font-weight: 600; }
+.pastilles { display: flex; gap: 8px; flex-wrap: wrap; }
+.pastilles :is(a, button) { min-height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border: 1.5px solid var(--champ); border-radius: 999px; background: none; color: inherit; text-decoration: none; font-weight: 500; }
+.pastilles :is([aria-current="page"], [aria-pressed="true"]) { background: var(--plein); border-color: var(--plein); color: var(--sur-plein); }
+.etats { display: flex; gap: 8px; flex-wrap: wrap; }
+.gestes-fiche { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.somme.carte li b { white-space: normal; text-align: right; }
+.texte-long { white-space: pre-line; overflow-wrap: anywhere; }
+fieldset.serre { border: 0; padding: 0; margin: 0; min-width: 0; }
+.serre legend { font-weight: 500; }
+textarea { padding-block: 12px; resize: vertical; }
+progress { width: 100%; height: 10px; accent-color: var(--action); }
+progress.depasse { accent-color: var(--orange); }
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.photos img { width: 100%; border-radius: 12px; }
+.semaine { display: grid; gap: 20px; }
+.semaine h2::first-letter { text-transform: uppercase; }
+.semaine .ce-jour h2 { color: var(--action); }
+.guide { display: grid; gap: 16px; margin: 0; }
+.guide dt { font-weight: 600; }
+.guide dd { margin: 2px 0 0; }
+.saisie-calcul { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: end; }
+.resultat table { width: 100%; border-collapse: collapse; }
+.resultat td { padding: 8px 0; border-bottom: 1px solid var(--trait); }
+.resultat td + td { text-align: right; font-weight: 700; }
+.resultat tr:last-child td { border: 0; }
 @page a4 { size: A4; margin: 16mm; }
 @media print {
   .papier.a4 { page: a4; max-width: none; gap: 6mm; font-size: 13px; }

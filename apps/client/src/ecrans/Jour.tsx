@@ -76,7 +76,7 @@ function resumes({ etat, vue }: PropsEcran): Record<string, string> {
   const articles = new Set(etat.articles.map((a) => a.modeleId ?? a.id)).size;
   return {
     // Les métiers donnent leurs propres chiffres.
-    ...(etat.bureau ? resumesEntreprise(etat.bureau) : {}),
+    ...resumesEntreprise(etat),
     ...(etat.restaurant ? resumesRestaurant(etat.restaurant) : {}),
     clients:
       du > 0 ? `Créances : ${formaterF(du)}` : etat.clients.length > 0 ? pluriel(etat.clients.length, "client") : "Fiches et créances",

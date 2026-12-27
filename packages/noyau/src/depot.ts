@@ -5,6 +5,7 @@ import type { Passee, Qui } from "./metiers/extension.ts";
 import { avecFactures, lirePieces, type Piece } from "./metiers/factures.ts";
 import { EXTENSIONS } from "./metiers/index.ts";
 import { lirePaie, ORGANISMES, type Paie } from "./metiers/paie.ts";
+import { lireFiches, type Fiche } from "./metiers/registres.ts";
 import { lireRh, type Rh } from "./metiers/presences.ts";
 import { lireRestaurant, type EtatRestaurant } from "./metiers/restaurant.ts";
 import { aRestaurant } from "./modules.ts";
@@ -78,6 +79,8 @@ export interface Etat {
   paie: Paie | null;
   /** Devis et factures. Vide si l'activité ou la personne n'en fait pas. */
   pieces: Piece[];
+  /** Projets, tâches, véhicules, courrier : tout ce qui se tient en registre. */
+  fiches: Fiche[];
   /** Null si l'activité n'a pas de restaurant. */
   restaurant: EtatRestaurant | null;
   attente: number;
@@ -88,7 +91,7 @@ export interface Etat {
 }
 
 /** À augmenter quand une table déduite change : elle est alors refaite depuis le journal. */
-const VERSION = 8;
+const VERSION = 9;
 const DEDUITES = ["article", "stock", "client", "ecriture", ...EXTENSIONS.flatMap((x) => Object.keys(x.tables))];
 
 const TABLES = [
@@ -97,6 +100,7 @@ const TABLES = [
      id TEXT PRIMARY KEY, type TEXT NOT NULL, corps TEXT NOT NULL, faite_le INTEGER NOT NULL,
      appareil_id TEXT NOT NULL, rang INTEGER, refus TEXT, auteur TEXT)`,
   `CREATE INDEX IF NOT EXISTS operation_attente ON operation (id) WHERE rang IS NULL AND refus IS NULL`,
+  `CREATE INDEX IF NOT EXISTS operation_type ON operation (type)`,
   `CREATE TABLE IF NOT EXISTS article (
      id TEXT PRIMARY KEY, nom TEXT NOT NULL, prix INTEGER NOT NULL, retire INTEGER NOT NULL,
      maj_le INTEGER NOT NULL, maj_op TEXT NOT NULL, modele_id TEXT, variante TEXT)`,
@@ -280,6 +284,19 @@ export class Depot {
     return prefixe + numeroTicket(Number(caisse), compteur);
   }
 
+  /** La photo jointe à une fiche. */
+  photoFiche(id: string): Promise<string | null> {
+    return this.transaction(
+      async () =>
+        (
+          await this.base.lire<{ image: string }>(
+            `SELECT json_extract(corps, '$.image') AS image FROM operation WHERE id = ? AND type = 'fiche.photo'`,
+            [id],
+          )
+        )[0]?.image ?? null,
+    );
+  }
+
   photo(articleId: string): Promise<string | null> {
     return this.transaction(
       async () =>
@@ -414,6 +431,9 @@ export class Depot {
         if (genre === "facture") await ecrire("credit", `Avoir ${numero ?? ""}`.trim(), -total, `Annulation, ${client.nom}`, { client });
         break;
       }
+      case "fiche.reglee":
+        await ecrire("depense", op.corps.libelle, op.corps.montant, MOYENS[op.corps.moyen], { motif: op.corps.motif });
+        break;
       case "credit.regle":
         await ecrire("reglement", `Payé par ${op.corps.client.nom}`, op.corps.montant, MOYENS[op.corps.moyen], { client: op.corps.client });
         break;
@@ -438,13 +458,18 @@ export class Depot {
   }
 
   preparerEnvoi(max: number): Promise<Envoi> {
+    /** Le serveur refuse un envoi de plus de 2 Mo : des photos partent alors en plusieurs fois. */
+    let poids = 0;
+    const tient = ({ corps }: LigneOperation, i: number) => (poids += corps.length) <= 1_000_000 || i === 0;
     return this.transaction(async () => ({
       appareil: { id: (await this.meta("appareil"))!, nom: (await this.meta("nom_appareil")) ?? "Appareil" },
       depuis: Number((await this.meta("rang")) ?? 0),
       tour: await this.meta("tour"),
       operations: (
         await this.base.lire<LigneOperation>(`SELECT * FROM operation WHERE rang IS NULL AND refus IS NULL ORDER BY id LIMIT ?`, [max])
-      ).map(lireOperation),
+      )
+        .filter(tient)
+        .map(lireOperation),
     }));
   }
 
@@ -579,6 +604,18 @@ export class Depot {
     return this.transaction(() => this.lireJournal(filtre));
   }
 
+  /** Qui a fait quoi : les dernières opérations connues de cet appareil. */
+  activites(limite = 300) {
+    return this.transaction(() =>
+      this.base.lire<{ id: string; type: TypeOperation; le: number; auteur: string | null; detail: string | null }>(
+        `SELECT id, type, faite_le AS le, auteur, coalesce(json_extract(corps, '$.registre'), json_extract(corps, '$.numero'),
+           json_extract(corps, '$.motif'), json_extract(corps, '$.nom')) AS detail
+         FROM operation WHERE refus IS NULL ORDER BY faite_le DESC, id DESC LIMIT ?`,
+        [limite],
+      ),
+    );
+  }
+
   /** L'avance encore due par une personne, et ce qui a été retenu sur son salaire depuis `debut`. */
   avance(personneId: string, debut: number) {
     return this.transaction(() => lireAvance(this.base, personneId, debut));
@@ -599,6 +636,7 @@ export class Depot {
         rh: entreprise && avecDemandes(entreprise) ? await lireRh(this.base, jourDe(debutJour)) : null,
         paie: entreprise && avecDemandes(entreprise) ? await lirePaie(this.base) : null,
         pieces: entreprise && avecFactures(entreprise) ? await lirePieces(this.base) : [],
+        fiches: entreprise && avecDemandes(entreprise) ? await lireFiches(this.base) : [],
         restaurant: entreprise && aRestaurant(entreprise) ? await lireRestaurant(this.base, jourDe(debutJour), debutJour) : null,
         attente: await this.compterAttente(),
         refus: await this.base.lire<{ id: string; raison: string }>(`SELECT id, refus AS raison FROM operation WHERE refus IS NOT NULL`),

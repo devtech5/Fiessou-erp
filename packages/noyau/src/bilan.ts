@@ -36,12 +36,16 @@ function grouper(liste: readonly Ecriture[], cle: (e: Ecriture) => string) {
 const GENRES = { vente: "Vente", credit: "Vente à crédit", depense: "Dépense", reglement: "Crédit remboursé" } as const;
 
 /** Tableau pour Excel : point-virgule et marque d'encodage, comme l'attend un Excel français. */
-export function versCsv(ecritures: readonly Ecriture[]): string {
+export function enCsv(lignes: readonly (readonly (string | number)[])[]): string {
   const cellule = (v: string | number) => {
     // Une cellule qui commence par = + - @ serait exécutée comme une formule.
     const texte = typeof v === "number" ? String(v) : v.replace(/^[=+\-@\t\r]/, "'$&");
     return /[";\n\r]/.test(texte) ? `"${texte.replaceAll('"', '""')}"` : texte;
   };
+  return "\uFEFF" + lignes.map((l) => l.map(cellule).join(";")).join("\r\n");
+}
+
+export function versCsv(ecritures: readonly Ecriture[]): string {
   const lignes = ecritures.map((e) => {
     const quand = new Date(e.le);
     return [
@@ -57,10 +61,8 @@ export function versCsv(ecritures: readonly Ecriture[]): string {
       e.auteur ?? "",
     ];
   });
-  return (
-    "\uFEFF" +
-    [["Date", "Heure", "Type", "Détail", "Client", "Paiement", "Montant en F CFA", "Entré ou sorti de la caisse", "Noté par"], ...lignes]
-      .map((l) => l.map(cellule).join(";"))
-      .join("\r\n")
-  );
+  return enCsv([
+    ["Date", "Heure", "Type", "Détail", "Client", "Paiement", "Montant en F CFA", "Entré ou sorti de la caisse", "Noté par"],
+    ...lignes,
+  ]);
 }
