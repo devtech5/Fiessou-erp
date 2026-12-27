@@ -96,6 +96,20 @@ describe("deux caisses", () => {
   });
 });
 
+describe("numéros de caisse", () => {
+  it("sont différents, et jamais repris par un autre appareil", async () => {
+    const { a, b, id, articleId, echanger, appeler } = await deuxCaisses(6);
+    const numero = async (d: Depot) => (await d.ticket(await d.ajouter("vente", vente(articleId), { forcer: true })))!.numero;
+    expect([await numero(a), await numero(b)]).toEqual(["01-000001", "02-000001"]);
+    await synchroniser(b, echanger);
+    await appeler(`/entreprises/${id}/appareils/${(await b.etat(0)).appareilId}/retirer`, {});
+    const c = await Depot.ouvrir(baseMemoire());
+    await synchroniser(c, echanger);
+    await synchroniser(b, echanger);
+    expect([await numero(c), await numero(b)]).toEqual(["03-000001", "02-000002"]);
+  });
+});
+
 describe("journal", () => {
   it("refuse une opération illisible sans bloquer les autres", async () => {
     const c = await commerce();

@@ -103,6 +103,19 @@ describe("plusieurs activités", () => {
     expect((await b.etat(0)).entreprise?.nom).toBe("Téléphones");
   });
 
+  it("garde les coordonnées sans toucher aux autres réglages", async () => {
+    const c = await compteVerifie(app);
+    const id = await c.creerActivite();
+    const regler = async (r: object) => ((await (await c.appeler(`/entreprises/${id}`, r, "PATCH")).json()) as Compte).entreprises[0];
+    await regler({ depassement: "avertir" });
+    expect(await regler({ telephone: " 07 07 12 34 56 ", adresse: "" })).toMatchObject({
+      depassement: "avertir",
+      telephone: "07 07 12 34 56",
+      adresse: null,
+    });
+    expect((await c.appeler(`/entreprises/${id}`, {}, "PATCH")).status).toBe(400);
+  });
+
   it("un double appui ne crée pas deux activités", async () => {
     const c = await compteVerifie(app);
     const id = await c.creerActivite();

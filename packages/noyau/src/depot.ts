@@ -1,6 +1,8 @@
 import { nouvelId } from "./ids.ts";
 import { effetsStock, MOYENS, schemaOperation, type Corps, type Operation, type TypeOperation } from "./operations.ts";
 import type { Entreprise } from "./profil.ts";
+import { numeroTicket, type Ticket } from "./ticket.ts";
+import { nomComplet } from "./variantes.ts";
 import type { Envoi, OperationRecue, Reponse } from "./synchro.ts";
 
 export type Valeur = string | number | null;
@@ -18,6 +20,8 @@ export interface Article {
   id: string;
   nom: string;
   prix: number;
+  modeleId: string | null;
+  variante: string | null;
   /** Faux tant que personne n'a compté cet article : il se vend alors sans limite. */
   suivi: boolean;
   stock: number;
@@ -53,6 +57,10 @@ export interface Etat {
   appareils: Reponse["appareils"];
 }
 
+/** À augmenter quand une table déduite change : elle est alors refaite depuis le journal. */
+const VERSION = 2;
+const DEDUITES = ["article", "stock", "ecriture"];
+
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS meta (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS operation (
@@ -61,7 +69,7 @@ const TABLES = [
   `CREATE INDEX IF NOT EXISTS operation_attente ON operation (id) WHERE rang IS NULL AND refus IS NULL`,
   `CREATE TABLE IF NOT EXISTS article (
      id TEXT PRIMARY KEY, nom TEXT NOT NULL, prix INTEGER NOT NULL, retire INTEGER NOT NULL,
-     maj_le INTEGER NOT NULL, maj_op TEXT NOT NULL)`,
+     maj_le INTEGER NOT NULL, maj_op TEXT NOT NULL, modele_id TEXT, variante TEXT)`,
   `CREATE TABLE IF NOT EXISTS stock (article_id TEXT PRIMARY KEY, quantite INTEGER NOT NULL, suivi INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS part (article_id TEXT PRIMARY KEY, quantite INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ecriture (
@@ -85,7 +93,13 @@ export class Depot {
   static async ouvrir(base: Base): Promise<Depot> {
     const depot = new Depot(base);
     await depot.transaction(async () => {
+      const [{ user_version: version } = { user_version: 0 }] = await base.lire<{ user_version: number }>("PRAGMA user_version");
+      if (version !== VERSION) for (const table of DEDUITES) await base.ecrire(`DROP TABLE IF EXISTS ${table}`);
       for (const sql of TABLES) await base.ecrire(sql);
+      if (version !== VERSION) {
+        await depot.reconstruire();
+        await base.ecrire(`PRAGMA user_version = ${VERSION}`);
+      }
       await base.ecrire(`INSERT OR IGNORE INTO meta VALUES ('appareil', ?)`, [nouvelId()]);
     });
     return depot;
@@ -144,13 +158,49 @@ export class Depot {
 
   /** Enregistre une opération sur l'appareil. Aucun réseau n'est nécessaire. */
   ajouter<T extends TypeOperation>(type: T, corps: Corps<T>, options: { forcer?: boolean } = {}): Promise<string> {
+    return this.transaction(() => this.inscrire(type, corps, options.forcer));
+  }
+
+  /** Plusieurs opérations d'un coup : toutes passent, ou aucune. */
+  ajouterTout(operations: { [T in TypeOperation]: { type: T; corps: Corps<T> } }[TypeOperation][]): Promise<string[]> {
     return this.transaction(async () => {
-      const op = schemaOperation.parse({ id: nouvelId(), type, corps, faiteLe: Date.now() });
-      if (op.type === "vente" && !options.forcer) await this.verifierParts(op);
-      const appareil = (await this.meta("appareil"))!;
-      await this.base.ecrire(`INSERT INTO operation VALUES (?, ?, ?, ?, ?, NULL, NULL)`, [op.id, op.type, JSON.stringify(op.corps), op.faiteLe, appareil]);
-      await this.appliquer(op);
-      return op.id;
+      const ids: string[] = [];
+      for (const { type, corps } of operations) ids.push(await this.inscrire(type, corps));
+      return ids;
+    });
+  }
+
+  private async inscrire(type: TypeOperation, corps: Corps<TypeOperation>, forcer = false): Promise<string> {
+    const op = schemaOperation.parse({ id: nouvelId(), type, corps, faiteLe: Date.now() });
+    if (op.type === "vente") {
+      if (!forcer) await this.verifierParts(op);
+      op.corps.numero = await this.prochainNumero();
+    }
+    const appareil = (await this.meta("appareil"))!;
+    await this.base.ecrire(`INSERT INTO operation VALUES (?, ?, ?, ?, ?, NULL, NULL)`, [
+      op.id,
+      op.type,
+      JSON.stringify(op.corps),
+      op.faiteLe,
+      appareil,
+    ]);
+    await this.appliquer(op);
+    return op.id;
+  }
+
+  private async prochainNumero(): Promise<string | null> {
+    const caisse = await this.meta("caisse");
+    if (!caisse) return null;
+    const compteur = Number((await this.meta("compteur")) ?? 0) + 1;
+    await this.ecrireMeta("compteur", String(compteur));
+    return numeroTicket(Number(caisse), compteur);
+  }
+
+  ticket(id: string): Promise<Ticket | null> {
+    return this.transaction(async () => {
+      const [ligne] = await this.base.lire<LigneOperation>(`SELECT * FROM operation WHERE id = ? AND type = 'vente'`, [id]);
+      const op = ligne && lireOperation(ligne);
+      return op?.type === "vente" ? { ...op.corps, faiteLe: op.faiteLe } : null;
     });
   }
 
@@ -160,7 +210,7 @@ export class Depot {
     for (const e of effetsStock(op)) demande.set(e.articleId, (demande.get(e.articleId) ?? 0) - e.ecart);
     for (const [articleId, quantite] of demande) {
       const a = articles.get(articleId);
-      if (a?.suivi && quantite > a.disponible) throw new StockInsuffisant(a.nom, a.disponible, a.stock);
+      if (a?.suivi && quantite > a.disponible) throw new StockInsuffisant(nomComplet(a), a.disponible, a.stock);
     }
   }
 
@@ -177,12 +227,13 @@ export class Depot {
     switch (op.type) {
       case "article.enregistre": {
         // Le changement le plus récent gagne, quel que soit l'ordre d'arrivée.
-        const { articleId, nom, prix, retire } = op.corps;
+        const { articleId, nom, prix, retire, modele } = op.corps;
         await this.base.ecrire(
-          `INSERT INTO article VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET
-             nom = excluded.nom, prix = excluded.prix, retire = excluded.retire, maj_le = excluded.maj_le, maj_op = excluded.maj_op
+          `INSERT INTO article VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET
+             nom = excluded.nom, prix = excluded.prix, retire = excluded.retire, maj_le = excluded.maj_le, maj_op = excluded.maj_op,
+             modele_id = excluded.modele_id, variante = excluded.variante
            WHERE (excluded.maj_le, excluded.maj_op) > (maj_le, maj_op)`,
-          [articleId, nom, prix, retire ? 1 : 0, op.faiteLe, op.id],
+          [articleId, nom, prix, retire ? 1 : 0, op.faiteLe, op.id, modele?.id ?? null, modele?.variante ?? null],
         );
         break;
       }
@@ -203,8 +254,9 @@ export class Depot {
   }
 
   private async reconstruire() {
-    for (const table of ["article", "stock", "ecriture"]) await this.base.ecrire(`DELETE FROM ${table}`);
-    for (const l of await this.base.lire<LigneOperation>(`SELECT * FROM operation WHERE refus IS NULL ORDER BY id`)) await this.appliquer(lireOperation(l));
+    for (const table of DEDUITES) await this.base.ecrire(`DELETE FROM ${table}`);
+    for (const l of await this.base.lire<LigneOperation>(`SELECT * FROM operation WHERE refus IS NULL ORDER BY id`))
+      await this.appliquer(lireOperation(l));
   }
 
   private async compterAttente() {
@@ -245,6 +297,7 @@ export class Depot {
       for (const p of r.parts) await this.base.ecrire(`INSERT INTO part VALUES (?, ?)`, [p.articleId, p.quantite]);
       await this.ecrireMeta("rang", String(r.rang));
       await this.ecrireMeta("tour", r.tour);
+      await this.ecrireMeta("caisse", String(r.caisse));
       await this.ecrireMeta("synchro", String(Date.now()));
       await this.ecrireMeta("appareils", JSON.stringify(r.appareils));
       await this.ecrireMeta("entreprise", JSON.stringify(r.entreprise));
@@ -253,13 +306,29 @@ export class Depot {
 
   private async recevoir(op: OperationRecue): Promise<boolean> {
     if ((await this.base.lire(`SELECT 1 FROM operation WHERE id = ?`, [op.id])).length > 0) return false;
-    await this.base.ecrire(`INSERT INTO operation VALUES (?, ?, ?, ?, ?, ?, NULL)`, [op.id, op.type, JSON.stringify(op.corps), op.faiteLe, op.appareilId, op.rang]);
+    await this.base.ecrire(`INSERT INTO operation VALUES (?, ?, ?, ?, ?, ?, NULL)`, [
+      op.id,
+      op.type,
+      JSON.stringify(op.corps),
+      op.faiteLe,
+      op.appareilId,
+      op.rang,
+    ]);
     return true;
   }
 
   private async articles(): Promise<Article[]> {
-    const lignes = await this.base.lire<{ id: string; nom: string; prix: number; quantite: number; suivi: number; part: number | null }>(
-      `SELECT a.id, a.nom, a.prix, coalesce(s.quantite, 0) AS quantite, coalesce(s.suivi, 0) AS suivi, p.quantite AS part
+    const lignes = await this.base.lire<{
+      id: string;
+      nom: string;
+      prix: number;
+      modeleId: string | null;
+      variante: string | null;
+      quantite: number;
+      suivi: number;
+      part: number | null;
+    }>(
+      `SELECT a.id, a.nom, a.prix, a.modele_id AS modeleId, a.variante, coalesce(s.quantite, 0) AS quantite, coalesce(s.suivi, 0) AS suivi, p.quantite AS part
        FROM article a LEFT JOIN stock s ON s.article_id = a.id LEFT JOIN part p ON p.article_id = a.id
        WHERE a.retire = 0 ORDER BY a.nom COLLATE NOCASE`,
     );
@@ -272,6 +341,8 @@ export class Depot {
       id: l.id,
       nom: l.nom,
       prix: l.prix,
+      modeleId: l.modeleId,
+      variante: l.variante,
       suivi: l.suivi === 1,
       stock: l.quantite,
       disponible: Math.max(0, (l.part ?? 0) + (attente.get(l.id) ?? 0)),
@@ -285,7 +356,8 @@ export class Depot {
          FROM ecriture e JOIN operation o ON o.id = e.id WHERE e.le >= ? ORDER BY e.le DESC, e.id DESC`,
         [debutJour],
       );
-      const somme = (...genres: Ecriture["genre"][]) => ecritures.filter((e) => genres.includes(e.genre)).reduce((s, e) => s + e.montant, 0);
+      const somme = (...genres: Ecriture["genre"][]) =>
+        ecritures.filter((e) => genres.includes(e.genre)).reduce((s, e) => s + e.montant, 0);
       return {
         entreprise: await this.entreprise(),
         articles: await this.articles(),

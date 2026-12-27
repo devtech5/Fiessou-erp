@@ -61,6 +61,7 @@ input[type="radio"], input[type="checkbox"] { width: 22px; min-height: 22px; acc
 .pave button { min-height: 58px; border-radius: 14px; border: 1.5px solid var(--trait); background: var(--carte); font-size: 24px; font-weight: 600; }
 .total { font-size: 44px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .articles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.articles > li { display: grid; align-content: start; }
 .articles button { background: var(--carte); border: 1.5px solid var(--trait); border-radius: 14px; padding: 12px; text-align: left; min-height: 88px; display: grid; gap: 2px; align-content: start; overflow-wrap: anywhere; }
 .articles button.pris { border-color: var(--action); background: var(--teinte); }
 .colle { position: sticky; bottom: 0; background: var(--fond); padding-block: 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
@@ -68,3 +69,25 @@ input[type="radio"], input[type="checkbox"] { width: 22px; min-height: 22px; acc
 .barre { position: fixed; inset: auto 0 0; z-index: 5; text-align: center; font-weight: 600; font-size: 14px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: #3a4c51; color: #fff; }
 .barre.verte { background: #0b6b43; }
 .avec-barre .colle { bottom: 41px; padding-bottom: 12px; }
+.articles .moins { min-height: 44px; background: none; border: 0; padding: 0; color: var(--action); text-decoration: underline; align-content: center; }
+.variantes { grid-template-columns: repeat(3, 1fr); }
+.variantes strong { font-size: 20px; }
+.pastilles { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 8px; }
+.pastilles button { min-height: 50px; border-radius: 12px; border: 1.5px solid var(--champ); background: var(--carte); font-weight: 600; }
+.pastilles button[aria-pressed="true"] { background: var(--action); border-color: var(--action); color: var(--sur-action); }
+.quantites { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 12px; }
+.papier { display: none; }
+
+@media print {
+  @page { margin: 3mm; }
+  #racine { display: none; }
+  body { background: #fff; color: #000; }
+  .papier { display: grid; gap: 3mm; width: 100%; max-width: 74mm; font-size: 12px; line-height: 1.35; }
+  .papier header, .papier footer { text-align: center; }
+  .papier header strong { font-size: 16px; }
+  .papier p { margin: 0; }
+  .papier table { width: 100%; border-collapse: collapse; border-block: 1px dashed #000; }
+  .papier td, .papier th { padding: 1mm 0; vertical-align: top; text-align: left; overflow-wrap: anywhere; }
+  .papier :is(td, th):last-child { text-align: right; white-space: nowrap; padding-left: 3mm; }
+  .papier tfoot th { border-top: 1px dashed #000; font-size: 15px; }
+}

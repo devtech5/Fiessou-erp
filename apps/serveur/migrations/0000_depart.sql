@@ -25,6 +25,7 @@ CREATE TABLE "appareil" (
 	"entreprise_id" uuid NOT NULL,
 	"id" uuid NOT NULL,
 	"nom" text NOT NULL,
+	"caisse" integer NOT NULL,
 	"vu_le" timestamp with time zone DEFAULT now() NOT NULL,
 	"tour" uuid NOT NULL,
 	"retire_le" timestamp with time zone,
@@ -37,6 +38,8 @@ CREATE TABLE "entreprise" (
 	"metier" text NOT NULL,
 	"taille" text NOT NULL,
 	"depassement" text DEFAULT 'bloquer' NOT NULL,
+	"telephone" text,
+	"adresse" text,
 	"dernier_rang" integer DEFAULT 0 NOT NULL,
 	"cree_le" timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -138,6 +141,7 @@ ALTER TABLE "session" ADD CONSTRAINT "session_utilisateur_id_utilisateur_id_fk" 
 ALTER TABLE "stock" ADD CONSTRAINT "stock_entreprise_id_entreprise_id_fk" FOREIGN KEY ("entreprise_id") REFERENCES "public"."entreprise"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "identifiant_utilisateur_id_index" ON "identifiant" USING btree ("utilisateur_id");--> statement-breakpoint
 CREATE INDEX "affectation_entreprise_id_index" ON "affectation" USING btree ("entreprise_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "appareil_entreprise_id_caisse_index" ON "appareil" USING btree ("entreprise_id","caisse");--> statement-breakpoint
 CREATE INDEX "membre_utilisateur_id_index" ON "membre" USING btree ("utilisateur_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "operation_entreprise_id_rang_index" ON "operation" USING btree ("entreprise_id","rang");--> statement-breakpoint
 CREATE UNIQUE INDEX "personne_compte_id_telephone_index" ON "personne" USING btree ("compte_id","telephone");--> statement-breakpoint

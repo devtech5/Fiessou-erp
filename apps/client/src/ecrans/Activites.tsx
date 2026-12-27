@@ -74,7 +74,11 @@ function Ajout({ premiere, fermer, entrer }: { premiere: boolean; fermer: () => 
     >
       <div className="serre">
         <h1>{premiere ? "Votre compte est prêt" : "Ajouter une activité"}</h1>
-        <p className="doux">{premiere ? "Ajoutez votre première activité. Vous pourrez en avoir plusieurs." : "Elle s’ajoute à votre compte, sans nouvelle inscription."}</p>
+        <p className="doux">
+          {premiere
+            ? "Ajoutez votre première activité. Vous pourrez en avoir plusieurs."
+            : "Elle s’ajoute à votre compte, sans nouvelle inscription."}
+        </p>
       </div>
       <label className="champ">
         Nom de l’activité

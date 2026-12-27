@@ -1,5 +1,5 @@
 {
-  "id": "330b58c3-1294-4aa6-9dcb-c18827eba166",
+  "id": "b7e1e5ad-81d1-4230-a5bf-6f0381c92dd6",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -231,6 +231,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "caisse": {
+          "name": "caisse",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
         "vu_le": {
           "name": "vu_le",
           "type": "timestamp with time zone",
@@ -251,7 +257,29 @@
           "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "appareil_entreprise_id_caisse_index": {
+          "name": "appareil_entreprise_id_caisse_index",
+          "columns": [
+            {
+              "expression": "entreprise_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "caisse",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "appareil_entreprise_id_entreprise_id_fk": {
           "name": "appareil_entreprise_id_entreprise_id_fk",
@@ -315,6 +343,18 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'bloquer'"
+        },
+        "telephone": {
+          "name": "telephone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "adresse": {
+          "name": "adresse",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "dernier_rang": {
           "name": "dernier_rang",

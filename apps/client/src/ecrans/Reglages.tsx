@@ -1,11 +1,12 @@
 import { useState } from "react";
 
-import { changerReglage, quitter, retirer, synchroMaintenant } from "../magasin.ts";
+import { quitter, regler, retirer, synchroMaintenant } from "../magasin.ts";
 import { date, Erreur, heure, useAction, type PropsEcran } from "../outils.tsx";
 import { Connexion } from "./Acces.tsx";
 
 export function Reglages({ etat, vue }: PropsEcran) {
   const { enCours, erreur, lancer } = useAction();
+  const [garde, definirGarde] = useState(false);
   const [aRetirer, definirARetirer] = useState<string | null>(null);
   const depassement = etat.entreprise!.depassement;
   if (vue.sessionFinie) return <Connexion />;
@@ -30,11 +31,14 @@ export function Reglages({ etat, vue }: PropsEcran) {
       <button className="bouton large" disabled={vue.enCours} onClick={() => void synchroMaintenant()}>
         {vue.enCours ? "Synchronisation…" : "Synchroniser maintenant"}
       </button>
-      {vue.enLigne === false && <p className="message">Pas d’Internet. Continuez à travailler : tout est gardé ici et partira tout seul.</p>}
+      {vue.enLigne === false && (
+        <p className="message">Pas d’Internet. Continuez à travailler : tout est gardé ici et partira tout seul.</p>
+      )}
       <Erreur texte={erreur ?? vue.erreur} />
       {etat.refus.length > 0 && (
         <p className="message">
-          {etat.refus.length} opération{etat.refus.length > 1 ? "s ont été refusées" : " a été refusée"} par le serveur : {etat.refus[0]!.raison}
+          {etat.refus.length} opération{etat.refus.length > 1 ? "s ont été refusées" : " a été refusée"} par le serveur :{" "}
+          {etat.refus[0]!.raison}
         </p>
       )}
       <fieldset disabled={enCours}>
@@ -48,11 +52,42 @@ export function Reglages({ etat, vue }: PropsEcran) {
           ] as const
         ).map(([valeur, texte]) => (
           <label key={valeur} className="option">
-            <input type="radio" name="depassement" checked={depassement === valeur} onChange={() => void lancer(() => changerReglage(valeur))} />
+            <input
+              type="radio"
+              name="depassement"
+              checked={depassement === valeur}
+              onChange={() => void lancer(() => regler({ depassement: valeur }))}
+            />
             {texte}
           </label>
         ))}
       </fieldset>
+      <form
+        className="pile"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const f = new FormData(e.currentTarget);
+          void lancer(async () => {
+            await regler({ telephone: String(f.get("telephone")), adresse: String(f.get("adresse")) });
+            definirGarde(true);
+          });
+        }}
+        onChange={() => definirGarde(false)}
+      >
+        <h2>En haut de vos tickets</h2>
+        <label className="champ">
+          Téléphone du magasin
+          <input name="telephone" type="tel" maxLength={40} defaultValue={etat.entreprise!.telephone ?? ""} />
+        </label>
+        <label className="champ">
+          Adresse
+          <input name="adresse" maxLength={160} placeholder="Yopougon, face à la pharmacie" defaultValue={etat.entreprise!.adresse ?? ""} />
+        </label>
+        <button className="bouton creux" disabled={enCours}>
+          Enregistrer
+        </button>
+        {garde && <p role="status">C’est enregistré.</p>}
+      </form>
       <section className="pile">
         <h2>Vos appareils</h2>
         <ul className="liste">

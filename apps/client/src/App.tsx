@@ -8,6 +8,7 @@ import { Articles } from "./ecrans/Articles.tsx";
 import { Credits, Depense, Jour } from "./ecrans/Jour.tsx";
 import { Personnel } from "./ecrans/Personnel.tsx";
 import { Reglages } from "./ecrans/Reglages.tsx";
+import { BoutonsTicket } from "./ecrans/Ticket.tsx";
 import { Vendre } from "./ecrans/Vendre.tsx";
 import { useVue, type Vue } from "./magasin.ts";
 
@@ -39,6 +40,7 @@ export function App() {
   if (!vue.courante || ecran === "activites") return <Activites compte={compte} />;
   if (!etat) return <Attente phase="ouverture" />;
 
+  const ticket = /^ticket-(.+)$/.exec(ecran)?.[1];
   const Ecran = ECRANS[ecran as keyof typeof ECRANS] ?? Jour;
   return (
     <div className={barre ? "avec-barre" : ""}>
@@ -61,7 +63,15 @@ export function App() {
             Vos ventes sont gardées ici. <a href="#reglages">Connectez-vous de nouveau pour les envoyer</a>
           </p>
         )}
-        <Ecran etat={etat} vue={vue} />
+        {ticket ? (
+          <>
+            <h1>Ticket</h1>
+            <BoutonsTicket id={ticket} entreprise={etat.entreprise!} />
+            <a href="#">Retour à l’accueil</a>
+          </>
+        ) : (
+          <Ecran etat={etat} vue={vue} />
+        )}
       </main>
       <div role="status">{barre && <p className={vue.enLigne ? "barre verte" : "barre"}>{barre}</p>}</div>
     </div>

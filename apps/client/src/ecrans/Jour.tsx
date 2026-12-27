@@ -43,6 +43,11 @@ export function Jour({ etat }: PropsEcran) {
                   {e.genre === "depense" && "− "}
                   {formaterF(e.montant)}
                 </b>
+                {(e.genre === "vente" || e.genre === "credit") && (
+                  <a className="lien" href={`#ticket-${e.id}`} aria-label={`Ticket de ${e.libelle}`}>
+                    Ticket
+                  </a>
+                )}
               </li>
             ))}
           </ul>

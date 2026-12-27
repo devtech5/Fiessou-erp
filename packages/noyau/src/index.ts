@@ -7,3 +7,5 @@ export * from "./personnel.ts";
 export * from "./profil.ts";
 export * from "./synchro.ts";
 export * from "./telephone.ts";
+export * from "./ticket.ts";
+export * from "./variantes.ts";

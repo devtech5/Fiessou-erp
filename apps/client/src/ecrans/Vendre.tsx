@@ -1,9 +1,11 @@
 import { useState } from "react";
 
-import { billetsPour, formaterF, MOYENS, totalLignes, type Corps, type Ligne, type Moyen } from "@fiessou/noyau";
+import { billetsPour, formaterF, MOYENS, nomComplet, totalLignes, type Corps, type Ligne, type Moyen } from "@fiessou/noyau";
 
 import { noter } from "../magasin.ts";
+import { enRayons } from "../rayon.ts";
 import { Erreur, useAction, type PropsEcran } from "../outils.tsx";
+import { BoutonsTicket } from "./Ticket.tsx";
 
 type Paiement = Corps<"vente">["paiement"];
 
@@ -12,8 +14,9 @@ export function Vendre({ etat }: PropsEcran) {
   const [saisie, definirSaisie] = useState(0);
   const [clavier, definirClavier] = useState(etat.articles.length === 0);
   const [etape, definirEtape] = useState<"choix" | "paiement" | "credit" | "finie">("choix");
+  const [modele, definirModele] = useState<string | null>(null);
   const [refus, definirRefus] = useState<{ message: string; paiement: Paiement } | null>(null);
-  const [finie, definirFinie] = useState<{ total: number; especes: boolean } | null>(null);
+  const [finie, definirFinie] = useState<{ id: string; total: number; especes: boolean } | null>(null);
   const { enCours, erreur, lancer } = useAction();
 
   const panier: Ligne[] = saisie > 0 ? [...lignes, { articleId: null, nom: "Vente", prix: saisie, quantite: 1 }] : lignes;
@@ -24,22 +27,26 @@ export function Vendre({ etat }: PropsEcran) {
     const a = etat.articles.find((x) => x.id === id)!;
     const n = quantite(id) + ecart;
     const autres = lignes.filter((l) => l.articleId !== id);
-    definirLignes(n > 0 ? [...autres, { articleId: id, nom: a.nom, prix: a.prix, quantite: n }] : autres);
+    definirLignes(n > 0 ? [...autres, { articleId: id, nom: nomComplet(a), prix: a.prix, quantite: n }] : autres);
   };
 
   const payer = (paiement: Paiement, forcer = false) =>
     lancer(async () => {
+      let id: string;
       try {
-        await noter("vente", { lignes: panier, total, paiement }, { forcer });
+        id = await noter("vente", { lignes: panier, total, paiement }, { forcer });
       } catch (e) {
         if ((e as Error).name !== "StockInsuffisant") throw e;
         definirRefus({ message: (e as Error).message, paiement });
         return;
       }
       definirRefus(null);
-      definirFinie({ total, especes: paiement.genre === "comptant" && paiement.moyen === "especes" });
+      definirFinie({ id, total, especes: paiement.genre === "comptant" && paiement.moyen === "especes" });
       definirEtape("finie");
     });
+
+  const rayons = enRayons(etat.articles);
+  const ouvert = rayons.find((r) => r.cle === modele);
 
   const recommencer = () => {
     definirLignes([]);
@@ -48,7 +55,7 @@ export function Vendre({ etat }: PropsEcran) {
     definirEtape("choix");
   };
 
-  if (etape === "finie" && finie) return <Finie {...finie} suivante={recommencer} />;
+  if (etape === "finie" && finie) return <Finie {...finie} etat={etat} suivante={recommencer} />;
 
   if (etape === "paiement" || etape === "credit") {
     return (
@@ -71,7 +78,12 @@ export function Vendre({ etat }: PropsEcran) {
         {etape === "paiement" ? (
           <div className="choix">
             {(Object.keys(MOYENS) as Moyen[]).map((m) => (
-              <button key={m} className={m === "especes" ? "plein" : ""} disabled={enCours} onClick={() => void payer({ genre: "comptant", moyen: m })}>
+              <button
+                key={m}
+                className={m === "especes" ? "plein" : ""}
+                disabled={enCours}
+                onClick={() => void payer({ genre: "comptant", moyen: m })}
+              >
                 {MOYENS[m]}
               </button>
             ))}
@@ -114,24 +126,51 @@ export function Vendre({ etat }: PropsEcran) {
 
   return (
     <>
-      <h1>{clavier ? "Quel montant ?" : "Que vendez-vous ?"}</h1>
-      {!clavier && (
+      <h1>{clavier ? "Quel montant ?" : ouvert ? ouvert.nom : "Que vendez-vous ?"}</h1>
+      {!clavier && ouvert && (
+        <>
+          <p className="doux">Choisissez la pointure ou la taille. {formaterF(ouvert.prix)}</p>
+          <ul className="articles variantes">
+            {ouvert.articles.map((a) => (
+              <Tuile
+                key={a.id}
+                titre={a.variante!}
+                n={quantite(a.id)}
+                reste={a.suivi ? a.disponible - quantite(a.id) : null}
+                ajuster={(e) => ajuster(a.id, e)}
+              />
+            ))}
+          </ul>
+          <button className="lien" onClick={() => definirModele(null)}>
+            Autres articles
+          </button>
+        </>
+      )}
+      {!clavier && !ouvert && (
         <ul className="articles">
-          {etat.articles.map((a) => {
-            const n = quantite(a.id);
-            return (
-              <li key={a.id} className="serre">
-                <button className={n > 0 ? "pris" : ""} onClick={() => ajuster(a.id, 1)}>
-                  <strong>{n > 0 ? `${n} × ${a.nom}` : a.nom}</strong>
-                  <span>{formaterF(a.prix)}</span>
-                  {a.suivi && <span className="doux">{a.disponible - n > 0 ? `${a.disponible - n} à vendre ici` : "Stock fini ici"}</span>}
-                </button>
-                {n > 0 && (
-                  <button className="lien" style={{ minHeight: 44, border: 0, background: "none", padding: 0 }} onClick={() => ajuster(a.id, -1)}>
-                    Enlever un
+          {rayons.map((r) => {
+            const n = r.articles.reduce((s, a) => s + quantite(a.id), 0);
+            if (r.modeleId) {
+              return (
+                <li key={r.cle}>
+                  <button className={n > 0 ? "pris" : ""} onClick={() => definirModele(r.cle)}>
+                    <strong>{n > 0 ? `${n} × ${r.nom}` : r.nom}</strong>
+                    <span>{formaterF(r.prix)}</span>
+                    <span className="doux">Choisir la pointure ou la taille</span>
                   </button>
-                )}
-              </li>
+                </li>
+              );
+            }
+            const a = r.articles[0]!;
+            return (
+              <Tuile
+                key={r.cle}
+                titre={a.nom}
+                prix={a.prix}
+                n={n}
+                reste={a.suivi ? a.disponible - n : null}
+                ajuster={(e) => ajuster(a.id, e)}
+              />
             );
           })}
         </ul>
@@ -167,7 +206,49 @@ export function Vendre({ etat }: PropsEcran) {
   );
 }
 
-function Finie({ total, especes, suivante }: { total: number; especes: boolean; suivante: () => void }) {
+function Tuile({
+  titre,
+  prix,
+  n,
+  reste,
+  ajuster,
+}: {
+  titre: string;
+  prix?: number;
+  n: number;
+  /** Null si le stock n'est pas compté. */
+  reste: number | null;
+  ajuster: (ecart: number) => void;
+}) {
+  return (
+    <li>
+      <button className={n > 0 ? "pris" : ""} onClick={() => ajuster(1)}>
+        <strong>{n > 0 ? `${n} × ${titre}` : titre}</strong>
+        {prix !== undefined && <span>{formaterF(prix)}</span>}
+        {reste !== null && <span className="doux">{reste > 0 ? `${reste} à vendre ici` : "Stock fini ici"}</span>}
+      </button>
+      {n > 0 && (
+        <button className="moins" onClick={() => ajuster(-1)}>
+          Enlever un
+        </button>
+      )}
+    </li>
+  );
+}
+
+function Finie({
+  id,
+  etat,
+  total,
+  especes,
+  suivante,
+}: {
+  id: string;
+  etat: PropsEcran["etat"];
+  total: number;
+  especes: boolean;
+  suivante: () => void;
+}) {
   const [donne, definirDonne] = useState<number | null>(null);
   return (
     <>
@@ -190,6 +271,7 @@ function Finie({ total, especes, suivante }: { total: number; especes: boolean; 
       <button className="bouton large" onClick={suivante}>
         Vente suivante
       </button>
+      <BoutonsTicket id={id} entreprise={etat.entreprise!} />
       <a href="#">Retour à l’accueil</a>
     </>
   );

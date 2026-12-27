@@ -32,6 +32,8 @@ export interface Reponse {
   rang: number;
   reste: boolean;
   tour: string;
+  /** Numéro de cette caisse, attribué une fois pour toutes par le serveur. */
+  caisse: number;
   parts: { articleId: string; quantite: number }[];
   appareils: { id: string; nom: string; vuLe: number }[];
   entreprise: Entreprise;

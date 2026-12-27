@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react";
 
-import { synchroniser, type Compte, type Corps, type Etat, type TypeOperation } from "@fiessou/noyau";
+import { synchroniser, type Compte, type Corps, type Etat, type Reglages, type TypeOperation } from "@fiessou/noyau";
 
 import { api, HorsLigne, SessionFinie } from "./api.ts";
-import { ouvrirStockage, type Stockage } from "./depot.ts";
+import { ouvrirStockage, type DepotDistant, type Stockage } from "./depot.ts";
 
 export interface Vue {
   phase: "ouverture" | "autre-onglet" | "impossible" | "pret";
@@ -19,7 +19,17 @@ export interface Vue {
   erreur: string | null;
 }
 
-let vue: Vue = { phase: "ouverture", compte: null, courante: null, etat: null, enLigne: null, retour: false, enCours: false, sessionFinie: false, erreur: null };
+let vue: Vue = {
+  phase: "ouverture",
+  compte: null,
+  courante: null,
+  etat: null,
+  enLigne: null,
+  retour: false,
+  enCours: false,
+  sessionFinie: false,
+  erreur: null,
+};
 const abonnes = new Set<() => void>();
 const changer = (partie: Partial<Vue>) => {
   vue = { ...vue, ...partie };
@@ -56,7 +66,7 @@ export async function demarrer() {
   // Un seul onglet ouvre la base. Un second attend que le premier se ferme.
   await new Promise<void>((pris) => {
     void navigator.locks.request("fiessou", { ifAvailable: true }, (verrou) => {
-      if (verrou) return pris(), new Promise(() => undefined);
+      if (verrou) return (pris(), new Promise(() => undefined));
       changer({ phase: "autre-onglet" });
       void navigator.locks.request("fiessou", () => (pris(), new Promise(() => undefined)));
     });
@@ -133,11 +143,20 @@ async function uneSynchro() {
 }
 
 /** Garde l'opération sur l'appareil, puis tente l'envoi sans faire attendre. */
-export async function noter<T extends TypeOperation>(type: T, corps: Corps<T>, options?: { forcer?: boolean }) {
-  await depotCourant().ajouter(type, corps, options);
+export async function noter<T extends TypeOperation>(type: T, corps: Corps<T>, options?: { forcer?: boolean }): Promise<string> {
+  const id = await depotCourant().ajouter(type, corps, options);
+  await rafraichir();
+  void synchroMaintenant();
+  return id;
+}
+
+export async function noterTout(operations: Parameters<DepotDistant["ajouterTout"]>[0]) {
+  await depotCourant().ajouterTout(operations);
   await rafraichir();
   void synchroMaintenant();
 }
+
+export const lireTicket = (id: string) => depotCourant().ticket(id);
 
 /** Range le compte reçu du serveur et prépare un dépôt par activité. */
 export async function recevoirCompte(compte: Compte) {
@@ -174,8 +193,8 @@ export async function ouvrirActivite(id: string | null) {
   await rafraichir();
 }
 
-export async function changerReglage(depassement: "bloquer" | "avertir") {
-  await recevoirCompte(await api.regler(vue.courante!, depassement));
+export async function regler(reglages: Reglages) {
+  await recevoirCompte(await api.regler(vue.courante!, reglages));
 }
 
 export async function retirer(appareil: string) {
@@ -187,7 +206,8 @@ export async function quitter() {
   await synchroMaintenant();
   const depots = vue.compte!.entreprises.map((e) => ({ ...e, depot: stockage.depot(e.id) }));
   for (const { nom, depot } of depots) {
-    if ((await depot.enAttente()) > 0) throw new Error(`Des opérations de ${nom} attendent encore. Retrouvez Internet avant de vous déconnecter.`);
+    if ((await depot.enAttente()) > 0)
+      throw new Error(`Des opérations de ${nom} attendent encore. Retrouvez Internet avant de vous déconnecter.`);
   }
   for (const { id, depot } of depots) await api.retirerAppareil(id, (await depot.etat(debutDuJour())).appareilId);
   await api.deconnecter();

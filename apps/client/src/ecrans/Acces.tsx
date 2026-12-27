@@ -68,7 +68,13 @@ export function Acces({ compte }: { compte: Compte | null }) {
   );
 }
 
-function Formulaire({ titre, aide, bouton, action, children }: {
+function Formulaire({
+  titre,
+  aide,
+  bouton,
+  action,
+  children,
+}: {
   titre: string;
   aide?: string;
   bouton: string;
@@ -106,7 +112,13 @@ const ChampEmail = () => (
 const ChampMotDePasse = ({ nouveau = false }: { nouveau?: boolean }) => (
   <label className="champ">
     {nouveau ? "Mot de passe, 8 caractères au moins" : "Mot de passe"}
-    <input name="motdepasse" type="password" required minLength={nouveau ? 8 : 1} autoComplete={nouveau ? "new-password" : "current-password"} />
+    <input
+      name="motdepasse"
+      type="password"
+      required
+      minLength={nouveau ? 8 : 1}
+      autoComplete={nouveau ? "new-password" : "current-password"}
+    />
   </label>
 );
 const ChampCode = () => (
@@ -166,7 +178,10 @@ function Telephone() {
         bouton="Recevoir mon code"
         action={async (champ) => {
           const lu = normaliserTelephone(champ("telephone"));
-          if (!lu) throw new Error("Donnez un numéro mobile à 10 chiffres, par exemple 07 07 12 34 56. Hors de Côte d’Ivoire, commencez par + et l’indicatif.");
+          if (!lu)
+            throw new Error(
+              "Donnez un numéro mobile à 10 chiffres, par exemple 07 07 12 34 56. Hors de Côte d’Ivoire, commencez par + et l’indicatif.",
+            );
           await api.codeTelephone(lu);
           definirNumero(lu);
         }}

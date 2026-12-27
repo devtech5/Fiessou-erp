@@ -61,7 +61,17 @@ export function Personnel({ compte, courante }: { compte: Compte; courante: stri
   );
 }
 
-function Fiche({ compte, courante, personne, fermer }: { compte: Compte; courante: string | null; personne: Personne | null; fermer: () => void }) {
+function Fiche({
+  compte,
+  courante,
+  personne,
+  fermer,
+}: {
+  compte: Compte;
+  courante: string | null;
+  personne: Personne | null;
+  fermer: () => void;
+}) {
   const [id] = useState(() => personne?.id ?? nouvelId());
   const [postes, definirPostes] = useState<Record<string, string>>(() =>
     personne

@@ -75,6 +75,8 @@ export const entreprise = pgTable("entreprise", {
   metier: text().$type<Metier>().notNull(),
   taille: text().$type<Taille>().notNull(),
   depassement: text().$type<Depassement>().notNull().default("bloquer"),
+  telephone: text(),
+  adresse: text(),
   /** Dernier rang attribué dans le journal. */
   dernierRang: integer("dernier_rang").notNull().default(0),
   creeLe: cree(),
@@ -100,12 +102,14 @@ export const appareil = pgTable(
     entrepriseId: uuid("entreprise_id").notNull().references(() => entreprise.id),
     id: uuid().notNull(),
     nom: text().notNull(),
+    /** Numéro de caisse imprimé sur les tickets. Jamais réattribué, même si l'appareil est retiré. */
+    caisse: integer().notNull(),
     vuLe: quand("vu_le").notNull().defaultNow(),
     /** Dernière réponse envoyée à cet appareil. */
     tour: uuid().notNull(),
     retireLe: quand("retire_le"),
   },
-  (t) => [primaryKey({ columns: [t.entrepriseId, t.id] })],
+  (t) => [primaryKey({ columns: [t.entrepriseId, t.id] }), uniqueIndex().on(t.entrepriseId, t.caisse)],
 );
 
 export const operation = pgTable(

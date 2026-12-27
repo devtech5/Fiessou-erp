@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, max, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import {
@@ -34,7 +34,7 @@ export async function traiterEnvoi(base: Base, entrepriseId: string, utilisateur
     const { recues, refusees, nouvelles, dernierRang } = await enregistrer(tx, e.id, e.dernierRang, utilisateurId, envoi);
     if (dernierRang !== e.dernierRang) await tx.update(entreprise).set({ dernierRang }).where(eq(entreprise.id, e.id));
     await mettreAJourStock(tx, e.id, nouvelles);
-    const { parts, tour } = await repartir(tx, e.id, envoi, nouvelles);
+    const { parts, tour, caisse } = await repartir(tx, e.id, envoi, nouvelles);
 
     const journal = await tx
       .select()
@@ -53,6 +53,7 @@ export async function traiterEnvoi(base: Base, entrepriseId: string, utilisateur
       rang: reste ? journal.at(-1)!.rang : dernierRang,
       reste,
       tour,
+      caisse,
       parts,
       appareils: (
         await tx
@@ -72,6 +73,8 @@ export const versEntreprise = (e: typeof entreprise.$inferSelect): Entreprise =>
   metier: e.metier,
   taille: e.taille,
   depassement: e.depassement,
+  telephone: e.telephone,
+  adresse: e.adresse,
 });
 
 async function enregistrer(tx: Transaction, entrepriseId: string, rangInitial: number, utilisateurId: string, envoi: EnvoiRecu) {
@@ -139,9 +142,12 @@ async function repartir(tx: Transaction, entrepriseId: string, envoi: EnvoiRecu,
   // Un paquet plein peut laisser des ventes en attente : la confirmation compte au paquet suivant.
   const confirme = avant?.tour === envoi.tour && envoi.operations.length < TAILLE_PAQUET;
   const tour = nouvelId();
+  const caisse =
+    avant?.caisse ??
+    1 + ((await tx.select({ n: max(appareil.caisse) }).from(appareil).where(eq(appareil.entrepriseId, entrepriseId)))[0]?.n ?? 0);
   await tx
     .insert(appareil)
-    .values({ entrepriseId, id: envoi.appareil.id, nom: envoi.appareil.nom, tour })
+    .values({ entrepriseId, id: envoi.appareil.id, nom: envoi.appareil.nom, caisse, tour })
     .onConflictDoUpdate({ target: [appareil.entrepriseId, appareil.id], set: { nom: envoi.appareil.nom, tour, vuLe: new Date(), retireLe: null } });
 
   const ecarts = new Map<string, number>();
@@ -185,7 +191,7 @@ async function repartir(tx: Transaction, entrepriseId: string, envoi: EnvoiRecu,
         set: { proposee: sql`excluded.proposee`, tenue: sql`excluded.tenue` },
       });
   }
-  return { tour, parts: lignes.map((l) => ({ articleId: l.articleId, quantite: l.proposee })) };
+  return { tour, caisse, parts: lignes.map((l) => ({ articleId: l.articleId, quantite: l.proposee })) };
 }
 
 /** Libère les parts d'un appareil perdu ou déconnecté. Ses ventes resteront acceptées s'il revient. */

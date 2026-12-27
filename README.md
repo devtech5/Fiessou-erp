@@ -27,6 +27,8 @@ gardée dans `apps/serveur/.donnees/`.
 - Le stock est la somme des mouvements. Aucune caisse n'écrase le chiffre d'une autre.
 - L'appareil crée les identifiants. Une opération envoyée deux fois ne compte qu'une fois.
 - Le compte se crée par e-mail, puis un numéro mobile obligatoire y est associé. En développement, les codes s'affichent dans la console du serveur.
+- Chaque pointure ou taille est un article à part entière, avec son stock, relié à un modèle.
+- Un ticket porte le numéro de sa caisse puis son compteur (`03-000042`) : deux caisses hors ligne ne se croisent jamais. Il ne remplace pas la facture normalisée (FNE) ni le reçu normalisé (RNE).
 - Une personne a une seule fiche, commune à toutes les activités du compte. Une seule activité la paie.
 - Toute table métier porte `entreprise_id`, et toute requête filtre dessus.
 

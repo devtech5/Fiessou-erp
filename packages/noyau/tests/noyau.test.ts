@@ -1,11 +1,40 @@
 import { describe, expect, it } from "vitest";
 
-import { billetsPour, Depot, normaliserTelephone, nouvelId, partPour, schemaOperation, StockInsuffisant, type Reponse } from "../src/index.ts";
+import {
+  billetsPour,
+  comparerVariantes,
+  Depot,
+  normaliserTelephone,
+  nouvelId,
+  partPour,
+  schemaOperation,
+  StockInsuffisant,
+  texteTicket,
+  type Reponse,
+} from "../src/index.ts";
 import { baseMemoire } from "./aide.ts";
 
-const entreprise = { id: nouvelId(), nom: "Essai", metier: "boutique", taille: "solo", depassement: "bloquer" } as const;
+const entreprise = {
+  id: nouvelId(),
+  nom: "Essai",
+  metier: "boutique",
+  taille: "solo",
+  depassement: "bloquer",
+  telephone: null,
+  adresse: null,
+} as const;
 const reponse = (r: Partial<Reponse> = {}): Reponse => ({
-  recues: [], refusees: [], operations: [], rang: 0, reste: false, tour: nouvelId(), parts: [], appareils: [], entreprise, ...r,
+  recues: [],
+  refusees: [],
+  operations: [],
+  rang: 0,
+  reste: false,
+  tour: nouvelId(),
+  caisse: 1,
+  parts: [],
+  appareils: [],
+  entreprise,
+  ...r,
 });
 const vendre = (articleId: string | null, quantite: number, prix = 1000) => ({
   lignes: [{ articleId, nom: "Sandale", prix, quantite }],
@@ -46,7 +75,10 @@ describe("parts de stock", () => {
       const parts = [0, 0, 0];
       for (let tour = 0; tour < 9; tour++) {
         const i = tour % 3;
-        parts[i] = partPour(stock, parts.filter((_, j) => j !== i));
+        parts[i] = partPour(
+          stock,
+          parts.filter((_, j) => j !== i),
+        );
         expect(parts.reduce((a, b) => a + b)).toBeLessThanOrEqual(stock);
       }
       expect(parts.reduce((a, b) => a + b)).toBe(stock);
@@ -65,6 +97,68 @@ describe("opérations", () => {
     expect(schemaOperation.safeParse(op(vendre(null, 2))).success).toBe(true);
     expect(schemaOperation.safeParse(op({ ...vendre(null, 2), total: 1 })).success).toBe(false);
     expect(schemaOperation.safeParse(op(vendre(null, 1, 10.5))).success).toBe(false);
+  });
+});
+
+describe("pointures et tailles", () => {
+  it("se rangent comme dans le rayon", () => {
+    expect(["42", "9", "38,5", "38"].sort(comparerVariantes)).toEqual(["9", "38", "38,5", "42"]);
+    expect(["XL", "S", "XXL", "M"].sort(comparerVariantes)).toEqual(["S", "M", "XL", "XXL"]);
+  });
+
+  it("ont chacune leur stock", async () => {
+    const depot = await Depot.ouvrir(baseMemoire());
+    const [modele, p41, p42] = [nouvelId(), nouvelId(), nouvelId()];
+    await depot.ajouterTout(
+      [p41, p42].flatMap((articleId, i) => [
+        {
+          type: "article.enregistre",
+          corps: { articleId, nom: "Chaussure S3", prix: 25000, retire: false, modele: { id: modele, variante: `4${i + 1}` } },
+        } as const,
+        { type: "stock.mouvement", corps: { articleId, ecart: 1, motif: "comptage" } } as const,
+      ]),
+    );
+    await depot.ajouter("vente", vendre(p42, 1, 25000));
+    const stocks = Object.fromEntries((await depot.etat(0)).articles.map((a) => [a.variante, a.stock]));
+    expect(stocks).toEqual({ "41": 1, "42": 0 });
+    await expect(depot.ajouter("vente", vendre(p42, 1, 25000))).rejects.toThrow("Chaussure S3, 42");
+  });
+
+  it("n'enregistre rien si une seule opération du lot est mauvaise", async () => {
+    const depot = await Depot.ouvrir(baseMemoire());
+    const bonne = { type: "depense", corps: { montant: 100, motif: "x" } } as const;
+    await expect(depot.ajouterTout([bonne, { type: "depense", corps: { montant: -1, motif: "x" } }])).rejects.toThrow();
+    expect((await depot.etat(0)).attente).toBe(0);
+  });
+});
+
+describe("ticket", () => {
+  it("se numérote à la suite sur la caisse, sans numéro perdu par une vente refusée", async () => {
+    const depot = await Depot.ouvrir(baseMemoire());
+    await depot.integrer(reponse({ caisse: 3 }));
+    const articleId = nouvelId();
+    await depot.ajouter("article.enregistre", { articleId, nom: "Gilet", prix: 1000, retire: false });
+    await depot.ajouter("stock.mouvement", { articleId, ecart: 2, motif: "entree" });
+    const numero = async (id: string) => (await depot.ticket(id))!.numero;
+    expect(await numero(await depot.ajouter("vente", vendre(articleId, 1)))).toBe("03-000001");
+    await expect(depot.ajouter("vente", vendre(articleId, 5))).rejects.toThrow(StockInsuffisant);
+    const id = await depot.ajouter("vente", vendre(articleId, 1));
+    expect(await numero(id)).toBe("03-000002");
+    const texte = texteTicket((await depot.ticket(id))!, { nom: "Protec", telephone: null, adresse: "Yopougon" });
+    expect(texte).toContain("Ticket 03-000002");
+    expect(texte).toMatch(/Total : 1.000.F\nEspèces\n/);
+  });
+});
+
+describe("base d'une ancienne version", () => {
+  it("est refaite depuis le journal, sans rien perdre", async () => {
+    const base = baseMemoire();
+    const depot = await Depot.ouvrir(base);
+    await depot.ajouter("vente", vendre(null, 2));
+    await base.ecrire("DROP TABLE ecriture");
+    await base.ecrire("CREATE TABLE ecriture (ancienne TEXT)");
+    await base.ecrire("PRAGMA user_version = 1");
+    expect((await (await Depot.ouvrir(base)).etat(0)).jour.encaisse).toBe(2000);
   });
 });
 
@@ -101,7 +195,14 @@ describe("dépôt local", () => {
     const depot = await Depot.ouvrir(baseMemoire());
     const articleId = nouvelId();
     const op = (faiteLe: number, prix: number, rang: number) =>
-      ({ id: nouvelId(), type: "article.enregistre", faiteLe, corps: { articleId, nom: "A", prix, retire: false }, rang, appareilId: nouvelId() }) as const;
+      ({
+        id: nouvelId(),
+        type: "article.enregistre",
+        faiteLe,
+        corps: { articleId, nom: "A", prix, retire: false, modele: null },
+        rang,
+        appareilId: nouvelId(),
+      }) as const;
     await depot.integrer(reponse({ operations: [op(200, 20, 1), op(100, 10, 2)] }));
     expect((await depot.etat(0)).articles[0]!.prix).toBe(20);
   });

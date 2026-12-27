@@ -29,7 +29,19 @@ export const schemaNouvelleEntreprise = z.object({
   taille: z.enum(Object.keys(TAILLES) as [Taille, ...Taille[]]),
 });
 
-export const schemaReglages = z.object({ depassement: z.enum(DEPASSEMENTS) });
+const coordonnee = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((v) => v || null)
+    .nullable();
+/** Seuls les réglages envoyés changent. */
+export const schemaReglages = z
+  .object({ depassement: z.enum(DEPASSEMENTS), telephone: coordonnee(40), adresse: coordonnee(160) })
+  .partial()
+  .refine((r) => Object.keys(r).length > 0, "Aucun réglage");
+export type Reglages = z.input<typeof schemaReglages>;
 
 export interface Entreprise {
   id: string;
@@ -37,6 +49,9 @@ export interface Entreprise {
   metier: Metier;
   taille: Taille;
   depassement: Depassement;
+  /** Imprimés sur le ticket. */
+  telephone: string | null;
+  adresse: string | null;
 }
 
 /** Le compte Fiessou : une personne, et toutes ses activités. */

@@ -5,7 +5,16 @@ import type { Demande } from "./ouvrier.ts";
 /** Le dépôt, vu depuis l'écran. Seul fichier à changer pour Capacitor et Electron. */
 export type DepotDistant = Pick<
   Depot,
-  "ajouter" | "etat" | "definirEntreprise" | "deconnecter" | "enAttente" | "preparerEnvoi" | "integrer" | "nommerAppareil"
+  | "ajouter"
+  | "ajouterTout"
+  | "ticket"
+  | "etat"
+  | "definirEntreprise"
+  | "deconnecter"
+  | "enAttente"
+  | "preparerEnvoi"
+  | "integrer"
+  | "nommerAppareil"
 >;
 
 export interface Stockage {
@@ -36,6 +45,11 @@ export function ouvrirStockage(): Stockage {
   return {
     pret: async () => void (await demander(null, "", [])),
     depot: (activite) =>
-      new Proxy({} as DepotDistant, { get: (_, methode: string) => (...args: unknown[]) => demander(activite, methode, args) }),
+      new Proxy({} as DepotDistant, {
+        get:
+          (_, methode: string) =>
+          (...args: unknown[]) =>
+            demander(activite, methode, args),
+      }),
   };
 }

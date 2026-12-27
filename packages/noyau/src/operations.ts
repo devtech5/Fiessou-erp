@@ -1,6 +1,9 @@
 import { z } from "zod";
 
 /**
+ * Un champ ajouté plus tard porte toujours une valeur par défaut : les anciennes
+ * opérations restent lisibles, et le journal ne se réécrit jamais.
+ *
  * Le journal des opérations est la seule vérité. Le stock, la caisse et les
  * crédits en sont déduits : aucune caisse n'écrase le chiffre d'une autre.
  *
@@ -35,7 +38,17 @@ export const totalLignes = (lignes: readonly Ligne[]) =>
   lignes.reduce((somme, l) => somme + l.prix * l.quantite, 0);
 
 const corps = {
-  "article.enregistre": z.object({ articleId: id, nom: libelle, prix: montant, retire: z.boolean() }),
+  /**
+   * Chaque pointure est un article, avec son propre stock. `modele` réunit
+   * celles d'une même chaussure pour l'affichage.
+   */
+  "article.enregistre": z.object({
+    articleId: id,
+    nom: libelle,
+    prix: montant,
+    retire: z.boolean(),
+    modele: z.object({ id, variante: z.string().trim().min(1).max(20) }).nullable().default(null),
+  }),
   /** Un écart, jamais une valeur : deux comptages hors ligne s'additionnent sans se perdre. */
   "stock.mouvement": z.object({
     articleId: id,
@@ -46,6 +59,8 @@ const corps = {
     .object({
       lignes: z.array(schemaLigne).min(1).max(200),
       total: montant,
+      /** Donné par la caisse au moment de la vente, même sans réseau. */
+      numero: z.string().max(20).nullable().default(null),
       paiement: z.discriminatedUnion("genre", [
         z.object({ genre: z.literal("comptant"), moyen }),
         z.object({ genre: z.literal("credit"), client: libelle }),
@@ -57,7 +72,8 @@ const corps = {
 } as const;
 
 export type TypeOperation = keyof typeof corps;
-export type Corps<T extends TypeOperation> = z.infer<(typeof corps)[T]>;
+/** Ce que l'écran fournit : les champs qui ont une valeur par défaut sont facultatifs. */
+export type Corps<T extends TypeOperation> = z.input<(typeof corps)[T]>;
 
 const entete = { id, faiteLe: z.int().min(0) };
 export const schemaOperation = z.discriminatedUnion("type", [
