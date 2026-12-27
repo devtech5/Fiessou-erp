@@ -35,13 +35,28 @@ export function BoutonsTicket({ id, entreprise }: { id: string; entreprise: Entr
         </button>
       </div>
       {copie && <p role="status">Le ticket est copié. Collez-le dans un message.</p>}
-      {createPortal(<Papier ticket={ticket} entreprise={entreprise} />, document.body)}
+      {createPortal(
+        <Papier {...ticket} titre={ticket.numero && `Ticket ${ticket.numero}`} entreprise={entreprise} paiement={reglement(ticket)} />,
+        document.body,
+      )}
     </>
   );
 }
 
 /** Invisible à l'écran : seule l'impression le montre, à la largeur du rouleau. */
-function Papier({ ticket, entreprise }: { ticket: Ticket; entreprise: Entreprise }) {
+export function Papier({
+  titre,
+  entreprise,
+  lignes,
+  total,
+  faiteLe,
+  paiement,
+}: Pick<Ticket, "lignes" | "total" | "faiteLe"> & {
+  titre: string | null;
+  entreprise: Entreprise;
+  /** Absent sur une addition, pas encore payée. */
+  paiement?: string;
+}) {
   return (
     <section className="papier" aria-hidden="true">
       <header>
@@ -50,17 +65,17 @@ function Papier({ ticket, entreprise }: { ticket: Ticket; entreprise: Entreprise
         {entreprise.telephone && <p>{entreprise.telephone}</p>}
       </header>
       <p>
-        {ticket.numero && (
+        {titre && (
           <>
-            Ticket {ticket.numero}
+            {titre}
             <br />
           </>
         )}
-        {new Date(ticket.faiteLe).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}
+        {new Date(faiteLe).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}
       </p>
       <table>
         <tbody>
-          {ticket.lignes.map((l, i) => (
+          {lignes.map((l, i) => (
             <tr key={i}>
               <td>
                 {l.quantite} × {l.nom}
@@ -72,13 +87,13 @@ function Papier({ ticket, entreprise }: { ticket: Ticket; entreprise: Entreprise
         <tfoot>
           <tr>
             <th>Total</th>
-            <th>{formaterF(ticket.total)}</th>
+            <th>{formaterF(total)}</th>
           </tr>
         </tfoot>
       </table>
-      <p>{reglement(ticket)}</p>
+      {paiement && <p>{paiement}</p>}
       <footer>
-        <p>Merci et à bientôt</p>
+        <p>{paiement ? "Merci et à bientôt" : "Merci"}</p>
         <small>{MENTION_TICKET}</small>
       </footer>
     </section>

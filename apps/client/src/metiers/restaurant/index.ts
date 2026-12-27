@@ -1,3 +1,15 @@
-import type { Ecrans } from "../ecran.ts";
+import { GESTION, TOUS, type Ecrans } from "../ecran.ts";
+import { Carte } from "./Carte.tsx";
+import { Commande } from "./Commande.tsx";
+import { Cuisine } from "./Cuisine.tsx";
+import { Plan } from "./Plan.tsx";
+import { Salle } from "./Salle.tsx";
 
-export const ECRANS_RESTAURANT: Ecrans = {};
+export const ECRANS_RESTAURANT: Ecrans = {
+  salle: { ecran: Salle, roles: TOUS, large: true },
+  table: { ecran: Commande, roles: TOUS, module: "salle", large: true },
+  emporter: { ecran: Commande, roles: TOUS, module: "salle", large: true },
+  plan: { ecran: Plan, roles: GESTION, module: "salle", large: true },
+  cuisine: { ecran: Cuisine, roles: TOUS, large: true },
+  carte: { ecran: Carte, roles: TOUS, large: true },
+};

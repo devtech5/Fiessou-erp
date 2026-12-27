@@ -45,3 +45,14 @@ export const entier = (texte: FormDataEntryValue | null) => Number(String(texte 
 
 export const heure = (t: number) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 export const date = (t: number) => new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+
+/** Regroupe en gardant l'ordre d'arrivée. */
+export function grouper<T>(liste: readonly T[], cle: (e: T) => string): [string, T[]][] {
+  const groupes = new Map<string, T[]>();
+  for (const e of liste) {
+    const groupe = groupes.get(cle(e));
+    if (groupe) groupe.push(e);
+    else groupes.set(cle(e), [e]);
+  }
+  return [...groupes];
+}
