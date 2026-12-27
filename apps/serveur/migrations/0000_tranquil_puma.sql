@@ -90,9 +90,12 @@ CREATE TABLE "utilisateur" (
 	"email" text NOT NULL,
 	"email_verifie" boolean DEFAULT false NOT NULL,
 	"image" text,
+	"telephone" text,
+	"telephone_verifie" boolean DEFAULT false NOT NULL,
 	"cree_le" timestamp with time zone DEFAULT now() NOT NULL,
 	"modifie_le" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "utilisateur_email_unique" UNIQUE("email")
+	CONSTRAINT "utilisateur_email_unique" UNIQUE("email"),
+	CONSTRAINT "utilisateur_telephone_unique" UNIQUE("telephone")
 );
 --> statement-breakpoint
 CREATE TABLE "verification" (
@@ -114,7 +117,7 @@ ALTER TABLE "part" ADD CONSTRAINT "part_entreprise_id_entreprise_id_fk" FOREIGN 
 ALTER TABLE "session" ADD CONSTRAINT "session_utilisateur_id_utilisateur_id_fk" FOREIGN KEY ("utilisateur_id") REFERENCES "public"."utilisateur"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "stock" ADD CONSTRAINT "stock_entreprise_id_entreprise_id_fk" FOREIGN KEY ("entreprise_id") REFERENCES "public"."entreprise"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "identifiant_utilisateur_id_index" ON "identifiant" USING btree ("utilisateur_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "membre_utilisateur_id_index" ON "membre" USING btree ("utilisateur_id");--> statement-breakpoint
+CREATE INDEX "membre_utilisateur_id_index" ON "membre" USING btree ("utilisateur_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "operation_entreprise_id_rang_index" ON "operation" USING btree ("entreprise_id","rang");--> statement-breakpoint
 CREATE INDEX "session_utilisateur_id_index" ON "session" USING btree ("utilisateur_id");--> statement-breakpoint
 CREATE INDEX "verification_cible_index" ON "verification" USING btree ("cible");

@@ -1,12 +1,15 @@
 import { useSyncExternalStore } from "react";
 
-import { synchroniser, type Corps, type Etat, type Profil, type TypeOperation } from "@fiessou/noyau";
+import { synchroniser, type Compte, type Corps, type Etat, type TypeOperation } from "@fiessou/noyau";
 
 import { api, HorsLigne, SessionFinie } from "./api.ts";
-import { ouvrirDepot, type DepotDistant } from "./depot.ts";
+import { ouvrirStockage, type Stockage } from "./depot.ts";
 
 export interface Vue {
   phase: "ouverture" | "autre-onglet" | "impossible" | "pret";
+  compte: Compte | null;
+  /** Activité ouverte à l'écran. */
+  courante: string | null;
   etat: Etat | null;
   /** Mesuré par de vraies réponses du serveur, pas par l'icône réseau de l'appareil. */
   enLigne: boolean | null;
@@ -16,7 +19,7 @@ export interface Vue {
   erreur: string | null;
 }
 
-let vue: Vue = { phase: "ouverture", etat: null, enLigne: null, retour: false, enCours: false, sessionFinie: false, erreur: null };
+let vue: Vue = { phase: "ouverture", compte: null, courante: null, etat: null, enLigne: null, retour: false, enCours: false, sessionFinie: false, erreur: null };
 const abonnes = new Set<() => void>();
 const changer = (partie: Partial<Vue>) => {
   vue = { ...vue, ...partie };
@@ -28,12 +31,25 @@ export const useVue = () =>
     () => vue,
   );
 
-let depot: DepotDistant;
+let stockage: Stockage;
+const depotCourant = () => stockage.depot(vue.courante!);
+
+/** Le compte reste lisible sans réseau. Les ventes, elles, sont dans SQLite. */
+const CLE = "fiessou-compte";
+const garder = (compte: Compte | null, courante: string | null) => {
+  if (compte) localStorage.setItem(CLE, JSON.stringify({ compte, courante }));
+  else localStorage.removeItem(CLE);
+  changer({ compte, courante });
+};
+
 const RYTHME = 15_000;
 
 const debutDuJour = () => new Date().setHours(0, 0, 0, 0);
 async function rafraichir() {
-  changer({ etat: await depot.etat(debutDuJour()) });
+  const courante = vue.courante;
+  const etat = courante ? await stockage.depot(courante).etat(debutDuJour()) : null;
+  // L'utilisateur a pu changer d'activité pendant la lecture.
+  if (courante === vue.courante) changer({ etat });
 }
 
 export async function demarrer() {
@@ -47,8 +63,10 @@ export async function demarrer() {
   });
   try {
     changer({ phase: "ouverture" });
-    depot = ouvrirDepot();
-    await depot.nommerAppareil(nomAppareil());
+    stockage = ouvrirStockage();
+    await stockage.pret();
+    const garde = JSON.parse(localStorage.getItem(CLE) ?? "null") as { compte: Compte; courante: string | null } | null;
+    if (garde) garder(garde.compte, garde.courante);
     await rafraichir();
   } catch (erreur) {
     console.error(erreur);
@@ -60,7 +78,7 @@ export async function demarrer() {
   void synchroMaintenant();
   setInterval(() => document.visibilityState === "visible" && void synchroMaintenant(), RYTHME);
   addEventListener("online", () => void synchroMaintenant());
-  addEventListener("offline", () => vue.etat?.profil && changer({ enLigne: false, retour: false }));
+  addEventListener("offline", () => vue.compte && changer({ enLigne: false, retour: false }));
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     void rafraichir();
@@ -94,11 +112,12 @@ export function synchroMaintenant(): Promise<void> {
   return enVol;
 }
 
+/** Envoie les ventes de TOUTES les activités, pas seulement de celle affichée. */
 async function uneSynchro() {
-  if (!vue.etat?.profil?.entreprise || vue.sessionFinie) return;
+  if (!vue.compte || vue.sessionFinie || vue.compte.entreprises.length === 0) return;
   changer({ enCours: true });
   try {
-    await synchroniser(depot, api.synchro);
+    for (const { id } of vue.compte.entreprises) await synchroniser(stockage.depot(id), (envoi) => api.synchro(id, envoi));
     const retour = vue.enLigne === false;
     changer({ enLigne: true, erreur: null, ...(retour ? { retour } : {}) });
     if (retour) setTimeout(() => changer({ retour: false }), 5000);
@@ -114,33 +133,65 @@ async function uneSynchro() {
 
 /** Garde l'opération sur l'appareil, puis tente l'envoi sans faire attendre. */
 export async function noter<T extends TypeOperation>(type: T, corps: Corps<T>, options?: { forcer?: boolean }) {
-  await depot.ajouter(type, corps, options);
+  await depotCourant().ajouter(type, corps, options);
   await rafraichir();
   void synchroMaintenant();
 }
 
-export async function entrer(profil: Profil) {
-  await depot.definirProfil(profil);
+/** Range le compte reçu du serveur et prépare un dépôt par activité. */
+export async function recevoirCompte(compte: Compte) {
+  const garde = vue.compte;
+  if (garde && garde.id !== compte.id) {
+    // Un autre compte sur le même appareil : on ne jette jamais des ventes non envoyées.
+    for (const e of garde.entreprises) {
+      if ((await stockage.depot(e.id).enAttente()) > 0) {
+        await api.deconnecter();
+        throw new Error(`Cet appareil garde des ventes de ${e.nom} à envoyer. Connectez-vous d’abord avec le compte ${garde.email}.`);
+      }
+    }
+    for (const e of garde.entreprises) await stockage.depot(e.id).deconnecter();
+  }
+  for (const e of compte.entreprises) {
+    const depot = stockage.depot(e.id);
+    await depot.definirEntreprise(e);
+    await depot.nommerAppareil(nomAppareil());
+  }
+  const encoreLa = compte.entreprises.some((e) => e.id === vue.courante);
+  garder(compte, encoreLa ? vue.courante : compte.entreprises.length === 1 ? compte.entreprises[0]!.id : null);
   changer({ sessionFinie: false });
   await rafraichir();
   void synchroMaintenant();
 }
 
-export async function changerReglage(depassement: "bloquer" | "avertir") {
-  await entrer(await api.regler(depassement));
+export async function actualiserCompte() {
+  await recevoirCompte(await api.compte());
 }
 
-export async function retirer(id: string) {
-  await api.retirerAppareil(id);
+export async function ouvrirActivite(id: string | null) {
+  garder(vue.compte, id);
+  changer({ etat: null });
+  await rafraichir();
+}
+
+export async function changerReglage(depassement: "bloquer" | "avertir") {
+  await recevoirCompte(await api.regler(vue.courante!, depassement));
+}
+
+export async function retirer(appareil: string) {
+  await api.retirerAppareil(vue.courante!, appareil);
   await synchroMaintenant();
 }
 
 export async function quitter() {
   await synchroMaintenant();
-  if (vue.etat!.attente > 0) throw new Error("Il reste des opérations à envoyer. Retrouvez Internet avant de vous déconnecter.");
-  await api.retirerAppareil(vue.etat!.appareilId);
+  const depots = vue.compte!.entreprises.map((e) => ({ ...e, depot: stockage.depot(e.id) }));
+  for (const { nom, depot } of depots) {
+    if ((await depot.enAttente()) > 0) throw new Error(`Des opérations de ${nom} attendent encore. Retrouvez Internet avant de vous déconnecter.`);
+  }
+  for (const { id, depot } of depots) await api.retirerAppareil(id, (await depot.etat(debutDuJour())).appareilId);
   await api.deconnecter();
-  await depot.deconnecter();
+  for (const { depot } of depots) await depot.deconnecter();
+  garder(null, null);
+  changer({ etat: null, enLigne: null, retour: false });
   location.hash = "";
-  await rafraichir();
 }

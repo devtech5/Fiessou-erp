@@ -1,5 +1,5 @@
 {
-  "id": "df2fe621-160a-451e-99c5-61bc1504713d",
+  "id": "828f3ba6-38bf-41d8-9d7c-64541d18bd50",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -298,7 +298,7 @@
               "nulls": "last"
             }
           ],
-          "isUnique": true,
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -732,6 +732,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "telephone": {
+          "name": "telephone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "telephone_verifie": {
+          "name": "telephone_verifie",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "cree_le": {
           "name": "cree_le",
           "type": "timestamp with time zone",
@@ -756,6 +769,13 @@
           "nullsNotDistinct": false,
           "columns": [
             "email"
+          ]
+        },
+        "utilisateur_telephone_unique": {
+          "name": "utilisateur_telephone_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "telephone"
           ]
         }
       },

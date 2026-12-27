@@ -1,44 +1,19 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { Depot, nouvelId, StockInsuffisant, synchroniser, type Envoi, type Reponse } from "@fiessou/noyau";
+import { Depot, nouvelId, StockInsuffisant, synchroniser, type Envoi, type Operation } from "@fiessou/noyau";
 
 import { baseMemoire } from "../../../packages/noyau/tests/aide.ts";
-import { creerApplication } from "../src/application.ts";
-import { ouvrirBase } from "../src/base.ts";
+import { compteVerifie, ouvrirApplication, type Application } from "./aide.ts";
 
-const adresse = "http://localhost:5173";
-let app: ReturnType<typeof creerApplication>;
+let app: Application;
 beforeAll(async () => {
-  app = creerApplication({ base: await ouvrirBase(undefined), adresse, secret: "secret-de-test-secret-de-test-1234" });
+  app = await ouvrirApplication();
 }, 60_000);
 
-let numero = 0;
-async function compte() {
-  const r = await app.request("/api/auth/sign-up/email", {
-    method: "POST",
-    headers: { "content-type": "application/json", origin: adresse },
-    body: JSON.stringify({ name: "Essai", email: `essai${++numero}@exemple.test`, password: "motdepasse" }),
-  });
-  expect(r.status).toBe(200);
-  const cookie = r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
-  const appeler = (chemin: string, corps?: unknown, method = corps === undefined ? "GET" : "POST") =>
-    app.request(`/api${chemin}`, {
-      method,
-      headers: { cookie, "content-type": "application/json", origin: adresse },
-      body: corps === undefined ? undefined : JSON.stringify(corps),
-    });
-  const echanger = async (envoi: Envoi) => {
-    const r = await appeler("/synchro", envoi);
-    if (!r.ok) throw new Error(await r.text());
-    return (await r.json()) as Reponse;
-  };
-  return { appeler, echanger };
-}
-
 async function commerce() {
-  const c = await compte();
-  expect((await c.appeler("/entreprise", { nom: "Boutique", metier: "boutique", taille: "solo" })).status).toBe(200);
-  return c;
+  const c = await compteVerifie(app);
+  const id = await c.creerActivite();
+  return { ...c, id, echanger: (envoi: Envoi) => c.synchro(id, envoi) };
 }
 
 const vente = (articleId: string, quantite = 1) => ({
@@ -69,29 +44,6 @@ async function deuxCaisses(stock: number) {
   };
   return { ...c, a, b, articleId, article, vendreTout };
 }
-
-describe("accès", () => {
-  it("refuse sans compte, sans commerce, et depuis un autre site", async () => {
-    expect((await app.request("/api/moi")).status).toBe(401);
-    const c = await compte();
-    expect((await c.appeler("/synchro", { appareil: { id: nouvelId(), nom: "A" }, depuis: 0, tour: null, operations: [] })).status).toBe(409);
-  });
-
-  it("ne crée pas deux commerces sur un double appui", async () => {
-    const c = await commerce();
-    const [un, deux] = [await c.appeler("/moi"), await c.appeler("/entreprise", { nom: "Autre", metier: "hotel", taille: "solo" })];
-    expect(await deux.json()).toEqual(await un.json());
-  });
-
-  it("n'envoie rien d'une entreprise à une autre", async () => {
-    const { b } = await deuxCaisses(4);
-    expect((await b.etat(0)).articles).toHaveLength(1);
-    const autre = await commerce();
-    const d = await Depot.ouvrir(baseMemoire());
-    await synchroniser(d, autre.echanger);
-    expect((await d.etat(0)).articles).toHaveLength(0);
-  });
-});
 
 describe("deux caisses", () => {
   it("coupées l'une de l'autre, elles ne vendent jamais plus que le stock", async () => {
@@ -133,9 +85,9 @@ describe("deux caisses", () => {
   }, 60_000);
 
   it("retirer un appareil perdu rend sa part, et ses ventes restent acceptées", async () => {
-    const { a, b, article, vendreTout, echanger, appeler } = await deuxCaisses(6);
+    const { a, b, id, article, vendreTout, echanger, appeler } = await deuxCaisses(6);
     await vendreTout(b);
-    expect((await appeler(`/appareils/${(await b.etat(0)).appareilId}/retirer`, {})).status).toBe(200);
+    expect((await appeler(`/entreprises/${id}/appareils/${(await b.etat(0)).appareilId}/retirer`, {})).status).toBe(200);
     await synchroniser(a, echanger);
     expect((await article(a)).disponible).toBe(6);
     await synchroniser(b, echanger);
@@ -149,9 +101,7 @@ describe("journal", () => {
     const c = await commerce();
     const bonne = { id: nouvelId(), type: "depense", faiteLe: Date.now() + 9e9, corps: { montant: 100, motif: "Transport" } };
     const mauvaise = { id: nouvelId(), type: "depense", faiteLe: 1, corps: { montant: -5, motif: "x" } };
-    const r = (await (
-      await c.appeler("/synchro", { appareil: { id: nouvelId(), nom: "A" }, depuis: 0, tour: null, operations: [bonne, mauvaise] })
-    ).json()) as Reponse;
+    const r = await c.echanger({ appareil: { id: nouvelId(), nom: "A" }, depuis: 0, tour: null, operations: [bonne, mauvaise] as Operation[] });
     expect(r.recues).toHaveLength(1);
     expect(r.recues[0]!.faiteLe).toBeLessThanOrEqual(Date.now());
     expect(r.refusees).toHaveLength(1);

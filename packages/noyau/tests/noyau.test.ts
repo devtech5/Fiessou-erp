@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { billetsPour, Depot, nouvelId, partPour, schemaOperation, StockInsuffisant, type Reponse } from "../src/index.ts";
+import { billetsPour, Depot, normaliserTelephone, nouvelId, partPour, schemaOperation, StockInsuffisant, type Reponse } from "../src/index.ts";
 import { baseMemoire } from "./aide.ts";
 
 const entreprise = { id: nouvelId(), nom: "Essai", metier: "boutique", taille: "solo", depassement: "bloquer" } as const;
@@ -25,6 +25,18 @@ describe("billets", () => {
   it("propose ce qui couvre le total", () => {
     expect(billetsPour(1500)).toEqual([2000, 5000, 10000]);
     expect(billetsPour(35000)).toEqual([40000]);
+  });
+});
+
+describe("numéro de téléphone", () => {
+  it("accepte un mobile ivoirien, avec ou sans indicatif", () => {
+    for (const s of ["07 07 12 34 56", "0707123456", "+225 07 07 12 34 56", "00225 07.07.12.34.56"]) {
+      expect(normaliserTelephone(s)).toBe("+2250707123456");
+    }
+    expect(normaliserTelephone("+33 6 12 34 56 78")).toBe("+33612345678");
+  });
+  it("refuse un fixe, un ancien numéro à huit chiffres et un numéro incomplet", () => {
+    for (const s of ["27 22 12 34 56", "07 12 34 56", "+225 07 07 12", "", "bonjour"]) expect(normaliserTelephone(s)).toBeNull();
   });
 });
 
@@ -100,6 +112,12 @@ describe("dépôt local", () => {
     await depot.integrer(reponse({ refusees: [{ id, raison: "non" }] }));
     const e = await depot.etat(0);
     expect([e.jour.depense, e.attente, e.refus.length]).toEqual([0, 0, 1]);
+  });
+
+  it("n'accepte qu'une seule activité par dépôt", async () => {
+    const depot = await Depot.ouvrir(baseMemoire());
+    await depot.definirEntreprise(entreprise);
+    await expect(depot.definirEntreprise({ ...entreprise, id: nouvelId() })).rejects.toThrow(/autre activité/);
   });
 
   it("refuse de se déconnecter quand des ventes attendent", async () => {

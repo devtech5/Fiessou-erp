@@ -60,7 +60,7 @@ export function Vendre({ etat }: PropsEcran) {
         {refus && (
           <div className="message" role="alert">
             <p>{refus.message}</p>
-            {etat.profil?.entreprise?.depassement === "avertir" && (
+            {etat.entreprise?.depassement === "avertir" && (
               <button className="bouton creux" disabled={enCours} onClick={() => void payer(refus.paiement, true)}>
                 Vendre quand même
               </button>

@@ -7,10 +7,11 @@ import { Connexion } from "./Acces.tsx";
 export function Reglages({ etat, vue }: PropsEcran) {
   const { enCours, erreur, lancer } = useAction();
   const [aRetirer, definirARetirer] = useState<string | null>(null);
-  const depassement = etat.profil!.entreprise!.depassement;
+  const depassement = etat.entreprise!.depassement;
   if (vue.sessionFinie) return <Connexion />;
   return (
     <>
+      <a href="#activites">Mes activités</a>
       <div className="serre">
         <h1>{etat.attente > 0 ? `${etat.attente} opération${etat.attente > 1 ? "s" : ""} à envoyer` : "Tout est à jour"}</h1>
         {etat.derniereSynchro && (
@@ -29,7 +30,7 @@ export function Reglages({ etat, vue }: PropsEcran) {
           {etat.refus.length} opération{etat.refus.length > 1 ? "s ont été refusées" : " a été refusée"} par le serveur : {etat.refus[0]!.raison}
         </p>
       )}
-      <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+      <fieldset disabled={enCours} style={{ border: 0, padding: 0, margin: 0 }}>
         <legend>
           <h2>Quand une caisse a fini sa part du stock</h2>
         </legend>
@@ -40,7 +41,7 @@ export function Reglages({ etat, vue }: PropsEcran) {
           ] as const
         ).map(([valeur, texte]) => (
           <label key={valeur} className="option">
-            <input type="radio" name="depassement" checked={depassement === valeur} disabled={enCours} onChange={() => void lancer(() => changerReglage(valeur))} />
+            <input type="radio" name="depassement" checked={depassement === valeur} onChange={() => void lancer(() => changerReglage(valeur))} />
             {texte}
           </label>
         ))}

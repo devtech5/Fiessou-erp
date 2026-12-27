@@ -1,12 +1,20 @@
 import type { Depot } from "@fiessou/noyau";
 
+import type { Demande } from "./ouvrier.ts";
+
 /** Le dépôt, vu depuis l'écran. Seul fichier à changer pour Capacitor et Electron. */
 export type DepotDistant = Pick<
   Depot,
-  "ajouter" | "etat" | "definirProfil" | "deconnecter" | "enAttente" | "preparerEnvoi" | "integrer" | "nommerAppareil"
+  "ajouter" | "etat" | "definirEntreprise" | "deconnecter" | "enAttente" | "preparerEnvoi" | "integrer" | "nommerAppareil"
 >;
 
-export function ouvrirDepot(): DepotDistant {
+export interface Stockage {
+  /** Échoue si l'appareil ne peut pas garder de données. */
+  pret(): Promise<void>;
+  depot(activite: string): DepotDistant;
+}
+
+export function ouvrirStockage(): Stockage {
   const ouvrier = new Worker(new URL("./ouvrier.ts", import.meta.url), { type: "module" });
   const attentes = new Map<number, { ok: (v: unknown) => void; ko: (e: Error) => void }>();
   let numero = 0;
@@ -20,11 +28,14 @@ export function ouvrirDepot(): DepotDistant {
     for (const a of attentes.values()) a.ko(new Error(e.message));
     attentes.clear();
   };
-  return new Proxy({} as DepotDistant, {
-    get: (_, methode: string) => (...args: unknown[]) =>
-      new Promise((ok, ko) => {
-        attentes.set(++numero, { ok, ko });
-        ouvrier.postMessage({ numero, methode, args });
-      }),
-  });
+  const demander = (activite: string | null, methode: string, args: unknown[]) =>
+    new Promise<unknown>((ok, ko) => {
+      attentes.set(++numero, { ok, ko });
+      ouvrier.postMessage({ numero, activite, methode, args } satisfies Demande);
+    });
+  return {
+    pret: async () => void (await demander(null, "", [])),
+    depot: (activite) =>
+      new Proxy({} as DepotDistant, { get: (_, methode: string) => (...args: unknown[]) => demander(activite, methode, args) }),
+  };
 }

@@ -37,7 +37,16 @@ export interface Entreprise {
   depassement: Depassement;
 }
 
-export interface Profil {
-  utilisateur: { id: string; nom: string; email: string };
-  entreprise: Entreprise | null;
+/** Le compte Fiessou : une personne, et toutes ses activités. */
+export interface Compte {
+  id: string;
+  nom: string;
+  email: string;
+  emailVerifie: boolean;
+  telephone: string | null;
+  telephoneVerifie: boolean;
+  entreprises: Entreprise[];
 }
+
+/** L'e-mail et le numéro sont tous deux obligatoires et vérifiés. */
+export const compteVerifie = (c: Pick<Compte, "emailVerifie" | "telephoneVerifie">) => c.emailVerifie && c.telephoneVerifie;

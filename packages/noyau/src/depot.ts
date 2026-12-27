@@ -1,6 +1,6 @@
 import { nouvelId } from "./ids.ts";
 import { effetsStock, MOYENS, schemaOperation, type Corps, type Operation, type TypeOperation } from "./operations.ts";
-import type { Profil } from "./profil.ts";
+import type { Entreprise } from "./profil.ts";
 import type { Envoi, OperationRecue, Reponse } from "./synchro.ts";
 
 export type Valeur = string | number | null;
@@ -42,7 +42,7 @@ export interface Dette {
 }
 
 export interface Etat {
-  profil: Profil | null;
+  entreprise: Entreprise | null;
   articles: Article[];
   jour: { encaisse: number; depense: number; ecritures: Ecriture[] };
   dettes: Dette[];
@@ -116,18 +116,17 @@ export class Depot {
     return this.base.ecrire(`INSERT INTO meta VALUES (?, ?) ON CONFLICT (cle) DO UPDATE SET valeur = excluded.valeur`, [cle, valeur]);
   }
 
-  /** Attache l'appareil à une entreprise. Refuse d'en changer tant que des opérations attendent. */
-  definirProfil(profil: Profil) {
+  /** Un dépôt ne sert qu'à une activité : deux activités ne se mélangent jamais. */
+  definirEntreprise(entreprise: Entreprise) {
     return this.transaction(async () => {
-      const ancien = JSON.parse((await this.meta("profil")) ?? "null") as Profil | null;
-      if (ancien?.entreprise && ancien.entreprise.id !== profil.entreprise?.id) {
-        if ((await this.compterAttente()) > 0) {
-          throw new Error(`Cet appareil garde des ventes de ${ancien.entreprise.nom} à envoyer. Connectez-vous d’abord avec ce compte.`);
-        }
-        await this.vider();
-      }
-      await this.ecrireMeta("profil", JSON.stringify(profil));
+      const ancienne = await this.entreprise();
+      if (ancienne && ancienne.id !== entreprise.id) throw new Error("Ce dépôt appartient à une autre activité");
+      await this.ecrireMeta("entreprise", JSON.stringify(entreprise));
     });
+  }
+
+  private async entreprise(): Promise<Entreprise | null> {
+    return JSON.parse((await this.meta("entreprise")) ?? "null") as Entreprise | null;
   }
 
   /** Oublie tout sur cet appareil. Refuse s'il reste des opérations non envoyées. */
@@ -248,8 +247,7 @@ export class Depot {
       await this.ecrireMeta("tour", r.tour);
       await this.ecrireMeta("synchro", String(Date.now()));
       await this.ecrireMeta("appareils", JSON.stringify(r.appareils));
-      const profil = JSON.parse((await this.meta("profil")) ?? "null") as Profil | null;
-      if (profil) await this.ecrireMeta("profil", JSON.stringify({ ...profil, entreprise: r.entreprise }));
+      await this.ecrireMeta("entreprise", JSON.stringify(r.entreprise));
     });
   }
 
@@ -289,7 +287,7 @@ export class Depot {
       );
       const somme = (...genres: Ecriture["genre"][]) => ecritures.filter((e) => genres.includes(e.genre)).reduce((s, e) => s + e.montant, 0);
       return {
-        profil: JSON.parse((await this.meta("profil")) ?? "null") as Profil | null,
+        entreprise: await this.entreprise(),
         articles: await this.articles(),
         jour: {
           encaisse: somme("vente", "reglement"),

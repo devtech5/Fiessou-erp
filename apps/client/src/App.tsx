@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 
+import { compteVerifie } from "@fiessou/noyau";
+
 import { Acces } from "./ecrans/Acces.tsx";
+import { Activites } from "./ecrans/Activites.tsx";
 import { Articles } from "./ecrans/Articles.tsx";
 import { Credits, Depense, Jour } from "./ecrans/Jour.tsx";
 import { Reglages } from "./ecrans/Reglages.tsx";
@@ -26,11 +29,13 @@ function useEcran() {
 export function App() {
   const vue = useVue();
   const ecran = useEcran();
-  const profil = vue.etat?.profil;
-  const barre = profil?.entreprise ? texteBarre(vue) : null;
+  const { compte, etat } = vue;
+  const barre = compte ? texteBarre(vue) : null;
 
-  if (vue.phase !== "pret" || !vue.etat) return <Attente phase={vue.phase} />;
-  if (!profil?.entreprise) return <Acces profil={profil ?? null} />;
+  if (vue.phase !== "pret") return <Attente phase={vue.phase} />;
+  if (!compte || !compteVerifie(compte)) return <Acces compte={compte} />;
+  if (!vue.courante || ecran === "activites") return <Activites compte={compte} />;
+  if (!etat) return <Attente phase="ouverture" />;
 
   const Ecran = ECRANS[ecran as keyof typeof ECRANS] ?? Jour;
   return (
@@ -40,9 +45,11 @@ export function App() {
           <a href="#" aria-label="Accueil">
             <Logo />
           </a>
-          <strong>{profil.entreprise.nom}</strong>
+          <a href="#activites" aria-label="Changer d’activité">
+            <strong>{etat.entreprise?.nom}</strong>
+          </a>
           <a className="reglages" href="#reglages">
-            {vue.etat.attente > 0 ? `${vue.etat.attente} à envoyer` : "Réglages"}
+            {etat.attente > 0 ? `${etat.attente} à envoyer` : "Réglages"}
           </a>
         </div>
       </header>
@@ -52,7 +59,7 @@ export function App() {
             Vos ventes sont gardées ici. <a href="#reglages">Connectez-vous de nouveau pour les envoyer</a>
           </p>
         )}
-        <Ecran etat={vue.etat} vue={vue} />
+        <Ecran etat={etat} vue={vue} />
       </main>
       <div role="status">{barre && <p className={vue.enLigne ? "barre verte" : "barre"}>{barre}</p>}</div>
     </div>

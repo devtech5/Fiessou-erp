@@ -14,6 +14,8 @@ export const user = pgTable("utilisateur", {
   email: text().notNull().unique(),
   emailVerified: boolean("email_verifie").notNull().default(false),
   image: text(),
+  phoneNumber: text("telephone").unique(),
+  phoneNumberVerified: boolean("telephone_verifie").notNull().default(false),
   createdAt: cree(),
   updatedAt: modifie(),
 });
@@ -88,8 +90,7 @@ export const membre = pgTable(
   },
   (t) => [
     primaryKey({ columns: [t.entrepriseId, t.utilisateurId] }),
-    // Une personne, une entreprise pour l'instant.
-    uniqueIndex().on(t.utilisateurId),
+    index().on(t.utilisateurId),
   ],
 );
 

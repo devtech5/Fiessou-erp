@@ -1,14 +1,19 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
-import { METIERS, TAILLES, type Metier, type Profil, type Taille } from "@fiessou/noyau";
+import { normaliserTelephone, type Compte } from "@fiessou/noyau";
 
 import { api } from "../api.ts";
 import { Logo } from "../App.tsx";
-import { entrer } from "../magasin.ts";
+import { actualiserCompte, quitter } from "../magasin.ts";
 import { Erreur, useAction } from "../outils.tsx";
 
-export function Acces({ profil }: { profil: Profil | null }) {
-  const [mode, definirMode] = useState<"inscription" | "connexion">("inscription");
+type Porte = "inscription" | "connexion" | "oubli";
+
+/** Comme Google : le compte se crée par e-mail, puis on y associe un numéro. Les deux sont vérifiés. */
+export function Acces({ compte }: { compte: Compte | null }) {
+  const [porte, definirPorte] = useState<Porte>("inscription");
+  const { enCours, erreur, lancer } = useAction();
+  const etape = !compte ? 1 : !compte.emailVerifie ? 2 : 3;
   return (
     <>
       <header className="entete">
@@ -18,132 +23,258 @@ export function Acces({ profil }: { profil: Profil | null }) {
         </div>
       </header>
       <main className="pile">
-        {mode === "inscription" || profil ? <Inscription profil={profil} /> : <Connexion />}
-        {!profil && (
-          <button className="lien" onClick={() => definirMode(mode === "inscription" ? "connexion" : "inscription")}>
-            {mode === "inscription" ? "J’ai déjà un compte" : "Créer un compte"}
-          </button>
+        {(compte || porte === "inscription") && (
+          <div className="pas" role="img" aria-label={`Étape ${etape} sur 3`}>
+            {[1, 2, 3].map((i) => (
+              <i key={i} className={i <= etape ? "fait" : ""} />
+            ))}
+          </div>
+        )}
+        {compte ? (
+          <>
+            {compte.emailVerifie ? <Telephone /> : <Email email={compte.email} />}
+            <Erreur texte={erreur} />
+            <button className="lien" disabled={enCours} onClick={() => void lancer(quitter)}>
+              Utiliser un autre compte
+            </button>
+          </>
+        ) : porte === "inscription" ? (
+          <>
+            <Inscription />
+            <button className="lien" onClick={() => definirPorte("connexion")}>
+              J’ai déjà un compte
+            </button>
+          </>
+        ) : porte === "connexion" ? (
+          <>
+            <Connexion />
+            <button className="lien" onClick={() => definirPorte("oubli")}>
+              Mot de passe oublié
+            </button>
+            <button className="lien" onClick={() => definirPorte("inscription")}>
+              Créer un compte
+            </button>
+          </>
+        ) : (
+          <>
+            <Oubli />
+            <button className="lien" onClick={() => definirPorte("connexion")}>
+              Retour
+            </button>
+          </>
         )}
       </main>
     </>
   );
 }
 
-/** Si le compte existe sans commerce (connexion coupée au milieu), on reprend ici. */
-function Inscription({ profil }: { profil: Profil | null }) {
-  const [metier, definirMetier] = useState<Metier | null>(null);
-  const [taille, definirTaille] = useState<Taille | null>(null);
-  const [compteCree, definirCompteCree] = useState(profil !== null);
+function Formulaire({ titre, aide, bouton, action, children }: {
+  titre: string;
+  aide?: string;
+  bouton: string;
+  action: (champ: (nom: string) => string) => Promise<unknown>;
+  children: ReactNode;
+}) {
   const { enCours, erreur, lancer } = useAction();
-  const etape = metier === null ? 1 : taille === null ? 2 : 3;
-
   const envoyer = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    void lancer(async () => {
-      if (!compteCree) {
-        await api.inscrire(String(f.get("nom")), String(f.get("email")), String(f.get("motdepasse")));
-        definirCompteCree(true);
-      }
-      await entrer(await api.creerEntreprise({ nom: String(f.get("commerce")), metier: metier!, taille: taille! }));
-    });
+    // Le mot de passe part tel quel ; seuls les autres champs perdent leurs espaces en trop.
+    void lancer(() => action((nom) => (nom === "motdepasse" ? String(f.get(nom)) : String(f.get(nom) ?? "").trim())));
   };
+  return (
+    <form className="pile" onSubmit={envoyer}>
+      <div className="serre">
+        <h1>{titre}</h1>
+        {aide && <p className="doux">{aide}</p>}
+      </div>
+      {children}
+      <Erreur texte={erreur} />
+      <button className="bouton large" disabled={enCours}>
+        {enCours ? "Un instant…" : bouton}
+      </button>
+    </form>
+  );
+}
 
+const ChampEmail = () => (
+  <label className="champ">
+    Adresse e-mail
+    <input name="email" type="email" required autoComplete="email" />
+  </label>
+);
+const ChampMotDePasse = ({ nouveau = false }: { nouveau?: boolean }) => (
+  <label className="champ">
+    {nouveau ? "Mot de passe, 8 caractères au moins" : "Mot de passe"}
+    <input name="motdepasse" type="password" required minLength={nouveau ? 8 : 1} autoComplete={nouveau ? "new-password" : "current-password"} />
+  </label>
+);
+const ChampCode = () => (
+  <label className="champ">
+    Code à 6 chiffres
+    <input className="montant" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required />
+  </label>
+);
+
+function Inscription() {
+  return (
+    <Formulaire
+      titre="Créez votre compte Fiessou"
+      aide="Un seul compte pour toutes vos activités et tous nos services."
+      bouton="Continuer"
+      action={async (champ) => {
+        await api.inscrire(champ("nom"), champ("email"), champ("motdepasse"));
+        await actualiserCompte();
+      }}
+    >
+      <label className="champ">
+        Votre nom
+        <input name="nom" required maxLength={120} autoComplete="name" />
+      </label>
+      <ChampEmail />
+      <ChampMotDePasse nouveau />
+    </Formulaire>
+  );
+}
+
+function Email({ email }: { email: string }) {
   return (
     <>
-      <div className="pas" role="img" aria-label={`Étape ${etape} sur 3`}>
-        {[1, 2, 3].map((i) => (
-          <i key={i} className={i <= etape ? "fait" : ""} />
-        ))}
-      </div>
-      {metier === null ? (
-        <>
-          <h1>Que faites-vous ?</h1>
-          <div className="choix">
-            {(Object.keys(METIERS) as Metier[]).map((m) => (
-              <button key={m} onClick={() => definirMetier(m)}>
-                {METIERS[m]}
-              </button>
-            ))}
-          </div>
-        </>
-      ) : taille === null ? (
-        <>
-          <h1>Combien êtes-vous ?</h1>
-          <div className="choix un">
-            {(Object.keys(TAILLES) as Taille[]).map((t) => (
-              <button key={t} onClick={() => definirTaille(t)}>
-                {TAILLES[t].question}
-                <span className="doux">{TAILLES[t].detail}</span>
-              </button>
-            ))}
-          </div>
-          <button className="lien" onClick={() => definirMetier(null)}>
-            Retour
-          </button>
-        </>
-      ) : (
-        <form className="pile" onSubmit={envoyer}>
-          <h1>Votre commerce</h1>
-          <label className="champ">
-            Nom du commerce
-            <input name="commerce" required maxLength={120} autoComplete="organization" />
-          </label>
-          {!compteCree && (
-            <>
-              <label className="champ">
-                Votre nom
-                <input name="nom" required maxLength={120} autoComplete="name" />
-              </label>
-              <Identifiants nouveau />
-            </>
-          )}
-          <Erreur texte={erreur} />
-          <button className="bouton large" disabled={enCours}>
-            {enCours ? "Création…" : "Ouvrir mon commerce"}
-          </button>
-          <button type="button" className="lien" onClick={() => definirTaille(null)}>
-            Retour
-          </button>
-        </form>
-      )}
+      <Formulaire
+        titre="Vérifiez votre e-mail"
+        aide={`Tapez le code envoyé à ${email}.`}
+        bouton="Vérifier"
+        action={async (champ) => {
+          await api.verifierEmail(email, champ("code"));
+          await actualiserCompte();
+        }}
+      >
+        <ChampCode />
+      </Formulaire>
+      <Renvoi envoyer={() => api.codeEmail(email)} />
     </>
   );
 }
 
-const Identifiants = ({ nouveau = false }: { nouveau?: boolean }) => (
-  <>
-    <label className="champ">
-      Adresse e-mail
-      <input name="email" type="email" required autoComplete="email" />
-    </label>
-    <label className="champ">
-      Mot de passe{nouveau && ", 8 caractères au moins"}
-      <input name="motdepasse" type="password" required minLength={nouveau ? 8 : 1} autoComplete={nouveau ? "new-password" : "current-password"} />
-    </label>
-  </>
-);
-
-export function Connexion() {
-  const { enCours, erreur, lancer } = useAction();
+function Telephone() {
+  const [numero, definirNumero] = useState<string | null>(null);
+  if (!numero) {
+    return (
+      <Formulaire
+        titre="Associez votre numéro"
+        aide="Il est obligatoire. Il protège votre compte et aide à le retrouver."
+        bouton="Recevoir mon code"
+        action={async (champ) => {
+          const lu = normaliserTelephone(champ("telephone"));
+          if (!lu) throw new Error("Donnez un numéro mobile à 10 chiffres, par exemple 07 07 12 34 56. Hors de Côte d’Ivoire, commencez par + et l’indicatif.");
+          await api.codeTelephone(lu);
+          definirNumero(lu);
+        }}
+      >
+        <label className="champ">
+          Numéro de téléphone mobile
+          <input name="telephone" type="tel" inputMode="tel" required autoComplete="tel" />
+        </label>
+      </Formulaire>
+    );
+  }
   return (
-    <form
-      className="pile"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const f = new FormData(e.currentTarget);
-        void lancer(async () => {
-          await api.connecter(String(f.get("email")), String(f.get("motdepasse")));
-          await entrer(await api.moi());
-        });
+    <>
+      <Formulaire
+        key={numero}
+        titre="Entrez le code reçu"
+        aide={`Envoyé au ${numero}.`}
+        bouton="Vérifier"
+        action={async (champ) => {
+          await api.verifierTelephone(numero, champ("code"));
+          await actualiserCompte();
+        }}
+      >
+        <ChampCode />
+      </Formulaire>
+      <Renvoi envoyer={() => api.codeTelephone(numero)} />
+      <button className="lien" onClick={() => definirNumero(null)}>
+        Changer de numéro
+      </button>
+    </>
+  );
+}
+
+const ATTENTE = 60;
+function Renvoi({ envoyer }: { envoyer: () => Promise<unknown> }) {
+  const [reste, definirReste] = useState(ATTENTE);
+  const { enCours, erreur, lancer } = useAction();
+  useEffect(() => {
+    if (reste === 0) return;
+    const minuterie = setTimeout(() => definirReste(reste - 1), 1000);
+    return () => clearTimeout(minuterie);
+  }, [reste]);
+  return (
+    <>
+      <Erreur texte={erreur} />
+      <button
+        className="lien"
+        disabled={reste > 0 || enCours}
+        onClick={() =>
+          void lancer(async () => {
+            await envoyer();
+            definirReste(ATTENTE);
+          })
+        }
+      >
+        {reste > 0 ? `Renvoyer un code dans ${reste} s` : "Renvoyer un code"}
+      </button>
+    </>
+  );
+}
+
+function Oubli() {
+  const [email, definirEmail] = useState<string | null>(null);
+  if (!email) {
+    return (
+      <Formulaire
+        titre="Mot de passe oublié"
+        aide="Nous envoyons un code à votre adresse e-mail."
+        bouton="Recevoir mon code"
+        action={async (champ) => {
+          await api.codeMotDePasse(champ("email"));
+          definirEmail(champ("email"));
+        }}
+      >
+        <ChampEmail />
+      </Formulaire>
+    );
+  }
+  return (
+    <Formulaire
+      key={email}
+      titre="Choisissez un nouveau mot de passe"
+      aide={`Si un compte existe pour ${email}, un code vient d’y être envoyé.`}
+      bouton="Changer et entrer"
+      action={async (champ) => {
+        await api.changerMotDePasse(email, champ("code"), champ("motdepasse"));
+        await api.connecter(email, champ("motdepasse"));
+        await actualiserCompte();
       }}
     >
-      <h1>Se connecter</h1>
-      <Identifiants />
-      <Erreur texte={erreur} />
-      <button className="bouton large" disabled={enCours}>
-        {enCours ? "Connexion…" : "Entrer"}
-      </button>
-    </form>
+      <ChampCode />
+      <ChampMotDePasse nouveau />
+    </Formulaire>
+  );
+}
+
+export function Connexion() {
+  return (
+    <Formulaire
+      titre="Se connecter"
+      bouton="Entrer"
+      action={async (champ) => {
+        await api.connecter(champ("email"), champ("motdepasse"));
+        await actualiserCompte();
+      }}
+    >
+      <ChampEmail />
+      <ChampMotDePasse />
+    </Formulaire>
   );
 }

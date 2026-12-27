@@ -1,4 +1,4 @@
-import type { Depassement, Envoi, Metier, Profil, Reponse, Taille } from "@fiessou/noyau";
+import type { Compte, Depassement, Envoi, Metier, Reponse, Taille } from "@fiessou/noyau";
 
 /** Vide sur le web : même adresse que la page. Les versions installées donneront l'adresse du serveur. */
 const SERVEUR: string = import.meta.env.VITE_SERVEUR ?? "";
@@ -19,6 +19,12 @@ const MESSAGES: Record<string, string> = {
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "Cette adresse e-mail a déjà un compte. Connectez-vous.",
   INVALID_EMAIL_OR_PASSWORD: "Adresse e-mail ou mot de passe incorrect.",
   INVALID_EMAIL: "Cette adresse e-mail n’est pas valable.",
+  INVALID_OTP: "Ce code n’est pas le bon. Vérifiez les 6 chiffres.",
+  OTP_EXPIRED: "Ce code n’est plus valable. Demandez-en un nouveau.",
+  OTP_NOT_FOUND: "Ce code n’est plus valable. Demandez-en un nouveau.",
+  TOO_MANY_ATTEMPTS: "Trop d’erreurs. Demandez un nouveau code.",
+  INVALID_PHONE_NUMBER: "Ce numéro ne peut pas recevoir de code. Donnez un numéro mobile.",
+  PHONE_NUMBER_EXIST: "Ce numéro est déjà lié à un autre compte Fiessou.",
   PASSWORD_TOO_SHORT: "Le mot de passe doit avoir au moins 8 caractères.",
 };
 
@@ -49,9 +55,16 @@ export const api = {
   inscrire: (name: string, email: string, password: string) => appeler("/auth/sign-up/email", { name, email, password }),
   connecter: (email: string, password: string) => appeler("/auth/sign-in/email", { email, password }),
   deconnecter: () => appeler("/auth/sign-out", {}),
-  moi: () => appeler<Profil>("/moi"),
-  creerEntreprise: (d: { nom: string; metier: Metier; taille: Taille }) => appeler<Profil>("/entreprise", d),
-  regler: (depassement: Depassement) => appeler<Profil>("/entreprise", { depassement }, "PATCH"),
-  synchro: (envoi: Envoi) => appeler<Reponse>("/synchro", envoi),
-  retirerAppareil: (id: string) => appeler(`/appareils/${id}/retirer`, {}),
+  compte: () => appeler<Compte>("/compte"),
+  codeEmail: (email: string) => appeler("/auth/email-otp/send-verification-otp", { email, type: "email-verification" }),
+  verifierEmail: (email: string, otp: string) => appeler("/auth/email-otp/verify-email", { email, otp }),
+  codeTelephone: (phoneNumber: string) => appeler("/auth/phone-number/send-otp", { phoneNumber }),
+  verifierTelephone: (phoneNumber: string, code: string) =>
+    appeler("/auth/phone-number/verify", { phoneNumber, code, updatePhoneNumber: true }),
+  codeMotDePasse: (email: string) => appeler("/auth/email-otp/request-password-reset", { email }),
+  changerMotDePasse: (email: string, otp: string, password: string) => appeler("/auth/email-otp/reset-password", { email, otp, password }),
+  creerActivite: (id: string, d: { nom: string; metier: Metier; taille: Taille }) => appeler<Compte>(`/entreprises/${id}`, d, "PUT"),
+  regler: (id: string, depassement: Depassement) => appeler<Compte>(`/entreprises/${id}`, { depassement }, "PATCH"),
+  synchro: (id: string, envoi: Envoi) => appeler<Reponse>(`/entreprises/${id}/synchro`, envoi),
+  retirerAppareil: (id: string, appareil: string) => appeler(`/entreprises/${id}/appareils/${appareil}/retirer`, {}),
 };
