@@ -1,6 +1,8 @@
 import type { Role } from "./droits.ts";
 import { avecDemandes, BUREAUX, grandeEntreprise } from "./metiers/entreprise.ts";
+import { avecCloture } from "./metiers/cloture.ts";
 import { avecFactures } from "./metiers/factures.ts";
+import { avecLots, avecNegoce } from "./metiers/stock.ts";
 import { TAILLES, type Entreprise, type Metier, type Taille } from "./profil.ts";
 
 const SERVICE: readonly Role[] = ["proprietaire", "gerant", "vendeur"];
@@ -124,12 +126,28 @@ export const MODULES: readonly Module[] = [
     roles: GESTION,
   },
   {
+    cle: "lots",
+    nom: "Lots et péremptions",
+    definition: "Chaque arrivage a son numéro de lot et sa date de péremption. Le premier périmé sort en premier.",
+    groupe: "Commerce",
+    roles: GESTION,
+    pour: avecLots,
+  },
+  {
+    cle: "depots",
+    nom: "Dépôts",
+    definition: "Où se trouve la marchandise : magasin, entrepôt, dépôt-vente. Un transfert la déplace sans changer le stock total.",
+    groupe: "Commerce",
+    roles: GESTION,
+    pour: avecNegoce,
+  },
+  {
     cle: "fournisseurs",
     nom: "Fournisseurs",
     definition: "Ceux à qui vous achetez, avec leurs coordonnées et leur délai de règlement.",
     groupe: "Commerce",
     roles: BUREAU,
-    pour: des("construction", "distribution"),
+    pour: des("construction", "distribution", "medical"),
   },
   {
     cle: "achats",
@@ -137,7 +155,15 @@ export const MODULES: readonly Module[] = [
     definition: "Le bon de commande engage un achat, la réception fait entrer la marchandise, la facture fournisseur se règle.",
     groupe: "Commerce",
     roles: BUREAU,
-    pour: des("construction", "distribution"),
+    pour: des("construction", "distribution", "medical"),
+  },
+  {
+    cle: "revient",
+    nom: "Prix de revient",
+    definition: "Ce qu’un article vous coûte vraiment, une fois ajoutés le transport, la douane et les frais. Le prix de vente s’en déduit.",
+    groupe: "Commerce",
+    roles: GESTION,
+    pour: avecNegoce,
   },
   {
     cle: "prospection",
@@ -161,7 +187,7 @@ export const MODULES: readonly Module[] = [
     definition: "Vos commerciaux, leur objectif et leur commission. Une commission est une part du chiffre d’affaires réalisé.",
     groupe: "Commerce",
     roles: BUREAU,
-    pour: grandeEntreprise,
+    pour: des("medical"),
   },
   {
     cle: "projets",
@@ -260,11 +286,35 @@ export const MODULES: readonly Module[] = [
     pour: avecDemandes,
   },
   {
+    cle: "cloture",
+    nom: "Clôture de caisse",
+    definition: "Compter la caisse en fin de journée et noter l’écart. Le fond de caisse est la monnaie laissée au départ.",
+    groupe: "Finance",
+    roles: VENTE,
+    pour: avecCloture,
+  },
+  {
+    cle: "creances",
+    nom: "Créances",
+    definition: "Ce que chaque client vous doit, classé par ancienneté : c’est la balance âgée.",
+    groupe: "Finance",
+    roles: BUREAU,
+    pour: avecNegoce,
+  },
+  {
     cle: "comptes",
     nom: "Comptabilité",
     definition: "Vos recettes et vos dépenses. Le solde est ce qui reste quand on retire les dépenses.",
     groupe: "Finance",
     roles: BUREAU,
+  },
+  {
+    cle: "ecritures",
+    nom: "Journaux comptables",
+    definition: "Vos opérations en débit et en crédit, au plan SYSCOHADA : journaux, grand livre et balance pour le comptable.",
+    groupe: "Finance",
+    roles: BUREAU,
+    pour: avecNegoce,
   },
   {
     cle: "presences",

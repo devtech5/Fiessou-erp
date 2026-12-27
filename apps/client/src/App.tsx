@@ -24,6 +24,7 @@ import { actualiserCompte, continuerEntree, useVue, type Vue } from "./magasin.t
 import { useEnseigne } from "./marque.ts";
 import { BUREAU, GESTION, PATRON, TOUS, VENTE, type Ecrans } from "./metiers/ecran.ts";
 import { accueilPour, ECRANS_ENTREPRISE } from "./metiers/entreprise/index.ts";
+import { ECRANS_NEGOCE } from "./metiers/negoce/index.ts";
 import { ECRANS_RESTAURANT } from "./metiers/restaurant/index.ts";
 import { codePropose, noterCodePropose } from "./verrou.ts";
 
@@ -45,6 +46,8 @@ const ECRANS: Ecrans = {
   // Les écrans de chaque métier.
   ...ECRANS_ENTREPRISE,
   ...ECRANS_RESTAURANT,
+  // Après l'entreprise : le module Commercial y gagne le calcul du mois.
+  ...ECRANS_NEGOCE,
 };
 
 const REPORTE = "fiessou-protection-reportee";

@@ -35,6 +35,15 @@ select, textarea { font: inherit; color: inherit; width: 100%; min-height: 50px;
 .tableau { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .tableau :is(th, td) { padding: 10px 8px; text-align: right; border-bottom: 1px solid var(--trait); }
 .tableau :is(th, td):first-child { text-align: left; }
+.defile { overflow-x: auto; }
+.ecritures tbody th { padding-top: 16px; text-align: left; color: inherit; }
+@media (max-width: 640px) {
+  .balance tr { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--trait); }
+  .balance.neuve tr { grid-template-columns: repeat(3, 1fr); }
+  .balance :is(th, td) { border: 0; }
+  .balance :is(th, td):first-child { grid-column: 1 / -1; padding-bottom: 0; }
+}
+.tableau tr.total td { font-weight: 700; }
 .tableau th { font-size: 14px; color: var(--doux); font-weight: 600; }
 .pastilles { display: flex; gap: 8px; flex-wrap: wrap; }
 .pastilles :is(a, button) { min-height: 44px; display: inline-flex; align-items: center; padding: 0 16px; border: 1.5px solid var(--champ); border-radius: 999px; background: none; color: inherit; text-decoration: none; font-weight: 500; }
@@ -70,6 +79,8 @@ progress.depasse { accent-color: var(--orange); }
   .a4 table { border-block: 1px solid #000; }
   .a4 :is(td, th) { padding: 1.6mm 0; border-bottom: 1px solid #ccc; }
   .a4 :is(td, th):not(:first-child) { text-align: right; padding-left: 4mm; }
+  .a4 .montants :is(td, th):not(:first-child) { white-space: nowrap; }
+  .a4 .technique :is(td, th):nth-child(2) { text-align: left; }
   .a4 tr.total { font-size: inherit; }
   .a4 tr.total td { font-weight: 700; border-top: 1px solid #000; }
   .a4 tr { break-inside: avoid; }

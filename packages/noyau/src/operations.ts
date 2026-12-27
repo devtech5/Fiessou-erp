@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 import { id, libelle, montant, moyen, quelquun, schemaLigne, type Ligne } from "./champs.ts";
+import { corpsCloture } from "./metiers/cloture.ts";
+import { corpsComptabilite } from "./metiers/comptabilite.ts";
 import { corpsEntreprise } from "./metiers/entreprise.ts";
 import { corpsFactures } from "./metiers/factures.ts";
 import { corpsMessagerie } from "./metiers/messagerie.ts";
@@ -8,6 +10,8 @@ import { corpsPaie } from "./metiers/paie.ts";
 import { corpsPresences } from "./metiers/presences.ts";
 import { corpsRegistres } from "./metiers/registres.ts";
 import { corpsRestaurant } from "./metiers/restaurant.ts";
+import { corpsRevient } from "./metiers/revient.ts";
+import { corpsStock } from "./metiers/stock.ts";
 import { schemaTelephone } from "./telephone.ts";
 
 /**
@@ -41,7 +45,7 @@ const corps = {
   "stock.mouvement": z.object({
     articleId: id,
     ecart: z.int().min(-1_000_000).max(1_000_000),
-    motif: z.enum(["entree", "comptage", "perte"]),
+    motif: z.enum(["entree", "comptage", "perte", "retour"]),
   }),
   "client.enregistre": z.object({
     clientId: id,
@@ -83,6 +87,10 @@ const corps = {
   ...corpsRegistres,
   ...corpsMessagerie,
   ...corpsRestaurant,
+  ...corpsStock,
+  ...corpsCloture,
+  ...corpsRevient,
+  ...corpsComptabilite,
 } as const;
 
 export type TypeOperation = keyof typeof corps;
@@ -101,6 +109,8 @@ export const schemaOperation = z.discriminatedUnion(
 /** Effet d'une opération sur le stock, article par article. */
 export function effetsStock(op: Operation): { articleId: string; ecart: number; suivi: boolean }[] {
   if (op.type === "stock.mouvement") return [{ articleId: op.corps.articleId, ecart: op.corps.ecart, suivi: true }];
+  if (op.type === "lot.recu") return [{ articleId: op.corps.articleId, ecart: op.corps.quantite, suivi: true }];
+  if (op.type === "lot.sorti") return [{ articleId: op.corps.articleId, ecart: -op.corps.quantite, suivi: true }];
   // Une facture sort la marchandise, son annulation la fait revenir.
   if (op.type === "piece.annulee")
     return op.corps.lignes.flatMap((l) => (l.articleId ? [{ articleId: l.articleId, ecart: l.quantite, suivi: false }] : []));

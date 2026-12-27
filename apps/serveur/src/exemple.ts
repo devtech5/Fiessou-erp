@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 
 import { ouvrirBase } from "./base.ts";
 import { semerEntreprise } from "./exemples/entreprise.ts";
+import { semerMedical } from "./exemples/medical.ts";
 import { creerPlateau, MOT_DE_PASSE } from "./exemples/plateau.ts";
 import { semerRestaurant } from "./exemples/restaurant.ts";
 
@@ -16,8 +17,10 @@ const plateau = creerPlateau({
 });
 await semerEntreprise(plateau);
 await semerRestaurant(plateau);
+await semerMedical(plateau);
 console.log(`Exemples prêts, mot de passe ${MOT_DE_PASSE}
 Lagune Services, directrice : directrice@exemple.ci
 Chez Awa, patronne : patronne@exemple.ci
-Employés, par numéro (le code s'affiche dans la console du serveur) : 05 00 00 00 01 à 07, 05 00 00 00 21 et 22`);
+Akwaba Médical, gérante : gerante@exemple.ci
+Employés, par numéro (le code s'affiche dans la console du serveur) : 05 00 00 00 01 à 07, 05 00 00 00 21 et 22, 05 00 00 00 31 et 32`);
 process.exit(0);

@@ -32,6 +32,7 @@ export function creerPlateau({ base, adresse, secret }: { base: Base; adresse: s
     adresse,
     secret,
     exemple: true,
+    stockEntier: true,
     // La démonstration vit en mémoire.
     quotaFichiers: 20 * 1024 * 1024,
     messager: { email: (a, _, t) => retenir(a, t), telephone: retenir },

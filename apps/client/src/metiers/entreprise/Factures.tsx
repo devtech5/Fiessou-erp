@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   ajouterJours,
@@ -7,8 +7,10 @@ import {
   MENTION_FACTURE,
   nomComplet,
   nouvelId,
+  resteALivrer,
   totaliserPiece,
   TVA,
+  type Article,
   type Client,
   type Entreprise,
   type Etat,
@@ -113,6 +115,12 @@ function Nouvelle({ etat, genre }: { etat: Etat; genre: Piece["genre"] }) {
   const [lignes, definirLignes] = useState<Saisie[]>([VIDE]);
   const [remise, definirRemise] = useState(0);
   const [avecTva, definirAvecTva] = useState(true);
+  // Un vendeur ne reçoit que sa propre fiche de commercial : elle est alors choisie d'office.
+  const commerciaux = etat.fiches.filter((f) => f.registre === "commerciaux");
+  const moi = etat.entreprise!.moi?.id;
+  const [commercial, definirCommercial] = useState(
+    () => commerciaux.find((f) => moi && (f.valeurs.collaborateur as { id: string } | null)?.id === moi)?.id ?? "",
+  );
   const { enCours, erreur, lancer } = useAction();
   const tva = avecTva ? TVA : 0;
   const { brut, ht, taxe, total } = totaliserPiece(lignes, remise, tva);
@@ -154,6 +162,7 @@ function Nouvelle({ etat, genre }: { etat: Etat; genre: Piece["genre"] }) {
                 tva,
                 total: totaliserPiece(utiles, remise, tva).total,
                 echeance: String(f.get("echeance")) || null,
+                commercial: commercial ? { id: commercial, nom: String(commerciaux.find((c) => c.id === commercial)!.valeurs.nom) } : null,
               },
             },
           ]);
@@ -195,6 +204,19 @@ function Nouvelle({ etat, genre }: { etat: Etat; genre: Piece["genre"] }) {
         </div>
       )}
       <Champ titre="Objet (facultatif)" name="objet" maxLength={160} placeholder="Installation du réseau" />
+      {commerciaux.length > 0 && (
+        <label className="champ">
+          Commercial (facultatif)
+          <select value={commercial} onChange={(ev) => definirCommercial(ev.target.value)}>
+            <option value="">Aucun</option>
+            {commerciaux.map((f) => (
+              <option key={f.id} value={f.id}>
+                {String(f.valeurs.nom)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <section className="pile">
         <h2>Lignes</h2>
         {articles.length > 0 && (
@@ -303,6 +325,16 @@ const Totaux = ({ brut, remise, ht, taxe, total }: ReturnType<typeof totaliserPi
 export function PieceSeule({ etat, argument }: PropsEcran) {
   const p = etat.pieces.find((x) => x.id === argument);
   const e = etat.entreprise;
+  // Une seule feuille à la fois : celle qu'on vient de demander.
+  const [papier, definirPapier] = useState("piece");
+  const [demandes, definirDemandes] = useState(0);
+  useEffect(() => {
+    if (demandes > 0) print();
+  }, [demandes]);
+  const imprimer = (lequel: string) => {
+    definirPapier(lequel);
+    definirDemandes((n) => n + 1);
+  };
   const retour = <a href="#factures">Retour aux devis et factures</a>;
   if (!p || !e)
     return (
@@ -313,6 +345,7 @@ export function PieceSeule({ etat, argument }: PropsEcran) {
     );
   const suite = etat.pieces.find((x) => x.origine === p.id && x.statut !== "annulee");
   const totaux = totaliserPiece(p.lignes, p.remise, p.tva);
+  const decrits = p.lignes.filter((l) => etat.articles.find((a) => a.id === l.articleId)?.detail?.caracteristiques);
   return (
     <>
       <div className="serre">
@@ -329,6 +362,7 @@ export function PieceSeule({ etat, argument }: PropsEcran) {
         <p className="doux">
           Le {date(p.le)}
           {p.auteur && ` par ${p.auteur}`}
+          {p.commercial && p.commercial.nom !== p.auteur && `, commercial ${p.commercial.nom}`}
           {p.echeance && `. ${p.genre === "devis" ? "Valable jusqu’au" : "Échéance le"} ${jourLong(p.echeance)}`}
         </p>
         {p.statut === "annulee" && (
@@ -370,12 +404,24 @@ export function PieceSeule({ etat, argument }: PropsEcran) {
         </section>
       )}
       <Gestes p={p} entreprise={e} />
+      {p.genre === "facture" && p.statut !== "annulee" && <Livraisons p={p} imprimer={imprimer} />}
       {suite && <a href={`#piece-${suite.id}`}>Voir la facture {suite.numero}</a>}
-      <button className="bouton creux large" onClick={() => print()}>
+      <button className="bouton creux large" onClick={() => imprimer("piece")}>
         Imprimer {p.genre === "devis" ? "le devis" : "la facture"}
       </button>
+      {p.genre === "devis" && decrits.length > 0 && (
+        <button className="bouton creux large" onClick={() => imprimer("offre")}>
+          Imprimer l’offre technique
+        </button>
+      )}
       {retour}
-      <Imprimee p={p} entreprise={e} client={etat.clients.find((c) => c.id === p.client.id)} />
+      {papier === "piece" ? (
+        <Imprimee p={p} entreprise={e} client={etat.clients.find((c) => c.id === p.client.id)} />
+      ) : papier === "offre" ? (
+        <OffreTechnique p={p} entreprise={e} articles={etat.articles} />
+      ) : (
+        <BonDeLivraison p={p} entreprise={e} livraisonId={papier} />
+      )}
     </>
   );
 }
@@ -399,6 +445,7 @@ function Gestes({ p, entreprise: e }: { p: Piece; entreprise: Entreprise }) {
         total: p.total,
         echeance: ajouterJours(aujourdhui(), 30),
         origine: p.id,
+        commercial: p.commercial,
       });
       location.hash = `piece-${pieceId}`;
     });
@@ -482,6 +529,171 @@ function Gestes({ p, entreprise: e }: { p: Piece; entreprise: Entreprise }) {
         </form>
       )}
     </>
+  );
+}
+
+/** Une facture se livre en une ou plusieurs fois. Elle a déjà sorti la marchandise du stock. */
+function Livraisons({ p, imprimer }: { p: Piece; imprimer: (id: string) => void }) {
+  const [ouvert, definirOuvert] = useState(false);
+  const { enCours, erreur, lancer } = useAction();
+  const reste = resteALivrer(p.lignes, p.livraisons);
+  const complet = reste.every((n) => n === 0);
+  return (
+    <section className="pile">
+      {p.livraisons.length > 0 && <h2>{complet ? "Livraisons, tout est livré" : "Livraisons"}</h2>}
+      {p.livraisons.length > 0 && (
+        <ul className="liste">
+          {p.livraisons.map((b) => (
+            <li key={b.id}>
+              <div className="pousse">
+                {b.numero ?? "Bon de livraison"}
+                <p className="doux">
+                  Le {date(b.le)}
+                  {b.receveur && `, reçu par ${b.receveur}`}. {b.lignes.map((l) => `${l.quantite} × ${l.nom}`).join(", ")}
+                </p>
+              </div>
+              <button className="lien" onClick={() => imprimer(b.id)}>
+                Imprimer
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!complet && !ouvert && (
+        <button className="bouton creux large" onClick={() => definirOuvert(true)}>
+          Établir un bon de livraison
+        </button>
+      )}
+      {ouvert && (
+        <form
+          className="carte pile"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            const f = new FormData(ev.currentTarget);
+            void lancer(async () => {
+              const lignes = p.lignes
+                .map((l, rang) => ({ rang, nom: l.nom, quantite: entier(f.get(`ligne-${rang}`)) }))
+                .filter((l) => l.quantite > 0);
+              if (lignes.length === 0) throw new Error("Indiquez au moins une quantité livrée.");
+              const trop = lignes.find((l) => l.quantite > reste[l.rang]!);
+              if (trop) throw new Error(`Il reste ${reste[trop.rang]} à livrer pour ${trop.nom}.`);
+              await noter("piece.livree", { pieceId: p.id, client: p.client, lignes, receveur: String(f.get("receveur")) });
+              definirOuvert(false);
+            });
+          }}
+        >
+          <h2>Bon de livraison</h2>
+          {p.lignes.map(
+            (l, rang) =>
+              reste[rang]! > 0 && (
+                <Champ
+                  key={rang}
+                  titre={`${l.nom}, reste ${reste[rang]}`}
+                  name={`ligne-${rang}`}
+                  inputMode="numeric"
+                  defaultValue={reste[rang]}
+                />
+              ),
+          )}
+          <Champ titre="Reçu par (facultatif)" name="receveur" maxLength={300} />
+          <Erreur texte={erreur} />
+          <button className="bouton" disabled={enCours}>
+            Enregistrer la livraison
+          </button>
+          <button type="button" className="lien" onClick={() => definirOuvert(false)}>
+            Annuler
+          </button>
+        </form>
+      )}
+    </section>
+  );
+}
+
+function BonDeLivraison({ p, entreprise, livraisonId }: { p: Piece; entreprise: Entreprise; livraisonId: string }) {
+  const b = p.livraisons.find((x) => x.id === livraisonId);
+  if (!b) return null;
+  // Ce qu'il restait à livrer juste après ce bon.
+  const reste = resteALivrer(p.lignes, p.livraisons.slice(0, p.livraisons.indexOf(b) + 1));
+  return (
+    <Feuille entreprise={entreprise} titre={`Bon de livraison ${b.numero ?? ""}`}>
+      <Lignes
+        lignes={[
+          ["Client", p.client.nom],
+          ["Facture", p.numero],
+          ["Date", new Date(b.le).toLocaleDateString("fr-FR", { dateStyle: "long" })],
+          ["Reçu par", b.receveur],
+        ]}
+      />
+      <table>
+        <thead>
+          <tr>
+            <th>Désignation</th>
+            <th>Commandé</th>
+            <th>Livré</th>
+            <th>Reste à livrer</th>
+          </tr>
+        </thead>
+        <tbody>
+          {b.lignes.map((l) => (
+            <tr key={l.rang}>
+              <td>{l.nom}</td>
+              <td>{p.lignes[l.rang]?.quantite}</td>
+              <td>{l.quantite}</td>
+              <td>{reste[l.rang]}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>Marchandise reçue en bon état, sauf réserves écrites ci-dessous.</p>
+      <div className="visas">
+        <div>Le client, nom et signature</div>
+        <div>Le livreur</div>
+      </div>
+    </Feuille>
+  );
+}
+
+/** Ce que l'on propose, décrit : le papier que demandent les cliniques et les appels d'offres. */
+function OffreTechnique({ p, entreprise, articles }: { p: Piece; entreprise: Entreprise; articles: readonly Article[] }) {
+  return (
+    <Feuille entreprise={entreprise} titre="Offre technique">
+      <Lignes
+        lignes={[
+          ["Client", p.client.nom],
+          ["Objet", p.objet],
+          ["Devis", p.numero],
+          ["Date", new Date(p.le).toLocaleDateString("fr-FR", { dateStyle: "long" })],
+        ]}
+      />
+      <table className="technique">
+        <thead>
+          <tr>
+            <th>Désignation</th>
+            <th>Caractéristiques techniques</th>
+            <th>Quantité</th>
+          </tr>
+        </thead>
+        <tbody>
+          {p.lignes.map((l, i) => {
+            const d = articles.find((a) => a.id === l.articleId)?.detail;
+            return (
+              <tr key={i}>
+                <td>
+                  {l.nom}
+                  {d && [d.marque && `Marque : ${d.marque}`, d.reference && `Référence : ${d.reference}`].map((x) => x && <div key={x}>{x}</div>)}
+                </td>
+                <td className="texte-long">{d?.caracteristiques}</td>
+                <td>{l.quantite}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div className="visas">
+        <div>Le client</div>
+        <div>{entreprise.nom}</div>
+      </div>
+    </Feuille>
   );
 }
 

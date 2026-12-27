@@ -3,8 +3,11 @@ import { useEffect, useState } from "react";
 import {
   alerteDe,
   aRegler,
+  avecLots,
+  avecNegoce,
   concernes,
   coutDe,
+  coutMoyen,
   estScellee,
   fichesLiees,
   formaterF,
@@ -421,29 +424,49 @@ function UneFiche({ etat, f }: { etat: Etat; f: Fiche }) {
   );
 }
 
+type Operations = Parameters<typeof noterTout>[0];
 /** Les décisions possibles pour cette personne. Une fin malheureuse demande un motif. */
 function Gestes({ etat, f }: { etat: Etat; f: Fiche }) {
   const e = etat.entreprise!;
   const r = registreDe(f.registre)!;
   const [ouvert, definirOuvert] = useState<[string, StatutRegistre] | null>(null);
+  const [reception, definirReception] = useState<string | null>(null);
   const { enCours, erreur, lancer } = useAction();
-  const recus = (statut: string) =>
-    r.entreeStock?.statut === statut ? (f.valeurs[r.entreeStock.lignes] as Ligne[]).filter((l) => l.articleId) : [];
+  const recus = (statut: string) => {
+    const mouvement = [r.entreeStock, r.sortieStock].find((m) => m?.statut === statut);
+    return mouvement ? (f.valeurs[mouvement.lignes] as Ligne[]).filter((l) => l.articleId) : [];
+  };
+  const sort = (statut: string) => r.sortieStock?.statut === statut;
   const possibles = gestesPossibles(f, acteur(e)).filter(
     ([cle, s]) =>
       // Une fiche déjà réglée en partie ne s'annule plus, et seul qui tient le stock le fait bouger.
       !(s.clos === "mal" && f.regle > 0) && (recus(cle).length === 0 || peutNoter(e.role, "stock.mouvement")),
   );
   if (possibles.length === 0) return null;
-  const passer = (statut: string, note = "") =>
+  const passer = (statut: string, note = "", lots?: { numero: string; peremption: string | null }[]) =>
     void lancer(async () => {
       await noterTout([
         { type: "fiche.statut", corps: { registre: f.registre, ficheId: f.id, pour: f.pour, statut, note } },
-        ...recus(statut).map((l) => ({
-          type: "stock.mouvement" as const,
-          corps: { articleId: l.articleId!, ecart: l.quantite, motif: "entree" as const },
-        })),
+        ...recus(statut).flatMap((l, i): Operations => {
+          const lot = lots?.[i];
+          const a = etat.articles.find((x) => x.id === l.articleId);
+          if (sort(statut))
+            return [{ type: "stock.mouvement", corps: { articleId: l.articleId!, ecart: -l.quantite, motif: "retour" } }];
+          return [
+            lot?.numero
+              ? {
+                  type: "lot.recu",
+                  corps: { lotId: nouvelId(), articleId: l.articleId!, nom: l.nom, quantite: l.quantite, fournisseur: nomDeFiche(f).slice(0, 60), ...lot },
+                }
+              : { type: "stock.mouvement", corps: { articleId: l.articleId!, ecart: l.quantite, motif: "entree" } },
+            // Le prix de la commande entre dans le coût moyen, là où le coût est suivi.
+            ...(a && l.prix > 0 && avecNegoce(e)
+              ? [{ type: "article.cout" as const, corps: { articleId: a.id, cout: coutMoyen(a.stock, a.cout, l.quantite, l.prix) } }]
+              : []),
+          ];
+        }),
       ]);
+      definirReception(null);
       definirOuvert(null);
     });
   if (ouvert)
@@ -465,6 +488,47 @@ function Gestes({ etat, f }: { etat: Etat; f: Fiche }) {
         </button>
       </form>
     );
+  if (reception)
+    return (
+      <form
+        className="carte pile"
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          const x = new FormData(ev.currentTarget);
+          passer(
+            reception,
+            "",
+            recus(reception).map((_, i) => ({
+              numero: String(x.get(`numero-${i}`)).trim(),
+              peremption: String(x.get(`peremption-${i}`)) || null,
+            })),
+          );
+        }}
+      >
+        <h2>Lots reçus</h2>
+        <p className="doux">Laissez vide pour un article sans numéro de lot.</p>
+        {recus(reception).map((l, i) => (
+          <fieldset key={i}>
+            <legend>
+              {l.quantite} × {l.nom}
+            </legend>
+            <div className="deux">
+              <Champ titre="Numéro de lot" name={`numero-${i}`} maxLength={60} />
+              <Champ titre="Péremption" name={`peremption-${i}`} type="date" />
+            </div>
+          </fieldset>
+        ))}
+        <Erreur texte={erreur} />
+        <button className="bouton" disabled={enCours}>
+          Entrer en stock
+        </button>
+        <button type="button" className="lien" onClick={() => definirReception(null)}>
+          Annuler
+        </button>
+      </form>
+    );
+  /** Là où l'on suit les lots, la réception demande leur numéro. */
+  const demanderLots = (cle: string) => avecLots(e) && r.entreeStock?.statut === cle && recus(cle).length > 0;
   return (
     <div className="serre">
       <div className="gestes-fiche">
@@ -473,13 +537,15 @@ function Gestes({ etat, f }: { etat: Etat; f: Fiche }) {
             key={cle}
             className={i === 0 && s.clos !== "mal" ? "bouton" : "bouton creux"}
             disabled={enCours}
-            onClick={() => (s.clos === "mal" ? definirOuvert([cle, s]) : passer(cle))}
+            onClick={() => (s.clos === "mal" ? definirOuvert([cle, s]) : demanderLots(cle) ? definirReception(cle) : passer(cle))}
           >
             {s.geste}
           </button>
         ))}
       </div>
-      {recus(possibles[0]![0]).length > 0 && <p className="doux">Les articles reçus entreront dans le stock.</p>}
+      {recus(possibles[0]![0]).length > 0 && (
+        <p className="doux">{sort(possibles[0]![0]) ? "Les articles expédiés sortiront du stock." : "Les articles reçus entreront dans le stock."}</p>
+      )}
       <Erreur texte={erreur} />
     </div>
   );

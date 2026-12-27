@@ -1,9 +1,9 @@
 import { useState } from "react";
 
-import { formaterF, nomComplet, totalLignes, type Ligne } from "@fiessou/noyau";
+import { formaterF, nomComplet, totalLignes, trouverCode, type Ligne } from "@fiessou/noyau";
 
-import { enRayons } from "../rayon.ts";
-import type { PropsEcran } from "../outils.tsx";
+import { chercherArticles, enRayons } from "../rayon.ts";
+import { Erreur, type PropsEcran } from "../outils.tsx";
 import { Encaisser } from "./Encaisser.tsx";
 
 export function Vendre({ etat }: PropsEcran) {
@@ -12,6 +12,8 @@ export function Vendre({ etat }: PropsEcran) {
   const [clavier, definirClavier] = useState(etat.articles.length === 0);
   const [paie, definirPaie] = useState(false);
   const [modele, definirModele] = useState<string | null>(null);
+  const [recherche, definirRecherche] = useState("");
+  const [inconnu, definirInconnu] = useState<string | null>(null);
 
   const panier: Ligne[] = saisie > 0 ? [...lignes, { articleId: null, nom: "Vente", prix: saisie, quantite: 1 }] : lignes;
   const total = totalLignes(panier);
@@ -24,7 +26,18 @@ export function Vendre({ etat }: PropsEcran) {
     definirLignes(n > 0 ? [...autres, { articleId: id, nom: nomComplet(a), prix: a.prix, quantite: n }] : autres);
   };
 
-  const rayons = enRayons(etat.articles);
+  // Une douchette tape le code puis valide : l'article entre dans la vente sans toucher l'écran.
+  const valider = () => {
+    const trouves = chercherArticles(etat.articles, recherche);
+    const a = trouverCode(etat.articles, recherche) ?? (trouves.length === 1 ? trouves[0] : undefined);
+    if (a) {
+      ajuster(a.id, 1);
+      definirRecherche("");
+      definirInconnu(null);
+    } else if (trouves.length === 0) definirInconnu(`Aucun article pour « ${recherche.trim()} ».`);
+  };
+  const cherche = etat.articles.length > 8 || etat.articles.some((a) => a.detail?.codeBarres);
+  const rayons = enRayons(chercherArticles(etat.articles, recherche));
   const ouvert = rayons.find((r) => r.cle === modele);
 
   const recommencer = () => {
@@ -66,6 +79,30 @@ export function Vendre({ etat }: PropsEcran) {
             Autres articles
           </button>
         </>
+      )}
+      {!clavier && !ouvert && cherche && (
+        <form
+          className="serre"
+          onSubmit={(e) => {
+            e.preventDefault();
+            valider();
+          }}
+        >
+          <label className="champ">
+            Nom, référence ou code-barres
+            <input
+              type="search"
+              value={recherche}
+              autoComplete="off"
+              autoFocus={matchMedia("(pointer: fine)").matches}
+              onChange={(e) => {
+                definirRecherche(e.target.value);
+                definirInconnu(null);
+              }}
+            />
+          </label>
+          <Erreur texte={inconnu} />
+        </form>
       )}
       {!clavier && !ouvert && (
         <ul className="articles">
