@@ -4,6 +4,7 @@ import { id, libelle, montant, moyen, quelquun, schemaLigne, type Ligne } from "
 import { corpsEntreprise } from "./metiers/entreprise.ts";
 import { corpsFactures } from "./metiers/factures.ts";
 import { corpsMessagerie } from "./metiers/messagerie.ts";
+import { corpsMobile } from "./metiers/mobile.ts";
 import { corpsPaie } from "./metiers/paie.ts";
 import { corpsPresences } from "./metiers/presences.ts";
 import { corpsRegistres } from "./metiers/registres.ts";
@@ -83,6 +84,7 @@ const corps = {
   ...corpsRegistres,
   ...corpsMessagerie,
   ...corpsRestaurant,
+  ...corpsMobile,
 } as const;
 
 export type TypeOperation = keyof typeof corps;

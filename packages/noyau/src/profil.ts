@@ -8,6 +8,7 @@ import type { AppareilEnAttente, Niveau } from "./securite.ts";
 
 export const METIERS = {
   boutique: "Boutique, magasin",
+  mobile: "Point mobile money",
   restaurant: "Maquis, restaurant",
   hotel: "Hôtel, résidence",
   medical: "Matériel médical",

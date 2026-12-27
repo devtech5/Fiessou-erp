@@ -243,6 +243,7 @@ export const SIGNES_AU_HASARD = 9;
 const LONGUEUR = 19;
 const PAR_METIER: Record<Metier, string> = {
   boutique: "BT",
+  mobile: "MM",
   restaurant: "RE",
   hotel: "HO",
   medical: "MD",
