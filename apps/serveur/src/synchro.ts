@@ -1,10 +1,9 @@
-import { and, asc, eq, gt, inArray, isNull, like, max, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, like, max, ne, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import {
   effetsStock,
-  estEntreprise,
-  histoireDe,
+  EXTENSIONS,
   nouvelId,
   partPour,
   schemaOperation,
@@ -15,9 +14,9 @@ import {
   type OperationRecue,
   type Reponse,
   type Qui,
+  type TypeOperation,
   peutNoter,
   peutVoir,
-  refusDemande,
   type schemaEnvoi,
 } from "@fiessou/noyau";
 
@@ -107,33 +106,54 @@ export const versEntreprise = (e: typeof entreprise.$inferSelect, { role, moi }:
   equipe: role === "vendeur" || role === "employe" ? [] : equipe,
 });
 
+/** Ces opérations parlent d'une personne du personnel : son nom vient de sa fiche, jamais de l'appareil. */
+const SUR_FICHE = new Set<TypeOperation>([
+  "demande.faite",
+  "conge.demande",
+  "conge.solde",
+  "presence.notee",
+  "contrat.enregistre",
+  "bulletin.etabli",
+]);
+/** Ce qui touche au salaire se fait à l'activité qui le paie. */
+const AU_PAYEUR = new Set<TypeOperation>(["contrat.enregistre", "bulletin.etabli"]);
+
 /**
- * Vérifie une demande d'argent avec tout le journal, sous le verrou de
- * l'entreprise : une seule décision et un seul paiement passent, même si deux
- * personnes ont agi hors ligne.
+ * Contrôle une opération avec tout le journal, sous le verrou de l'entreprise :
+ * une seule décision et un seul paiement passent, même si deux personnes ont
+ * agi hors ligne.
  */
 async function verifier(tx: Transaction, entrepriseId: string, qui: Place, equipe: Collegue[], op: Operation): Promise<string | null> {
-  if (!estEntreprise(op) || !op.type.startsWith("demande.")) return null;
-  const { demandeId, demandeur } = op.corps as { demandeId: string; demandeur: { id: string; nom: string } };
-  if (op.type === "demande.faite") {
-    const fiche = equipe.find((p) => p.id === demandeur.id);
+  if (SUR_FICHE.has(op.type)) {
+    const corps = op.corps as Partial<Record<"demandeur" | "personne", { id: string; nom: string }>> & { service?: string | null };
+    const vise = (corps.demandeur ?? corps.personne)!;
+    const fiche = equipe.find((p) => p.id === vise.id);
     if (!fiche) return "Cette personne ne fait plus partie du personnel";
-    if (op.corps.genre === "avance" && !fiche.payeeIci) return "Une avance se demande à l’activité qui paie le salaire";
-    // Le nom et le service viennent de la fiche, jamais de l'appareil.
-    demandeur.nom = fiche.nom;
-    op.corps.service = fiche.service;
+    if (!fiche.payeeIci && (AU_PAYEUR.has(op.type) || (op.type === "demande.faite" && op.corps.genre === "avance")))
+      return "Le salaire et les avances se voient avec l’activité qui paie cette personne";
+    vise.nom = fiche.nom;
+    if ("service" in corps) corps.service = fiche.service;
   }
-  const suite = await tx
-    .select({ type: operation.type, corps: operation.corps })
-    .from(operation)
-    .where(
-      and(
-        eq(operation.entrepriseId, entrepriseId),
-        like(operation.type, "demande.%"),
-        sql`${operation.corps}->>'demandeId' = ${demandeId}`,
-      ),
-    );
-  return refusDemande(op, versQui(qui), histoireDe(suite));
+  for (const x of EXTENSIONS) {
+    if (!x.controler) continue;
+    const suite = x.suite?.(op);
+    const passees = suite
+      ? await tx
+          .select({ type: operation.type, corps: operation.corps, faiteLe: operation.faiteLe })
+          .from(operation)
+          .where(
+            and(
+              eq(operation.entrepriseId, entrepriseId),
+              like(operation.type, `${suite.prefixe}%`),
+              or(...suite.champs.map(([chemin, valeur]) => sql`${operation.corps} #>> ${`{${chemin.join(",")}}`}::text[] = ${valeur}`)),
+            ),
+          )
+          .orderBy(asc(operation.rang))
+      : [];
+    const refus = x.controler(op, versQui(qui), passees);
+    if (refus) return refus;
+  }
+  return null;
 }
 
 async function enregistrer(

@@ -19,7 +19,7 @@ import { date, entier, Erreur, heure, useAction, type PropsEcran } from "../../o
 import { enCours, EtatDemande, PayerAvec, peutDecider, peutPayer } from "./commun.tsx";
 import { ChoixCollegue } from "./ChoixCollegue.tsx";
 
-/** Tout le circuit au même endroit : ce qui attend d'abord, puis l'historique. */
+/** Demande, approbation, décaissement : ce qui attend d'abord, puis l'historique. */
 export function Demandes({ etat, argument }: PropsEcran) {
   const [nouvelle, definirNouvelle] = useState(argument === "nouvelle");
   const { entreprise: e, bureau } = etat;
@@ -28,7 +28,7 @@ export function Demandes({ etat, argument }: PropsEcran) {
     const fermer = () => definirNouvelle(false);
     return (
       <>
-        <h1>Demander de l’argent</h1>
+        <h1>Demande de bon de caisse</h1>
         <Demander entreprise={e} fait={fermer} />
         <button className="lien" onClick={fermer}>
           Retour
@@ -40,17 +40,17 @@ export function Demandes({ etat, argument }: PropsEcran) {
   const finies = bureau.demandes.filter((d) => !enCours(d));
   return (
     <>
-      <h1>Demandes d’argent</h1>
+      <h1>Bon de caisse</h1>
       <button className="bouton large" onClick={() => definirNouvelle(true)}>
-        Nouvelle demande
+        Demander un bon
       </button>
       <section className="pile">
         <h2>En cours</h2>
-        <ListeDemandes demandes={ouvertes} entreprise={e} bureau={bureau} vide="Aucune demande en cours." />
+        <ListeDemandes demandes={ouvertes} entreprise={e} bureau={bureau} vide="Aucun bon en cours." />
       </section>
       {finies.length > 0 && (
         <section className="pile">
-          <h2>Terminées</h2>
+          <h2>Bons traités</h2>
           <ListeDemandes demandes={finies} entreprise={e} bureau={bureau} vide="" />
         </section>
       )}
@@ -74,8 +74,8 @@ export function Demander({ entreprise, fait }: { entreprise: Entreprise; fait: (
         const f = new FormData(ev.currentTarget);
         void lancer(async () => {
           const montant = entier(f.get("montant"));
-          if (!qui) throw new Error("Choisissez la personne qui demande.");
-          if (montant === 0) throw new Error("Tapez le montant demandé.");
+          if (!qui) throw new Error("Choisissez le bénéficiaire.");
+          if (montant === 0) throw new Error("Indiquez le montant.");
           await noter("demande.faite", {
             demandeId: nouvelId(),
             genre,
@@ -89,11 +89,11 @@ export function Demander({ entreprise, fait }: { entreprise: Entreprise; fait: (
         });
       }}
     >
-      {pourAutrui && <ChoixCollegue titre="Pour qui ?" equipe={equipe} choisi={qui} choisir={definirQui} />}
+      {pourAutrui && <ChoixCollegue titre="Bénéficiaire" equipe={equipe} choisi={qui} choisir={definirQui} />}
       {qui?.payeeIci && (
         <div className="onglets" role="group" aria-label="Genre de demande">
           <button type="button" aria-pressed={genre === "achat"} onClick={() => definirGenre("achat")}>
-            Pour le travail
+            Dépense de service
           </button>
           <button type="button" aria-pressed={genre === "avance"} onClick={() => definirGenre("avance")}>
             Avance sur salaire
@@ -103,7 +103,7 @@ export function Demander({ entreprise, fait }: { entreprise: Entreprise; fait: (
       {genre === "achat" ? (
         <>
           <label className="champ">
-            Pour quoi ?
+            Nature de la dépense
             <select name="motif">
               {MOTIFS_ACHAT.map((m) => (
                 <option key={m}>{m}</option>
@@ -111,12 +111,12 @@ export function Demander({ entreprise, fait }: { entreprise: Entreprise; fait: (
             </select>
           </label>
           <label className="champ">
-            Précisez en quelques mots
+            Motif
             <input name="detail" required pattern=".*\S.*" maxLength={300} placeholder="Livraison à Bouaké" autoComplete="off" />
           </label>
         </>
       ) : (
-        <p className="doux">L’avance sera retenue sur le prochain salaire.</p>
+        <p className="doux">L’avance sera retenue sur le prochain bulletin de paie.</p>
       )}
       <label className="champ">
         Montant en F
@@ -124,7 +124,7 @@ export function Demander({ entreprise, fait }: { entreprise: Entreprise; fait: (
       </label>
       <Erreur texte={erreur} />
       <button className="bouton large" disabled={occupe}>
-        Envoyer la demande
+        Soumettre le bon
       </button>
     </form>
   );
@@ -153,7 +153,7 @@ export function ListeDemandes({
                 {d.demandeur.id === entreprise.moi?.id ? "" : `${d.demandeur.nom}${d.service ? `, ${d.service}` : ""}. `}
                 {d.detail && `${d.motif}. `}Le {date(d.le)}
               </p>
-              {d.statut === "refusee" && d.raison && <p>Raison : {d.raison}</p>}
+              {d.statut === "refusee" && d.raison && <p>Motif du refus : {d.raison}</p>}
             </div>
             <div className="serre droite">
               <b>{formaterF(d.montant)}</b>
@@ -196,17 +196,17 @@ function Gestes({ demande: d, entreprise, bureau }: { demande: Demande; entrepri
           }}
         >
           <label className="champ">
-            Pourquoi ? {d.demandeur.nom} lira cette raison.
+            Motif du refus, communiqué à {d.demandeur.nom}
             <input name="raison" maxLength={300} autoComplete="off" placeholder="Facultatif" />
           </label>
           <button className="bouton" disabled={occupe}>
-            Refuser la demande
+            Refuser le bon
           </button>
           {annulerLien}
         </form>
       ) : ouvert === "paiement" ? (
         <>
-          <h2>Payer {formaterF(d.montant)} avec quoi ?</h2>
+          <h2>Décaisser {formaterF(d.montant)} : quel compte ?</h2>
           <PayerAvec bureau={bureau} montant={d.montant} occupe={occupe} payer={payer} />
           {annulerLien}
         </>
@@ -215,7 +215,7 @@ function Gestes({ demande: d, entreprise, bureau }: { demande: Demande; entrepri
           {decide && (
             <div className="deux">
               <button className="bouton" disabled={occupe} onClick={() => decider(true)}>
-                Valider
+                Approuver
               </button>
               <button className="bouton creux" disabled={occupe} onClick={() => definirOuvert("refus")}>
                 Refuser
@@ -224,12 +224,12 @@ function Gestes({ demande: d, entreprise, bureau }: { demande: Demande; entrepri
           )}
           {paie && (
             <button className="bouton" onClick={() => definirOuvert("paiement")}>
-              Payer
+              Décaisser
             </button>
           )}
           {sienne && (
             <button className="lien" disabled={occupe} onClick={() => void lancer(() => noter("demande.annulee", lien))}>
-              Retirer ma demande
+              Annuler mon bon
             </button>
           )}
         </>
@@ -242,11 +242,11 @@ function Gestes({ demande: d, entreprise, bureau }: { demande: Demande; entrepri
 export function DemandeSeule({ etat, argument }: PropsEcran) {
   const { entreprise: e, bureau } = etat;
   const d = bureau?.demandes.find((x) => x.id === argument);
-  const retour = <a href="#demandes">Toutes les demandes</a>;
+  const retour = <a href="#demandes">Tous les bons</a>;
   if (!d || !e || !bureau)
     return (
       <>
-        <p>Cette demande est introuvable sur cet appareil.</p>
+        <p>Ce bon est introuvable sur cet appareil.</p>
         {retour}
       </>
     );
@@ -270,13 +270,13 @@ export function DemandeSeule({ etat, argument }: PropsEcran) {
         </li>
         {d.decideePar && (
           <li>
-            {d.statut === "refusee" ? "Refusé" : "Validé"} par {d.decideePar}
+            {d.statut === "refusee" ? "Refusé" : "Approuvé"} par {d.decideePar}
             {d.raison && <p className="doux">{d.raison}</p>}
           </li>
         )}
         {d.payeeLe !== null && (
           <li>
-            Payé par {d.payeePar}, {d.moyen}
+            Décaissé par {d.payeePar}, {d.moyen}
             <p className="doux">
               {date(d.payeeLe)} à {heure(d.payeeLe)}
             </p>
@@ -287,7 +287,7 @@ export function DemandeSeule({ etat, argument }: PropsEcran) {
       {d.statut === "payee" && (
         <>
           <button className="bouton creux large" onClick={() => print()}>
-            Imprimer le bon à signer
+            Imprimer le bon
           </button>
           {createPortal(<Bon d={d} entreprise={e} />, document.body)}
         </>
@@ -312,11 +312,11 @@ function Bon({ d, entreprise }: { d: Demande; entreprise: Entreprise }) {
             [
               ["Bénéficiaire", d.demandeur.nom],
               ["Service", d.service],
-              ["Motif", d.motif],
-              ["Détail", d.detail],
-              ["Validé par", d.decideePar],
-              ["Payé par", d.payeePar],
-              ["Payé avec", d.moyen],
+              ["Nature", d.motif],
+              ["Motif", d.detail],
+              ["Approuvé par", d.decideePar],
+              ["Décaissé par", d.payeePar],
+              ["Mode de règlement", d.moyen],
             ] as const
           )
             .filter(([, v]) => v)

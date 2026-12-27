@@ -1,11 +1,15 @@
 import type { Entreprise } from "@fiessou/noyau";
 
-import { BUREAU, GESTION, TOUS, type Ecran, type Ecrans } from "../ecran.ts";
+import { BUREAU, GESTION, PATRON, TOUS, VENTE, type Ecran, type Ecrans } from "../ecran.ts";
 import { AccueilComptable, AccueilDirection, AccueilEmploye, AccueilGardien } from "./Accueil.tsx";
 import { Avances } from "./Avances.tsx";
 import { Caisse } from "./Caisse.tsx";
+import { Conges } from "./Conges.tsx";
 import { DemandeSeule, Demandes } from "./Demandes.tsx";
 import "./entreprise.css";
+import { Factures, PieceSeule } from "./Factures.tsx";
+import { BulletinSeul, ContratSeul, Paie } from "./Paie.tsx";
+import { Presences } from "./Presences.tsx";
 import { Visiteurs } from "./Visiteurs.tsx";
 
 export const ECRANS_ENTREPRISE: Ecrans = {
@@ -13,6 +17,13 @@ export const ECRANS_ENTREPRISE: Ecrans = {
   demande: { ecran: DemandeSeule, roles: TOUS, module: "demandes" },
   caisse: { ecran: Caisse, roles: BUREAU },
   avances: { ecran: Avances, roles: BUREAU },
+  presences: { ecran: Presences, roles: TOUS },
+  conges: { ecran: Conges, roles: TOUS },
+  paie: { ecran: Paie, roles: TOUS },
+  bulletin: { ecran: BulletinSeul, roles: TOUS, module: "paie" },
+  contrat: { ecran: ContratSeul, roles: PATRON, module: "paie" },
+  factures: { ecran: Factures, roles: VENTE },
+  piece: { ecran: PieceSeule, roles: VENTE, module: "factures" },
   visiteurs: { ecran: Visiteurs, roles: [...GESTION, "gardien"] },
 };
 

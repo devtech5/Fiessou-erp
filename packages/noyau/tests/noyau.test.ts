@@ -154,7 +154,13 @@ describe("module Entreprise", () => {
     expect(cles({ metier: "bureau", taille: "equipe" })).toContain("demandes");
     expect(cles({ metier: "bureau", taille: "equipe" })).not.toContain("visiteurs");
     expect(cles({ metier: "bureau", taille: "entreprise" })).toContain("visiteurs");
-    expect(cles({ metier: "bureau", taille: "entreprise", role: "employe" })).toEqual(["demandes", "parametres"]);
+    expect(cles({ metier: "bureau", taille: "entreprise", role: "employe" })).toEqual([
+      "demandes",
+      "presences",
+      "conges",
+      "paie",
+      "parametres",
+    ]);
     expect(accesPour({ metier: "boutique", taille: "equipe" })).toEqual(["vendeur", "gerant"]);
   });
 });

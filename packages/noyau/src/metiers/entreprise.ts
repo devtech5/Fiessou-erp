@@ -1,10 +1,10 @@
 import { z } from "zod";
 
 import { id, libelle, montant, MOYENS, moyen, quelquun, type Moyen } from "../champs.ts";
-import type { Base, Valeur } from "../depot.ts";
-import type { Acces, Role } from "../droits.ts";
+import type { Base } from "../depot.ts";
+import type { Acces } from "../droits.ts";
 import type { Entreprise } from "../profil.ts";
-import type { Extension } from "./extension.ts";
+import { completer, DIRECTION, type Extension, type Qui } from "./extension.ts";
 
 /**
  * Le module Entreprise : demandes d'argent, avances, caisse et banque, visiteurs.
@@ -25,7 +25,16 @@ export function accesPour(e: Pick<Entreprise, "taille" | "metier">): Acces[] {
   return ["employe", "comptable", "gerant", "vendeur", ...(grandeEntreprise(e) ? (["gardien"] as const) : [])];
 }
 
-export const MOTIFS_ACHAT = ["Carburant, transport", "Fournitures", "Réparation, entretien", "Mission, déplacement", "Autre"] as const;
+export const MOTIFS_ACHAT = [
+  "Fournitures, petit matériel",
+  "Carburant",
+  "Transport, taxi, livraison",
+  "Frais de mission",
+  "Entretien, réparation",
+  "Crédit téléphone, internet",
+  "Réception, restauration",
+  "Divers",
+] as const;
 export const MOTIF_AVANCE = "Avance sur salaire";
 const detail = z.string().trim().max(300).default("");
 
@@ -58,7 +67,7 @@ export const corpsEntreprise = {
   /** Sans « de », l'argent vient de l'extérieur. Sans « vers », il quitte l'entreprise. */
   "fonds.mouvement": z
     .object({ montant: montant.min(1), de: moyen.nullable(), vers: moyen.nullable(), motif: libelle })
-    .refine((f) => f.de !== f.vers, "Choisissez deux endroits différents"),
+    .refine((f) => f.de !== f.vers, "Choisissez deux comptes différents"),
   "visite.arrivee": z.object({
     visiteId: id,
     nom: libelle,
@@ -75,19 +84,6 @@ export type OperationEntreprise = {
   [T in TypeEntreprise]: { id: string; faiteLe: number; type: T; corps: z.output<(typeof corpsEntreprise)[T]> };
 }[TypeEntreprise];
 export const estEntreprise = (op: { type: string }): op is OperationEntreprise => op.type in corpsEntreprise;
-
-/**
- * Remplit les colonnes d'une ligne sans toucher aux autres : une décision peut
- * arriver sur un appareil avant la demande, si leurs horloges diffèrent.
- */
-const completer = (base: Base, table: "demande" | "visite", cle: string, valeurs: Record<string, Valeur>) => {
-  const colonnes = Object.keys(valeurs);
-  return base.ecrire(
-    `INSERT INTO ${table} (id, ${colonnes.join(", ")}) VALUES (?${", ?".repeat(colonnes.length)})
-     ON CONFLICT (id) DO UPDATE SET ${colonnes.map((c) => `${c} = excluded.${c}`).join(", ")}`,
-    [cle, ...Object.values(valeurs)],
-  );
-};
 
 export const libelleDemande = (d: { motif: string; detail: string; demandeur: { nom: string } }) =>
   [d.motif, d.detail, d.demandeur.nom].filter(Boolean).join(", ");
@@ -165,6 +161,12 @@ export const extensionEntreprise: Extension = {
     visite: `id TEXT PRIMARY KEY, nom TEXT, telephone TEXT, motif TEXT, hote_id TEXT, hote TEXT, arrivee_le INTEGER, depart_le INTEGER`,
   },
   appliquer,
+  suite: (op) =>
+    op.type.startsWith("demande.")
+      ? { prefixe: "demande.", champs: [[["demandeId"], (op.corps as { demandeId: string }).demandeId]] }
+      : null,
+  controler: (op, qui, passees) => (estEntreprise(op) ? refusDemande(op, qui, histoireDe(passees)) : null),
+  numeroter: (op) => (op.type === "demande.faite" ? ["compteur_demande", "BC"] : null),
 };
 
 /** Ce qu'il faut savoir d'une demande avant d'accepter la suite. */
@@ -175,38 +177,26 @@ export interface Histoire {
   payee: boolean;
 }
 
-export interface Qui {
-  role: Role;
-  /** Sa fiche dans cette activité, si elle en a une. */
-  personneId: string | null;
-}
-
-const DIRECTION: readonly Role[] = ["proprietaire", "gerant"];
-
-/**
- * Rend la raison d'un refus, ou null. L'appareil vérifie avec ce qu'il sait, le
- * serveur vérifie de nouveau avec tout le journal : deux personnes hors ligne
- * ne peuvent pas décider ou payer deux fois la même demande.
- */
+/** Une demande ne se décide et ne se paie qu'une fois. */
 export function refusDemande(op: OperationEntreprise, qui: Qui, h: Histoire): string | null {
   if (!op.type.startsWith("demande.")) return null;
   const { demandeur } = op.corps as { demandeur: { id: string } };
   const sienne = demandeur.id === qui.personneId;
   if (op.type === "demande.faite") {
-    if (h.demande) return "Cette demande existe déjà";
+    if (h.demande) return "Ce bon existe déjà";
     return sienne || [...DIRECTION, "comptable"].includes(qui.role) ? null : "On ne demande que pour soi-même";
   }
-  if (!h.demande || h.demande.demandeurId !== demandeur.id) return "Demande introuvable";
-  if (h.annulee) return "Cette demande a été retirée";
-  if (h.payee) return "Cette demande est déjà payée";
-  if (op.type === "demande.annulee") return sienne || DIRECTION.includes(qui.role) ? null : "Cette demande n’est pas à vous";
+  if (!h.demande || h.demande.demandeurId !== demandeur.id) return "Bon introuvable";
+  if (h.annulee) return "Ce bon est annulé";
+  if (h.payee) return "Ce bon est déjà décaissé";
+  if (op.type === "demande.annulee") return sienne || DIRECTION.includes(qui.role) ? null : "Ce bon n’est pas le vôtre";
   if (op.type === "demande.decidee") {
     if (h.accord !== null) return "Une décision est déjà prise";
-    return sienne && qui.role !== "proprietaire" ? "On ne valide pas sa propre demande" : null;
+    return sienne && qui.role !== "proprietaire" ? "On n’approuve pas son propre bon" : null;
   }
   if (op.type === "demande.payee") {
-    if (!h.accord) return "La direction n’a pas validé cette demande";
-    if (op.corps.montant !== h.demande.montant || op.corps.genre !== h.demande.genre) return "Le paiement ne correspond pas à la demande";
+    if (!h.accord) return "Ce bon n’est pas encore approuvé";
+    if (op.corps.montant !== h.demande.montant || op.corps.genre !== h.demande.genre) return "Le décaissement ne correspond pas au bon";
   }
   return null;
 }

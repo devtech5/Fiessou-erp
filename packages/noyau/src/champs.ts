@@ -30,3 +30,10 @@ export const schemaLigne = z.object({
   quantite,
 });
 export type Ligne = z.infer<typeof schemaLigne>;
+
+/** Un jour civil, sans heure ni fuseau : « 2026-12-27 ». */
+export const jour = z.iso.date();
+export const mois = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
+export const heure = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Heure au format 08:00");
+export const texte = z.string().trim().max(300).default("");
+export const numero = z.string().max(24).nullable().default(null);

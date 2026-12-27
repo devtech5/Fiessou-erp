@@ -1,11 +1,16 @@
-import { formaterF, MOYENS, type Bureau, type Demande, type Entreprise, type Moyen, type Statut } from "@fiessou/noyau";
+import type { InputHTMLAttributes, ReactNode } from "react";
+import { createPortal } from "react-dom";
+
+import { formaterF, jourDe, MOYENS, type Bureau, type Demande, type Entreprise, type Moyen, type Statut } from "@fiessou/noyau";
+
+import { EnTete } from "../../ecrans/Ticket.tsx";
 
 export const STATUTS: Record<Statut, string> = {
-  attente: "Attend la direction",
-  validee: "Validé, à payer",
-  payee: "Payé",
+  attente: "À approuver",
+  validee: "Approuvé, à décaisser",
+  payee: "Décaissé",
   refusee: "Refusé",
-  annulee: "Retiré",
+  annulee: "Annulé",
 };
 export const EtatDemande = ({ statut }: { statut: Statut }) => <span className={`etat ${statut}`}>{STATUTS[statut]}</span>;
 
@@ -38,10 +43,98 @@ export function PayerAvec({
         return (
           <button key={m} type="button" disabled={occupe} onClick={() => payer(m)}>
             {MOYENS[m]}
-            <span className="doux">{reste >= montant ? `Il y a ${formaterF(reste)}` : `Pas assez : ${formaterF(Math.max(0, reste))}`}</span>
+            <span className="doux">
+              {reste >= montant ? `Solde : ${formaterF(reste)}` : `Solde insuffisant : ${formaterF(Math.max(0, reste))}`}
+            </span>
           </button>
         );
       })}
     </div>
   );
 }
+
+export const PasOuvert = () => <p>Ce module n’est pas ouvert pour cette entreprise.</p>;
+export const aujourdhui = () => jourDe(Date.now());
+
+/** Une liste de choix faite à partir d'un dictionnaire clé, libellé. */
+export function Choisir({
+  titre,
+  nom,
+  options,
+  defaut,
+  changer,
+}: {
+  titre: string;
+  nom: string;
+  options: Record<string, string>;
+  defaut?: string;
+  changer?: (v: string) => void;
+}) {
+  return (
+    <label className="champ">
+      {titre}
+      <select name={nom} defaultValue={defaut} onChange={(e) => changer?.(e.target.value)}>
+        {Object.entries(options).map(([cle, texte]) => (
+          <option key={cle} value={cle}>
+            {texte}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Une ligne de saisie. Les autres propriétés vont telles quelles au champ. */
+export function Champ({ titre, ...reste }: { titre: string } & InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <label className="champ">
+      {titre}
+      <input autoComplete="off" {...reste} />
+    </label>
+  );
+}
+
+/** Avancer ou reculer d'un mois ou d'un jour. */
+export function Periode({ titre, avant, apres }: { titre: string; avant: () => void; apres: (() => void) | null }) {
+  return (
+    <div className="periode">
+      <button className="bouton creux" aria-label="Précédent" onClick={avant}>
+        ‹
+      </button>
+      <h2>{titre}</h2>
+      <button className="bouton creux" aria-label="Suivant" disabled={!apres} onClick={apres ?? undefined}>
+        ›
+      </button>
+    </div>
+  );
+}
+
+/** Une feuille A4, invisible à l'écran : seule l'impression la montre. */
+export function Feuille({ entreprise, titre, children }: { entreprise: Entreprise; titre: string; children: ReactNode }) {
+  return createPortal(
+    <section className="papier a4" aria-hidden="true">
+      <EnTete entreprise={entreprise} />
+      <h1>{titre}</h1>
+      {children}
+      <footer>
+        <small>Propulsé par Fiessou</small>
+      </footer>
+    </section>,
+    document.body,
+  );
+}
+/** Deux colonnes : libellé et valeur. Les lignes vides ne s'impriment pas. */
+export const Lignes = ({ lignes }: { lignes: readonly (readonly [string, ReactNode])[] }) => (
+  <table>
+    <tbody>
+      {lignes
+        .filter(([, v]) => v !== null && v !== undefined && v !== "" && v !== false)
+        .map(([nom, valeur]) => (
+          <tr key={nom}>
+            <td>{nom}</td>
+            <td>{valeur}</td>
+          </tr>
+        ))}
+    </tbody>
+  </table>
+);

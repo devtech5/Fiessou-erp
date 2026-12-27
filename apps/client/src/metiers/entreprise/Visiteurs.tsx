@@ -12,12 +12,12 @@ export function Visiteurs({ etat }: PropsEcran) {
   const partis = bureau.visites.filter((v) => v.depart !== null);
   return (
     <>
-      <h1>Visiteurs</h1>
+      <h1>Registre des visiteurs</h1>
       <SurPlace visites={bureau.visites} />
       <Arrivee entreprise={e} />
       {partis.length > 0 && (
         <section className="pile">
-          <h2>Déjà partis</h2>
+          <h2>Visites terminées</h2>
           <ul className="liste">
             {partis.slice(0, 100).map((v) => (
               <li key={v.id}>
@@ -36,7 +36,7 @@ export function Visiteurs({ etat }: PropsEcran) {
   );
 }
 
-const venuVoir = (v: Visite) => [v.hote ? `Voit ${v.hote.nom}` : "Livraison ou passage", v.motif].filter(Boolean).join(", ");
+const venuVoir = (v: Visite) => [v.hote ? `Reçu par ${v.hote.nom}` : "Livraison ou passage", v.motif].filter(Boolean).join(", ");
 
 export function SurPlace({ visites }: { visites: Visite[] }) {
   const presents = visites.filter((v) => v.depart === null);
@@ -62,10 +62,10 @@ export function SurPlace({ visites }: { visites: Visite[] }) {
               <button
                 className="bouton creux"
                 disabled={enCours}
-                aria-label={`${v.nom} est parti`}
+                aria-label={`Sortie de ${v.nom}`}
                 onClick={() => void lancer(() => noter("visite.depart", { visiteId: v.id, hote: v.hote }))}
               >
-                Est parti
+                Sortie
               </button>
             </li>
           ))}
@@ -102,29 +102,29 @@ export function Arrivee({ entreprise }: { entreprise: Entreprise }) {
         });
       }}
     >
-      <h2>Un visiteur arrive</h2>
+      <h2>Nouvelle visite</h2>
       <label className="champ">
-        Son nom
+        Nom du visiteur
         <input name="nom" required pattern=".*\S.*" maxLength={160} autoComplete="off" />
       </label>
       <ChoixCollegue
-        titre="Qui vient-il voir ?"
+        titre="Personne visitée"
         equipe={entreprise.equipe}
         choisi={hote}
         choisir={definirHote}
         vide="Une livraison, ou personne en particulier"
       />
       <label className="champ">
-        Pour quoi ? (facultatif)
+        Motif (facultatif)
         <input name="motif" maxLength={300} autoComplete="off" />
       </label>
       <label className="champ">
-        Son téléphone (facultatif)
+        Téléphone (facultatif)
         <input name="telephone" type="tel" inputMode="tel" maxLength={40} autoComplete="off" />
       </label>
       <Erreur texte={erreur} />
       <button className="bouton large" disabled={enCours}>
-        Faire entrer
+        Enregistrer l’entrée
       </button>
       {entre && (
         <p className="message bien" role="status">
@@ -149,5 +149,5 @@ export function VisiteurAttend({ bureau, entreprise }: { bureau: Bureau; entrepr
 /** Ce que cette personne doit encore sur ses avances. */
 export function MonAvance({ bureau, entreprise }: { bureau: Bureau; entreprise: Entreprise }) {
   const a = bureau.avances.find((x) => x.id === entreprise.moi?.id);
-  return a ? <p>Votre avance encore à retenir : {formaterF(a.reste)}.</p> : null;
+  return a ? <p>Avance restant à retenir : {formaterF(a.reste)}.</p> : null;
 }

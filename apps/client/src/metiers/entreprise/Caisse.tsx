@@ -6,7 +6,7 @@ import { noter, noterTout } from "../../magasin.ts";
 import { date, entier, Erreur, useAction, type PropsEcran } from "../../outils.tsx";
 import { somme } from "./commun.tsx";
 
-const DEPART = "Argent de départ";
+const DEPART = "Solde d’ouverture";
 /** Tant que personne n'a dit combien il y avait au départ, le total ne veut rien dire. */
 export const departNote = (b: Bureau) => b.fonds.length > 0;
 
@@ -19,9 +19,9 @@ export function Caisse({ etat }: PropsEcran) {
   if (ouvert) return <Mouvement fermer={() => definirOuvert(false)} />;
   return (
     <>
-      <h1>Caisse et banque</h1>
+      <h1>Trésorerie</h1>
       <section className="caisse">
-        <span>Argent disponible</span>
+        <span>Solde disponible</span>
         <b>{formaterF(somme(bureau.soldes))}</b>
       </section>
       <ul className="liste">
@@ -35,20 +35,20 @@ export function Caisse({ etat }: PropsEcran) {
           ))}
       </ul>
       <button className="bouton large" onClick={() => definirOuvert(true)}>
-        Ajouter ou déplacer de l’argent
+        Nouveau mouvement
       </button>
       <a className="bouton creux large" href="#depense">
-        Noter une dépense directe
+        Saisir une dépense
       </a>
       <section className="pile">
-        <h2>Derniers mouvements entre caisses</h2>
+        <h2>Mouvements de trésorerie</h2>
         <ul className="liste">
           {bureau.fonds.slice(0, 30).map((f) => (
             <li key={f.id}>
               <div className="pousse">
                 {f.motif}
                 <p className="doux">
-                  {f.de && f.vers ? `De ${f.de} vers ${f.vers}` : f.vers ? `Ajouté : ${f.vers}` : `Sorti : ${f.de}`}, le {date(f.le)}
+                  {f.de && f.vers ? `De ${f.de} vers ${f.vers}` : f.vers ? `Apport : ${f.vers}` : `Retrait : ${f.de}`}, le {date(f.le)}
                 </p>
               </div>
               <b>{formaterF(f.montant)}</b>
@@ -56,7 +56,7 @@ export function Caisse({ etat }: PropsEcran) {
           ))}
         </ul>
         <p>
-          Les ventes et les dépenses sont dans la <a href="#comptes">comptabilité</a>.
+          Les recettes et les dépenses figurent en <a href="#comptes">comptabilité</a>.
         </p>
       </section>
     </>
@@ -81,14 +81,14 @@ function Depart({ bureau }: { bureau: Bureau }) {
             const sens = ecart > 0 ? { de: null, vers: m } : { de: m, vers: null };
             return [{ type: "fonds.mouvement", corps: { montant: Math.abs(ecart), ...sens, motif: DEPART } } as const];
           });
-          if (operations.length === 0) throw new Error("Tapez au moins un montant.");
+          if (operations.length === 0) throw new Error("Indiquez au moins un montant.");
           await noterTout(operations);
         });
       }}
     >
       <div className="serre">
-        <h1>Combien avez-vous aujourd’hui ?</h1>
-        <p>Une seule fois, pour commencer. Ensuite Fiessou suit l’argent tout seul.</p>
+        <h1>Soldes d’ouverture</h1>
+        <p>Indiquez le solde de chaque compte aujourd’hui. Fiessou tient ensuite les soldes à jour.</p>
       </div>
       {TOUS.map((m) => (
         <label key={m} className="champ">
@@ -105,9 +105,9 @@ function Depart({ bureau }: { bureau: Bureau }) {
 }
 
 const SENS = {
-  deplacer: { nom: "Déplacer", motif: "Retrait à la banque" },
-  ajouter: { nom: "Ajouter", motif: "Apport du propriétaire" },
-  sortir: { nom: "Sortir", motif: "Retrait du propriétaire" },
+  deplacer: { nom: "Virement", motif: "Approvisionnement de la caisse" },
+  ajouter: { nom: "Apport", motif: "Apport en compte courant" },
+  sortir: { nom: "Retrait", motif: "Retrait de l’exploitant" },
 } as const;
 
 function Mouvement({ fermer }: { fermer: () => void }) {
@@ -133,16 +133,16 @@ function Mouvement({ fermer }: { fermer: () => void }) {
         const f = new FormData(e.currentTarget);
         void lancer(async () => {
           const montant = entier(f.get("montant"));
-          if (montant === 0) throw new Error("Tapez le montant.");
+          if (montant === 0) throw new Error("Indiquez le montant.");
           const [de, vers] = [f.get("de") as Moyen | null, f.get("vers") as Moyen | null];
-          if (de === vers) throw new Error("Choisissez deux endroits différents.");
+          if (de === vers) throw new Error("Choisissez deux comptes différents.");
           await noter("fonds.mouvement", { montant, de, vers, motif: String(f.get("motif")) });
           fermer();
         });
       }}
     >
-      <h1>Ajouter ou déplacer de l’argent</h1>
-      <div className="onglets" role="group" aria-label="Que faites-vous ?">
+      <h1>Mouvement de trésorerie</h1>
+      <div className="onglets" role="group" aria-label="Type de mouvement">
         {(Object.keys(SENS) as (keyof typeof SENS)[]).map((s) => (
           <button key={s} type="button" aria-pressed={sens === s} onClick={() => definirSens(s)}>
             {SENS[s].nom}
@@ -153,10 +153,10 @@ function Mouvement({ fermer }: { fermer: () => void }) {
         Montant en F
         <input className="montant" name="montant" inputMode="numeric" autoComplete="off" required />
       </label>
-      {sens !== "ajouter" && lieu("de", "Pris où ?", "banque")}
-      {sens !== "sortir" && lieu("vers", "Mis où ?", "especes")}
+      {sens !== "ajouter" && lieu("de", "Compte débité", "banque")}
+      {sens !== "sortir" && lieu("vers", "Compte crédité", "especes")}
       <label className="champ">
-        Pour quoi ?
+        Motif
         <input key={sens} name="motif" required pattern=".*\S.*" maxLength={160} defaultValue={SENS[sens].motif} autoComplete="off" />
       </label>
       <Erreur texte={erreur} />

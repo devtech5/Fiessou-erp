@@ -28,3 +28,25 @@ select, textarea { font: inherit; color: inherit; width: 100%; min-height: 50px;
   .nombres { grid-template-columns: repeat(4, 1fr); }
   .petit-ecran { display: none; }
 }
+.somme { display: grid; gap: 10px; }
+.somme li { display: flex; justify-content: space-between; gap: 14px; }
+.somme b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.somme .total { border-top: 1px solid var(--trait); padding-top: 10px; font-size: inherit; font-weight: 700; }
+.tableau { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.tableau :is(th, td) { padding: 10px 8px; text-align: right; border-bottom: 1px solid var(--trait); }
+.tableau :is(th, td):first-child { text-align: left; }
+.tableau th { font-size: 14px; color: var(--doux); font-weight: 600; }
+@page a4 { size: A4; margin: 16mm; }
+@media print {
+  .papier.a4 { page: a4; max-width: none; gap: 6mm; font-size: 13px; }
+  .a4 header { text-align: left; }
+  .a4 header strong { font-size: 20px; }
+  .a4 h1 { font-size: 22px; }
+  .a4 table { border-block: 1px solid #000; }
+  .a4 :is(td, th) { padding: 1.6mm 0; border-bottom: 1px solid #ccc; }
+  .a4 :is(td, th):not(:first-child) { text-align: right; padding-left: 4mm; }
+  .a4 tr.total { font-size: inherit; }
+  .a4 tr.total td { font-weight: 700; border-top: 1px solid #000; }
+  .a4 tr { break-inside: avoid; }
+  .a4 .visas div { min-height: 26mm; }
+}

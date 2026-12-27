@@ -1,5 +1,6 @@
 import type { Role } from "./droits.ts";
 import { avecDemandes, grandeEntreprise } from "./metiers/entreprise.ts";
+import { avecFactures } from "./metiers/factures.ts";
 import { TAILLES, type Entreprise, type Taille } from "./profil.ts";
 
 const SERVICE: readonly Role[] = ["proprietaire", "gerant", "vendeur"];
@@ -86,6 +87,14 @@ export const MODULES: readonly Module[] = [
     roles: VENTE,
   },
   {
+    cle: "factures",
+    nom: "Devis et factures",
+    definition: "Le devis propose un prix, la facture le réclame. Un avoir annule une facture émise.",
+    groupe: "Commerce",
+    roles: VENTE,
+    pour: avecFactures,
+  },
+  {
     cle: "clients",
     nom: "Clients",
     definition: "Vos clients et leurs créances. Une créance est une somme qu’un client vous doit encore.",
@@ -102,7 +111,7 @@ export const MODULES: readonly Module[] = [
   {
     cle: "demandes",
     nom: "Bon de caisse",
-    definition: "Le document qui autorise une sortie d’argent : demandé, validé par la direction, puis payé.",
+    definition: "Le document qui autorise une sortie d’argent : demandé, approuvé par la direction, puis décaissé.",
     groupe: "Finance",
     roles: TOUS,
     pour: avecDemandes,
@@ -121,6 +130,30 @@ export const MODULES: readonly Module[] = [
     definition: "Vos recettes et vos dépenses. Le solde est ce qui reste quand on retire les dépenses.",
     groupe: "Finance",
     roles: BUREAU,
+  },
+  {
+    cle: "presences",
+    nom: "Présences",
+    definition: "Les arrivées et les départs de chacun, les retards et le registre du mois.",
+    groupe: "Ressources humaines",
+    roles: TOUS,
+    pour: avecDemandes,
+  },
+  {
+    cle: "conges",
+    nom: "Congés et permissions",
+    definition: "Les absences demandées puis accordées, et le solde de congés de chacun.",
+    groupe: "Ressources humaines",
+    roles: TOUS,
+    pour: avecDemandes,
+  },
+  {
+    cle: "paie",
+    nom: "Paie",
+    definition: "Les contrats et les bulletins. Le net est ce qui est versé, une fois les cotisations et l’impôt retirés.",
+    groupe: "Ressources humaines",
+    roles: TOUS,
+    pour: avecDemandes,
   },
   {
     cle: "avances",

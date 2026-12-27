@@ -1,6 +1,7 @@
 import { MOTIF_AVANCE, nouvelId, type Acces, type Corps, type TypeOperation } from "@fiessou/noyau";
 
 import logos from "./logos.json" with { type: "json" };
+import { semerGestion } from "./gestion.ts";
 import type { Appel, Evenement, Personnage, Plateau } from "./plateau.ts";
 
 /** Une entreprise inventée, pour montrer le module Entreprise. */
@@ -32,7 +33,7 @@ export async function semerEntreprise(plateau: Plateau): Promise<Personnage[]> {
     ["Serge Yao", "Chauffeur", "Transport", "employe", 150_000],
     ["Mariam Touré", "Assistante", "Direction", "employe", 180_000],
     ["Issa Bamba", "Technicien", "Technique", "employe", 220_000],
-    ["Clarisse N’Dri", "Commerciale", "Commercial", "employe", 250_000],
+    ["Clarisse N’Dri", "Commerciale", "Commercial", "vendeur", 250_000],
     ["Adama Traoré", "Gardien", "Accueil et sécurité", "gardien", 100_000],
     ["Marthe Kouamé", "Agente d’entretien", "Accueil et sécurité", null, 90_000],
   ];
@@ -62,7 +63,7 @@ export async function semerEntreprise(plateau: Plateau): Promise<Personnage[]> {
     ["wave", 450_000],
     ["especes", 600_000],
   ] as const)
-    await noter(nadege, "fonds.mouvement", { montant, de: null, vers, motif: "Argent de départ" }, 24);
+    await noter(nadege, "fonds.mouvement", { montant, de: null, vers, motif: "Solde d’ouverture" }, 24);
 
   type Genre = "achat" | "avance";
   /** Une demande menée jusqu'à l'étape voulue. Âge en jours. */
@@ -80,7 +81,7 @@ export async function semerEntreprise(plateau: Plateau): Promise<Personnage[]> {
     const demandeId = nouvelId();
     const base = { demandeId, genre, motif, detail, montant, demandeur };
     // Le numéro du bon vient d'ordinaire de l'appareil.
-    const numero = `D02-${String(++bons).padStart(6, "0")}`;
+    const numero = `BC02-${String(++bons).padStart(6, "0")}`;
     await noter(equipe.get(prenom)!.appel ?? nadege, "demande.faite", { ...base, numero }, jours, 3);
     if (jusque === "attente") return;
     const accord = jusque !== "refusee";
@@ -94,21 +95,21 @@ export async function semerEntreprise(plateau: Plateau): Promise<Personnage[]> {
     if (jusque === "payee") await noter(nadege, "demande.payee", { ...base, moyen }, jours, 1);
   }
   let bons = 0;
-  await demander("Serge", "achat", "Carburant, transport", "Plein du véhicule de livraison", 45_000, 20, "payee");
-  await demander("Issa", "achat", "Réparation, entretien", "Climatiseur de la salle de réunion", 85_000, 17, "payee", "orange");
-  await demander("Clarisse", "achat", "Mission, déplacement", "Visite de clients à San-Pédro", 120_000, 14, "payee", "wave");
-  await demander("Mariam", "achat", "Fournitures", "Téléphone de bureau", 65_000, 12, "refusee");
+  await demander("Serge", "achat", "Carburant", "Plein du véhicule de livraison", 45_000, 20, "payee");
+  await demander("Issa", "achat", "Entretien, réparation", "Climatiseur de la salle de réunion", 85_000, 17, "payee", "orange");
+  await demander("Clarisse", "achat", "Frais de mission", "Visite de clients à San-Pédro", 120_000, 14, "payee", "wave");
+  await demander("Mariam", "achat", "Fournitures, petit matériel", "Téléphone de bureau", 65_000, 12, "refusee");
   await demander("Marthe", "avance", MOTIF_AVANCE, "", 30_000, 10, "payee");
   await demander("Serge", "avance", MOTIF_AVANCE, "", 50_000, 8, "payee", "orange");
-  await demander("Serge", "achat", "Carburant, transport", "Livraison à Yamoussoukro", 40_000, 5, "payee");
-  await demander("Issa", "achat", "Fournitures", "Câbles et prises", 38_500, 1, "validee");
-  await demander("Serge", "achat", "Carburant, transport", "Livraison à Bouaké", 75_000, 0, "attente");
-  await demander("Mariam", "achat", "Fournitures", "Papier et encre pour l’imprimante", 32_000, 0, "attente");
+  await demander("Serge", "achat", "Carburant", "Livraison à Yamoussoukro", 40_000, 5, "payee");
+  await demander("Issa", "achat", "Fournitures, petit matériel", "Câbles et prises", 38_500, 1, "validee");
+  await demander("Serge", "achat", "Carburant", "Livraison à Bouaké", 75_000, 0, "attente");
+  await demander("Mariam", "achat", "Fournitures, petit matériel", "Papier et encre pour l’imprimante", 32_000, 0, "attente");
   await demander("Clarisse", "avance", MOTIF_AVANCE, "", 60_000, 0, "attente");
 
   await noter(nadege, "depense", { montant: 350_000, motif: "Loyer", moyen: "banque" }, 22);
   await noter(nadege, "depense", { montant: 64_000, motif: "Électricité, eau", moyen: "orange" }, 11);
-  await noter(nadege, "fonds.mouvement", { montant: 200_000, de: "banque", vers: "especes", motif: "Retrait à la banque" }, 6);
+  await noter(nadege, "fonds.mouvement", { montant: 200_000, de: "banque", vers: "especes", motif: "Approvisionnement de la caisse" }, 6);
   const vendre = (nom: string, prix: number, moyen: Corps<"demande.payee">["moyen"], jours: number) =>
     noter(
       nadege,
@@ -130,6 +131,16 @@ export async function semerEntreprise(plateau: Plateau): Promise<Personnage[]> {
   await visite("M. Kouassi", "Clarisse", "Devis", 0, 0.6, null);
   await visite("M. Ehui", "Issa", "Livraison de matériel", 0, 0.2, null);
 
+  await semerGestion({
+    entreprise,
+    plateau,
+    directrice,
+    comptable: nadege,
+    commerciale: telephoneDe("Clarisse"),
+    gardien: adama,
+    equipe: PERSONNEL.map(([nom, poste, , , salaire]) => ({ ...equipe.get(nom.split(" ")[0]!)!, poste, salaire })),
+  });
+
   const personnage = (prenom: string, role: string): Personnage => ({
     cle: `lagune-${prenom.toLowerCase()}`,
     entreprise: "Lagune Services",
@@ -146,6 +157,7 @@ export async function semerEntreprise(plateau: Plateau): Promise<Personnage[]> {
       entrer: plateau.entrerPatron(email),
     },
     personnage("Nadège", "Comptable"),
+    personnage("Clarisse", "Commerciale"),
     personnage("Serge", "Chauffeur"),
     personnage("Adama", "Gardien"),
   ];

@@ -1,21 +1,14 @@
 import { bilan } from "./bilan.ts";
 import { nouvelId } from "./ids.ts";
-import {
-  avecDemandes,
-  estEntreprise,
-  histoireDe,
-  libelleDemande,
-  lireAvance,
-  lireBureau,
-  MOTIF_AVANCE,
-  refusDemande,
-  type Bureau,
-  type OperationEntreprise,
-  type Qui,
-} from "./metiers/entreprise.ts";
+import { avecDemandes, libelleDemande, lireAvance, lireBureau, MOTIF_AVANCE, type Bureau } from "./metiers/entreprise.ts";
+import type { Passee, Qui } from "./metiers/extension.ts";
+import { avecFactures, lirePieces, type Piece } from "./metiers/factures.ts";
 import { EXTENSIONS } from "./metiers/index.ts";
+import { lirePaie, ORGANISMES, type Paie } from "./metiers/paie.ts";
+import { lireRh, type Rh } from "./metiers/presences.ts";
 import { lireRestaurant, type EtatRestaurant } from "./metiers/restaurant.ts";
 import { aRestaurant } from "./modules.ts";
+import { jourDe, libelleMois } from "./calendrier.ts";
 import { MOYENS } from "./champs.ts";
 import { effetsStock, schemaOperation, type Corps, type Operation, type TypeOperation } from "./operations.ts";
 import { peutNoter, peutVoir, voitTout } from "./droits.ts";
@@ -80,6 +73,11 @@ export interface Etat {
   clients: Client[];
   /** Null tant que l'activité est trop petite pour en avoir besoin. */
   bureau: Bureau | null;
+  /** Présences, permissions et congés. Null comme le bureau. */
+  rh: Rh | null;
+  paie: Paie | null;
+  /** Devis et factures. Vide si l'activité ou la personne n'en fait pas. */
+  pieces: Piece[];
   /** Null si l'activité n'a pas de restaurant. */
   restaurant: EtatRestaurant | null;
   attente: number;
@@ -90,7 +88,7 @@ export interface Etat {
 }
 
 /** À augmenter quand une table déduite change : elle est alors refaite depuis le journal. */
-const VERSION = 7;
+const VERSION = 8;
 const DEDUITES = ["article", "stock", "client", "ecriture", ...EXTENSIONS.flatMap((x) => Object.keys(x.tables))];
 
 const TABLES = [
@@ -234,8 +232,11 @@ export class Depot {
     const op = schemaOperation.parse({ id: nouvelId(), type, corps, faiteLe: Date.now() });
     const entreprise = await this.entreprise();
     if (entreprise && !peutNoter(entreprise.role, op.type)) throw new Error("Votre accès ne permet pas de faire cela.");
-    if (entreprise && estEntreprise(op)) await this.verifierDemande(op, quiEst(entreprise));
-    if (op.type === "demande.faite") op.corps.numero = await this.prochainNumero("compteur_demande", "D");
+    if (entreprise) await this.controler(op, quiEst(entreprise));
+    for (const x of EXTENSIONS) {
+      const papier = x.numeroter?.(op);
+      if (papier) (op.corps as { numero: string | null }).numero = await this.prochainNumero(...papier);
+    }
     if (op.type === "vente") {
       if (!forcer) await this.verifierParts(op);
       op.corps.numero = await this.prochainNumero();
@@ -253,13 +254,22 @@ export class Depot {
     return op.id;
   }
 
-  private async verifierDemande(op: OperationEntreprise, qui: Qui) {
-    const suite = await this.base.lire<LigneOperation>(
-      `SELECT * FROM operation WHERE type LIKE 'demande.%' AND refus IS NULL AND json_extract(corps, '$.demandeId') = ?`,
-      [(op.corps as { demandeId?: string }).demandeId ?? null],
-    );
-    const refus = refusDemande(op, qui, histoireDe(suite.map(lireOperation)));
-    if (refus) throw new Error(`${refus}.`);
+  private async controler(op: Operation, qui: Qui) {
+    for (const x of EXTENSIONS) {
+      if (!x.controler) continue;
+      const suite = x.suite?.(op);
+      const passees: Passee[] = suite
+        ? (
+            await this.base.lire<LigneOperation>(
+              `SELECT id, type, corps, faite_le FROM operation WHERE refus IS NULL AND type LIKE ?
+               AND (${suite.champs.map(() => "json_extract(corps, ?) = ?").join(" OR ")}) ORDER BY faite_le, id`,
+              [`${suite.prefixe}%`, ...suite.champs.flatMap(([chemin, valeur]) => [`$.${chemin.join(".")}`, valeur])],
+            )
+          ).map(lireOperation)
+        : [];
+      const refus = x.controler(op, qui, passees);
+      if (refus) throw new Error(refus.endsWith(".") ? refus : `${refus}.`);
+    }
   }
 
   private async prochainNumero(cle = "compteur", prefixe = ""): Promise<string | null> {
@@ -369,6 +379,39 @@ export class Depot {
           motif: avance ? MOTIF_AVANCE : motif,
           personne: avance ? demandeur : null,
         });
+        break;
+      }
+      case "bulletin.paye": {
+        const { personne, mois, montant, moyen } = op.corps;
+        if (montant > 0)
+          await ecrire("depense", `Salaire de ${libelleMois(mois)}, ${personne.nom}`, montant, MOYENS[moyen], {
+            motif: "Salaire",
+            personne,
+          });
+        break;
+      }
+      case "cotisations.versees": {
+        const { organisme, mois, montant, moyen } = op.corps;
+        await ecrire("depense", `${ORGANISMES[organisme]}, ${libelleMois(mois)}`, montant, MOYENS[moyen], { motif: ORGANISMES[organisme] });
+        break;
+      }
+      // Une facture est une vente à crédit : le client doit, jusqu'à ce qu'il règle.
+      case "piece.emise": {
+        const { genre, numero, objet, client, total } = op.corps;
+        if (genre === "facture")
+          await ecrire("credit", [`Facture ${numero ?? ""}`.trim(), objet].filter(Boolean).join(", "), total, `À crédit, ${client.nom}`, {
+            client,
+          });
+        break;
+      }
+      case "piece.reglee": {
+        const { client, numero, montant, moyen } = op.corps;
+        await ecrire("reglement", `Facture ${numero ?? ""} payée par ${client.nom}`, montant, MOYENS[moyen], { client });
+        break;
+      }
+      case "piece.annulee": {
+        const { genre, numero, client, total } = op.corps;
+        if (genre === "facture") await ecrire("credit", `Avoir ${numero ?? ""}`.trim(), -total, `Annulation, ${client.nom}`, { client });
         break;
       }
       case "credit.regle":
@@ -553,6 +596,9 @@ export class Depot {
         jour: { encaisse, depense, ecritures },
         clients: await this.clients(),
         bureau: entreprise && avecDemandes(entreprise) ? await lireBureau(this.base, debutDuMois(debutJour)) : null,
+        rh: entreprise && avecDemandes(entreprise) ? await lireRh(this.base, jourDe(debutJour)) : null,
+        paie: entreprise && avecDemandes(entreprise) ? await lirePaie(this.base) : null,
+        pieces: entreprise && avecFactures(entreprise) ? await lirePieces(this.base) : [],
         restaurant: entreprise && aRestaurant(entreprise) ? await lireRestaurant(this.base, jourDe(debutJour), debutJour) : null,
         attente: await this.compterAttente(),
         refus: await this.base.lire<{ id: string; raison: string }>(`SELECT id, refus AS raison FROM operation WHERE refus IS NOT NULL`),
@@ -562,12 +608,6 @@ export class Depot {
       };
     });
   }
-}
-
-/** La date locale, au format du journal : 2026-12-27. */
-export function jourDe(instant: number) {
-  const d = new Date(instant);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 export interface FiltreJournal {
