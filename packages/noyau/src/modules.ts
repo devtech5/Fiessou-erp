@@ -1,6 +1,7 @@
 import type { Role } from "./droits.ts";
 import { avecDemandes, BUREAUX, grandeEntreprise } from "./metiers/entreprise.ts";
 import { avecFactures } from "./metiers/factures.ts";
+import { avecMobile } from "./metiers/mobile.ts";
 import { TAILLES, type Entreprise, type Metier, type Taille } from "./profil.ts";
 
 const SERVICE: readonly Role[] = ["proprietaire", "gerant", "vendeur"];
@@ -13,6 +14,7 @@ const TOUS: readonly Role[] = [...VENTE, "employe", "gardien"];
 export const GROUPES = [
   "Pilotage",
   "Restaurant",
+  "Mobile money",
   "Commerce",
   "Terrain",
   "Actifs",
@@ -93,6 +95,30 @@ export const MODULES: readonly Module[] = [
     groupe: "Restaurant",
     roles: SERVICE,
     pour: aRestaurant,
+  },
+  {
+    cle: "mobile",
+    nom: "Guichet",
+    definition: "Les dépôts, retraits et paiements de vos clients. L’agent est la personne qui les fait au comptoir.",
+    groupe: "Mobile money",
+    roles: VENTE,
+    pour: avecMobile,
+  },
+  {
+    cle: "reseaux",
+    nom: "Réseaux",
+    definition: "Vos soldes chez Wave, Orange, MTN et Moov. Une UV, ou unité de valeur, est un franc sur votre compte d’agent.",
+    groupe: "Mobile money",
+    roles: BUREAU,
+    pour: avecMobile,
+  },
+  {
+    cle: "point",
+    nom: "Point d’activité",
+    definition: "Ce que chaque agent et chaque réseau ont fait sur une période. Le volume est le total des transactions, pas votre gain.",
+    groupe: "Mobile money",
+    roles: BUREAU,
+    pour: avecMobile,
   },
   {
     cle: "vendre",

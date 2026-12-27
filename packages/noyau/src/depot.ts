@@ -5,6 +5,7 @@ import type { Passee, Qui } from "./metiers/extension.ts";
 import { avecFactures, lirePieces, type Piece } from "./metiers/factures.ts";
 import { EXTENSIONS } from "./metiers/index.ts";
 import { lireConversations, type Conversation } from "./metiers/messagerie.ts";
+import { avecMobile, lireMobile, lireTransactions, type EtatMobile, type FiltreTransactions } from "./metiers/mobile.ts";
 import { lirePaie, ORGANISMES, type Paie } from "./metiers/paie.ts";
 import { lireFiches, type Fiche } from "./metiers/registres.ts";
 import { lireRh, type Rh } from "./metiers/presences.ts";
@@ -45,7 +46,7 @@ export interface Article {
 
 export interface Ecriture {
   id: string;
-  genre: "vente" | "credit" | "depense" | "reglement";
+  genre: "vente" | "credit" | "depense" | "reglement" | "commission";
   libelle: string;
   motif: string | null;
   montant: number;
@@ -86,6 +87,8 @@ export interface Etat {
   conversations: Conversation[];
   /** Null si l'activité n'a pas de restaurant. */
   restaurant: EtatRestaurant | null;
+  /** Null si l'activité n'est pas un point mobile money. */
+  mobile: EtatMobile | null;
   attente: number;
   refus: { id: string; raison: string }[];
   derniereSynchro: number | null;
@@ -94,7 +97,7 @@ export interface Etat {
 }
 
 /** À augmenter quand une table déduite change : elle est alors refaite depuis le journal. */
-const VERSION = 10;
+const VERSION = 11;
 const DEDUITES = ["article", "stock", "client", "ecriture", ...EXTENSIONS.flatMap((x) => Object.keys(x.tables))];
 
 const TABLES = [
@@ -439,6 +442,10 @@ export class Depot {
       case "fiche.reglee":
         await ecrire("depense", op.corps.libelle, op.corps.montant, MOYENS[op.corps.moyen], { motif: op.corps.motif });
         break;
+      // La seule recette du point : l'argent des transactions est celui des clients.
+      case "mobile.commission":
+        await ecrire("commission", `Commission ${MOYENS[op.corps.reseau]}`, op.corps.montant, MOYENS[op.corps.reseau]);
+        break;
       case "credit.repris":
         await ecrire("credit", `Solde antérieur de ${op.corps.client.nom}`, op.corps.montant, "Repris à l’ouverture", {
           client: op.corps.client,
@@ -614,6 +621,11 @@ export class Depot {
     return this.transaction(() => this.lireJournal(filtre));
   }
 
+  /** Les transactions mobile money d'une période, annulées comprises. */
+  transactions(filtre: FiltreTransactions) {
+    return this.transaction(() => lireTransactions(this.base, filtre));
+  }
+
   /** Qui a fait quoi : les dernières opérations connues de cet appareil. */
   activites(limite = 300) {
     return this.transaction(() =>
@@ -649,6 +661,10 @@ export class Depot {
         fiches: entreprise && avecDemandes(entreprise) ? await lireFiches(this.base) : [],
         conversations: entreprise && avecDemandes(entreprise) ? await lireConversations(this.base, quiEst(entreprise)) : [],
         restaurant: entreprise && aRestaurant(entreprise) ? await lireRestaurant(this.base, jourDe(debutJour), debutJour) : null,
+        mobile:
+          entreprise && avecMobile(entreprise)
+            ? await lireMobile(this.base, debutJour, voitTout(entreprise.role) ? undefined : { nom: await this.meta("auteur") })
+            : null,
         attente: await this.compterAttente(),
         refus: await this.base.lire<{ id: string; raison: string }>(`SELECT id, refus AS raison FROM operation WHERE refus IS NOT NULL`),
         derniereSynchro: Number(await this.meta("synchro")) || null,

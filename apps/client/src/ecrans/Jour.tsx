@@ -3,6 +3,7 @@ import { bilan, formaterF, modulesPour, type Moyen } from "@fiessou/noyau";
 import { noter } from "../magasin.ts";
 import { entier, Erreur, heure, useAction, type PropsEcran } from "../outils.tsx";
 import { resumesEntreprise } from "../metiers/entreprise/Accueil.tsx";
+import { resumesMobile } from "../metiers/mobile/resumes.ts";
 import { resumesRestaurant } from "../metiers/restaurant/resumes.ts";
 import { Moyens } from "./Clients.tsx";
 import { ListeModules } from "./Modules.tsx";
@@ -25,6 +26,7 @@ export function Jour({ etat, vue }: PropsEcran) {
       <nav className="gros" aria-label="Accès rapide">
         <a className="premier" href={`#${premier!.cle}`}>
           {premier!.nom}
+          {etat.mobile && <span className="doux">{resume.mobile}</span>}
         </a>
         {!vendeur && (
           <a className="large" href="#depense">
@@ -36,7 +38,7 @@ export function Jour({ etat, vue }: PropsEcran) {
       <section className="pile">
         <h2>Aujourd’hui</h2>
         {ecritures.length === 0 ? (
-          <p className="doux">Votre première vente s’affichera ici.</p>
+          <p className="doux">{etat.mobile ? "Vos ventes, dépenses et commissions s’afficheront ici." : "Votre première vente s’affichera ici."}</p>
         ) : (
           <ul className="liste">
             {ecritures.map((e) => (
@@ -77,6 +79,7 @@ function resumes({ etat, vue }: PropsEcran): Record<string, string> {
   return {
     // Les métiers donnent leurs propres chiffres.
     ...resumesEntreprise(etat),
+    ...(etat.mobile ? resumesMobile(etat.mobile) : {}),
     ...(etat.restaurant ? resumesRestaurant(etat.restaurant) : {}),
     clients:
       du > 0 ? `Créances : ${formaterF(du)}` : etat.clients.length > 0 ? pluriel(etat.clients.length, "client") : "Fiches et créances",

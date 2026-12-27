@@ -24,12 +24,47 @@ function titrePeriode(unite: Unite, debut: Date, fin: Date) {
   return `Du ${date(debut.getTime())} au ${date(fin.getTime() - 1)}`;
 }
 
+/** La période regardée : un jour, une semaine ou un mois, et les flèches pour remonter le temps. */
+export function usePeriode(depart: Unite) {
+  const [unite, definirUnite] = useState<Unite>(depart);
+  const [recul, definirRecul] = useState(0);
+  const [debut, fin] = periode(unite, recul);
+  return { unite, recul, debut, fin, definirUnite, definirRecul };
+}
+
+export const ChoixPeriode = ({ unite, recul, debut, fin, definirUnite, definirRecul }: ReturnType<typeof usePeriode>) => (
+  <>
+    <div className="onglets" role="group" aria-label="Période">
+      {(Object.keys(UNITES) as Unite[]).map((u) => (
+        <button
+          key={u}
+          aria-pressed={unite === u}
+          onClick={() => {
+            definirUnite(u);
+            definirRecul(0);
+          }}
+        >
+          {UNITES[u]}
+        </button>
+      ))}
+    </div>
+    <div className="periode">
+      <button className="bouton creux" aria-label="Période précédente" onClick={() => definirRecul(recul + 1)}>
+        ‹
+      </button>
+      <h2 aria-live="polite">{titrePeriode(unite, debut, fin)}</h2>
+      <button className="bouton creux" aria-label="Période suivante" disabled={recul === 0} onClick={() => definirRecul(recul - 1)}>
+        ›
+      </button>
+    </div>
+  </>
+);
+
 /** Recettes et dépenses, lues dans le même journal que la caisse : rien à ressaisir. */
 export function Comptes({ etat }: PropsEcran) {
-  const [unite, definirUnite] = useState<Unite>("mois");
-  const [recul, definirRecul] = useState(0);
+  const p = usePeriode("mois");
+  const { unite, debut, fin } = p;
   const [ecritures, definirEcritures] = useState<Ecriture[] | null>(null);
-  const [debut, fin] = periode(unite, recul);
   useEffect(() => {
     let present = true;
     void lireJournal({ debut: debut.getTime(), fin: fin.getTime() }).then((j) => present && definirEcritures(j));
@@ -45,29 +80,7 @@ export function Comptes({ etat }: PropsEcran) {
   return (
     <>
       <h1>Comptabilité</h1>
-      <div className="onglets" role="group" aria-label="Période">
-        {(Object.keys(UNITES) as Unite[]).map((u) => (
-          <button
-            key={u}
-            aria-pressed={unite === u}
-            onClick={() => {
-              definirUnite(u);
-              definirRecul(0);
-            }}
-          >
-            {UNITES[u]}
-          </button>
-        ))}
-      </div>
-      <div className="periode">
-        <button className="bouton creux" aria-label="Période précédente" onClick={() => definirRecul(recul + 1)}>
-          ‹
-        </button>
-        <h2 aria-live="polite">{titrePeriode(unite, debut, fin)}</h2>
-        <button className="bouton creux" aria-label="Période suivante" disabled={recul === 0} onClick={() => definirRecul(recul - 1)}>
-          ›
-        </button>
-      </div>
+      <ChoixPeriode {...p} />
       <section className="caisse">
         <span>Solde de la période</span>
         <b>{formaterF(b.reste)}</b>
