@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 
-import { formaterF, MOYENS, normaliserTelephone, nouvelId, type Client, type Ecriture, type Moyen } from "@fiessou/noyau";
+import { formaterF, MOYENS, MOYENS_COMPTOIR, normaliserTelephone, nouvelId, type Client, type Ecriture, type Moyen } from "@fiessou/noyau";
 
 import { lireJournal, noter } from "../magasin.ts";
 import { date, entier, Erreur, useAction, type PropsEcran } from "../outils.tsx";
@@ -161,9 +161,9 @@ function Paiement({ client }: { client: Client }) {
 }
 
 /** Un bouton par moyen de paiement : choisir enregistre. */
-export const Moyens = ({ occupe }: { occupe: boolean }) => (
+export const Moyens = ({ occupe, choix = MOYENS_COMPTOIR }: { occupe: boolean; choix?: Moyen[] }) => (
   <div className="choix">
-    {(Object.keys(MOYENS) as Moyen[]).map((m) => (
+    {choix.map((m) => (
       <button key={m} value={m} className={m === "especes" ? "plein" : ""} disabled={occupe}>
         {MOYENS[m]}
       </button>

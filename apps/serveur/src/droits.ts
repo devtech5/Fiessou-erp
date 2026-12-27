@@ -1,11 +1,17 @@
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 
-import type { Acces, Role } from "@fiessou/noyau";
+import { peutNoter, type Collegue, type Role } from "@fiessou/noyau";
 
 import type { Base } from "./base.ts";
 import { affectation, membre, personne, user } from "./schema.ts";
 
 type Lecteur = Pick<Base, "select">;
+
+/** Ce qu'une personne est dans une activité : son rôle, et sa fiche si elle fait partie du personnel. */
+export interface Place {
+  role: Role;
+  moi: Collegue | null;
+}
 
 /**
  * Les activités ouvertes à cette personne, avec son rôle.
@@ -14,17 +20,52 @@ type Lecteur = Pick<Base, "select">;
  * sien, et ce numéro porte un accès sur sa fiche. Retirer l'accès de la fiche
  * suffit donc à fermer la porte, tout de suite.
  */
-export async function rolesDe(base: Lecteur, utilisateurId: string): Promise<Map<string, Role>> {
-  const donnes = await base
-    .select({ id: affectation.entrepriseId, acces: affectation.acces })
+export async function rolesDe(base: Lecteur, utilisateurId: string): Promise<Map<string, Place>> {
+  const fiches = await base
+    .select({ personne, affectation })
     .from(user)
     .innerJoin(personne, eq(personne.telephone, user.phoneNumber))
     .innerJoin(affectation, eq(affectation.personneId, personne.id))
-    .where(and(eq(user.id, utilisateurId), eq(user.phoneNumberVerified, true), isNotNull(affectation.acces)));
+    .where(and(eq(user.id, utilisateurId), eq(user.phoneNumberVerified, true)));
   const possedees = await base.select({ id: membre.entrepriseId }).from(membre).where(eq(membre.utilisateurId, utilisateurId));
-  const roles = new Map<string, Role>(donnes.map((d) => [d.id, d.acces as Acces]));
-  for (const p of possedees) roles.set(p.id, "proprietaire");
-  return roles;
+  const places = new Map<string, Place>();
+  for (const f of fiches)
+    if (f.affectation.acces) places.set(f.affectation.entrepriseId, { role: f.affectation.acces, moi: versCollegue(f) });
+  for (const p of possedees) {
+    const fiche = fiches.find((f) => f.affectation.entrepriseId === p.id);
+    places.set(p.id, { role: "proprietaire", moi: fiche ? versCollegue(fiche) : null });
+  }
+  return places;
+}
+
+const versCollegue = (f: { personne: typeof personne.$inferSelect; affectation: typeof affectation.$inferSelect }): Collegue => ({
+  id: f.personne.id,
+  nom: f.personne.nom,
+  poste: f.affectation.poste,
+  service: f.affectation.service,
+  payeeIci: f.personne.payeePar === f.affectation.entrepriseId,
+});
+
+export async function lireEquipe(base: Lecteur, entrepriseId: string): Promise<Collegue[]> {
+  const fiches = await base
+    .select({ personne, affectation })
+    .from(affectation)
+    .innerJoin(personne, eq(personne.id, affectation.personneId))
+    .where(eq(affectation.entrepriseId, entrepriseId))
+    .orderBy(asc(personne.nom), asc(personne.id));
+  return fiches.map(versCollegue);
+}
+
+/** Les comptes des employés qui n'encaissent jamais ici : leurs appareils ne comptent pas dans le partage du stock. */
+export async function quiNeVendPas(base: Lecteur, entrepriseId: string): Promise<Set<string>> {
+  const donnes = await base
+    .select({ id: user.id, acces: affectation.acces })
+    .from(affectation)
+    .innerJoin(personne, eq(personne.id, affectation.personneId))
+    .innerJoin(user, eq(user.phoneNumber, personne.telephone))
+    .leftJoin(membre, and(eq(membre.entrepriseId, affectation.entrepriseId), eq(membre.utilisateurId, user.id)))
+    .where(and(eq(affectation.entrepriseId, entrepriseId), isNull(membre.utilisateurId)));
+  return new Set(donnes.filter((d) => !d.acces || !peutNoter(d.acces, "vente")).map((d) => d.id));
 }
 
 /** Le nom inscrit sur la fiche, si ce numéro a un accès quelque part. */

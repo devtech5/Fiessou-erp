@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { id, libelle, montant, moyen, quelquun, schemaLigne, type Ligne } from "./champs.ts";
+import { corpsEntreprise } from "./metiers/entreprise.ts";
 import { corpsRestaurant } from "./metiers/restaurant.ts";
 import { schemaTelephone } from "./telephone.ts";
 
@@ -68,6 +69,7 @@ const corps = {
   }),
   "credit.regle": z.object({ client: quelquun, montant: montant.min(1), moyen }),
   // Chaque métier apporte ses propres opérations.
+  ...corpsEntreprise,
   ...corpsRestaurant,
 } as const;
 

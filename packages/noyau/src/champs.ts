@@ -12,8 +12,11 @@ export const MOYENS = {
   orange: "Orange Money",
   mtn: "MTN MoMo",
   moov: "Moov Money",
+  banque: "Banque, chèque",
 } as const;
 export type Moyen = keyof typeof MOYENS;
+/** Au comptoir, on ne propose pas la banque. */
+export const MOYENS_COMPTOIR = (Object.keys(MOYENS) as Moyen[]).filter((m) => m !== "banque");
 export const moyen = z.enum(Object.keys(MOYENS) as [Moyen, ...Moyen[]]);
 
 /** Le nom est recopié : un ticket reste lisible même si la fiche change. */

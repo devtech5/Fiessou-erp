@@ -14,17 +14,17 @@ import { BoutonsTicket } from "./ecrans/Ticket.tsx";
 import { Vendre } from "./ecrans/Vendre.tsx";
 import { NouveauCode, Verrou } from "./ecrans/Verrou.tsx";
 import { useVue, type Vue } from "./magasin.ts";
-import { GESTION, PATRON, TOUS, type Ecrans } from "./metiers/ecran.ts";
+import { BUREAU, GESTION, PATRON, TOUS, VENTE, type Ecrans } from "./metiers/ecran.ts";
 import { ECRANS_RESTAURANT } from "./metiers/restaurant/index.ts";
 import { codePropose, noterCodePropose } from "./verrou.ts";
 
 /** Chaque écran dit qui peut l'ouvrir. Le serveur vérifie de nouveau ce que chacun note. */
 const ECRANS: Ecrans = {
-  vendre: { ecran: Vendre, roles: TOUS },
-  depense: { ecran: Depense, roles: GESTION },
-  clients: { ecran: Clients, roles: TOUS },
+  vendre: { ecran: Vendre, roles: VENTE },
+  depense: { ecran: Depense, roles: BUREAU },
+  clients: { ecran: Clients, roles: VENTE },
   articles: { ecran: Articles, roles: GESTION },
-  comptes: { ecran: Comptes, roles: GESTION },
+  comptes: { ecran: Comptes, roles: BUREAU },
   personnel: { ecran: Personnel, roles: PATRON },
   parametres: { ecran: Parametres, roles: TOUS },
   activite: { ecran: Activite, roles: PATRON, module: "parametres" },

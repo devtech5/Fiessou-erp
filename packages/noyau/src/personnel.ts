@@ -20,6 +20,14 @@ export const schemaPersonne = z
         z.object({
           entrepriseId: z.uuid(),
           poste: z.string().trim().min(1).max(80),
+          /** Le service, dans une entreprise qui en a plusieurs. */
+          service: z
+            .string()
+            .trim()
+            .max(80)
+            .transform((v) => v || null)
+            .nullable()
+            .default(null),
           /** Null : elle travaille là, mais n'ouvre pas l'application. */
           acces: z
             .enum(Object.keys(ACCES) as [Acces, ...Acces[]])

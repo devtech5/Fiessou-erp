@@ -1,8 +1,12 @@
 import type { Role } from "./droits.ts";
+import { avecDemandes, grandeEntreprise } from "./metiers/entreprise.ts";
 import type { Entreprise } from "./profil.ts";
 
-const TOUS: readonly Role[] = ["proprietaire", "gerant", "vendeur"];
+const SERVICE: readonly Role[] = ["proprietaire", "gerant", "vendeur"];
 const GESTION: readonly Role[] = ["proprietaire", "gerant"];
+const BUREAU: readonly Role[] = [...GESTION, "comptable"];
+const VENTE: readonly Role[] = [...BUREAU, "vendeur"];
+const TOUS: readonly Role[] = [...VENTE, "employe", "gardien"];
 
 export interface Module {
   cle: string;
@@ -21,13 +25,17 @@ export const aRestaurant = (e: Pick<Entreprise, "metier">) => e.metier === "rest
  * qu'une fois. Le premier de la liste est le grand bouton de l'accueil.
  */
 export const MODULES: readonly Module[] = [
-  { cle: "salle", nom: "La salle", roles: TOUS, pour: aRestaurant },
-  { cle: "cuisine", nom: "Cuisine et bar", roles: TOUS, pour: aRestaurant },
-  { cle: "carte", nom: "Le menu", roles: TOUS, pour: aRestaurant },
-  { cle: "vendre", nom: "Vendre", roles: TOUS },
-  { cle: "clients", nom: "Clients", roles: TOUS },
+  { cle: "salle", nom: "La salle", roles: SERVICE, pour: aRestaurant },
+  { cle: "cuisine", nom: "Cuisine et bar", roles: SERVICE, pour: aRestaurant },
+  { cle: "carte", nom: "Le menu", roles: SERVICE, pour: aRestaurant },
+  { cle: "vendre", nom: "Vendre", roles: VENTE },
+  { cle: "demandes", nom: "Demandes d’argent", roles: TOUS, pour: avecDemandes },
+  { cle: "caisse", nom: "Caisse et banque", roles: BUREAU, pour: avecDemandes },
+  { cle: "avances", nom: "Avances au personnel", roles: BUREAU, pour: avecDemandes },
+  { cle: "visiteurs", nom: "Visiteurs", roles: [...GESTION, "gardien"], pour: grandeEntreprise },
+  { cle: "clients", nom: "Clients", roles: VENTE },
   { cle: "articles", nom: "Stock et articles", roles: GESTION },
-  { cle: "comptes", nom: "Comptabilité", roles: GESTION },
+  { cle: "comptes", nom: "Comptabilité", roles: BUREAU },
   { cle: "personnel", nom: "Personnel", roles: ["proprietaire"] },
   { cle: "parametres", nom: "Paramètres", roles: TOUS },
 ];

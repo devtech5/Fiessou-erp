@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { billetsPour, formaterF, MOYENS, totalLignes, type Corps, type Ligne, type Moyen } from "@fiessou/noyau";
+import { billetsPour, formaterF, MOYENS, MOYENS_COMPTOIR, totalLignes, type Corps, type Ligne } from "@fiessou/noyau";
 
 import { noter } from "../magasin.ts";
 import { Erreur, useAction, type PropsEcran } from "../outils.tsx";
@@ -74,7 +74,7 @@ export function Encaisser({
         <ChoixClient clients={etat.clients} occupe={enCours} choisir={(client) => void payer({ genre: "credit" }, dejaServi, client)} />
       ) : (
         <div className="choix">
-          {(Object.keys(MOYENS) as Moyen[]).map((m) => (
+          {MOYENS_COMPTOIR.map((m) => (
             <button
               key={m}
               className={m === "especes" ? "plein" : ""}
