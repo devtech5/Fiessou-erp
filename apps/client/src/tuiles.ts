@@ -3,11 +3,15 @@ import type { Module } from "@fiessou/noyau";
 /** Deux rangées sur ordinateur, quatre sur téléphone. */
 export const TUILES = 8;
 
-/** Avant tout choix, ce que chaque métier ouvre d'ordinaire, du plus attendu au moins attendu. */
+/** Le module mis en avant : sa tuile est plus grande et dit ce qui se passe. */
+export const VEDETTE = "personnel";
+
+/** Avant tout choix : le métier d'abord, puis les huit modules mis en avant, puis ce que chacun ouvre d'ordinaire. */
 const DEPART = [
-  "courses", "livraisons", "locations", "chauffeurs", "salle", "cuisine", "mobile", "lots",
-  "factures", "vendre", "caisse", "demandes", "clients", "personnel", "projets", "messagerie",
-  "visiteurs", "taches", "planning", "presences", "conges", "articles", "comptes", "paie", "contacts",
+  "courses", "livraisons", "locations", "chauffeurs", "salle", "cuisine", "mobile",
+  "personnel", "affaires", "ventes", "factures", "comptes", "articles", "achats", "vendre",
+  "clients", "lots", "caisse", "demandes", "projets", "messagerie",
+  "visiteurs", "taches", "planning", "presences", "conges", "paie", "contacts",
 ];
 
 /** Les tuiles de cette personne, dans son ordre. Un module qu'elle n'a plus disparaît de lui-même. */

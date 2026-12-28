@@ -136,7 +136,7 @@ const VOISINS: [cle: string, nom: string][] = [
   ["taches", "Tâches"],
   ["planning", "Planning"],
   ["clients", "Clients"],
-  ["articles", "Stock"],
+  ["articles", "Inventaire"],
   ["comptes", "Comptes"],
 ];
 

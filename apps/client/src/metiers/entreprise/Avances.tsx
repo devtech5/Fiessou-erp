@@ -118,7 +118,7 @@ function Donner({ bureau, entreprise, fermer }: { bureau: Bureau; entreprise: En
     <>
       <h1>Accorder une avance</h1>
       {equipe.length === 0 ? (
-        <p>Ajoutez d’abord votre personnel, dans Personnel.</p>
+        <p>Ajoutez d’abord votre personnel, dans Employés.</p>
       ) : (
         <>
           <ChoixCollegue titre="Bénéficiaire" equipe={equipe} choisi={qui} choisir={definirQui} />

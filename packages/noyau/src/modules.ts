@@ -174,8 +174,17 @@ export const MODULES: readonly Module[] = [
     roles: VENTE,
   },
   {
+    cle: "ventes",
+    nom: "Ventes",
+    definition: "Vos devis, de la proposition à l’accord du client. Un devis accepté devient une facture.",
+    groupe: "Commerce",
+    roles: VENTE,
+    // Seul, on garde devis et factures sur un même écran.
+    pour: (e) => e.taille !== "solo" && avecFactures(e),
+  },
+  {
     cle: "factures",
-    nom: "Devis et factures",
+    nom: "Facturation",
     definition: "Le devis propose un prix, la facture le réclame. Un avoir annule une facture émise.",
     groupe: "Commerce",
     roles: VENTE,
@@ -190,7 +199,7 @@ export const MODULES: readonly Module[] = [
   },
   {
     cle: "articles",
-    nom: "Stock",
+    nom: "Inventaire",
     definition: "Vos articles et leurs quantités. L’inventaire consiste à compter ce que vous avez vraiment.",
     groupe: "Commerce",
     roles: GESTION,
@@ -253,8 +262,8 @@ export const MODULES: readonly Module[] = [
   },
   {
     cle: "affaires",
-    nom: "Affaires",
-    definition: "Chaque vente en cours de négociation, de la découverte à la signature.",
+    nom: "CRM",
+    definition: "Le suivi de la relation client : chaque affaire, de la découverte à la signature, et chaque échange.",
     groupe: "Commerce",
     roles: VENTE,
     pour: des("communication"),
@@ -452,7 +461,7 @@ export const MODULES: readonly Module[] = [
   },
   {
     cle: "personnel",
-    nom: "Personnel",
+    nom: "Employés",
     definition: "La fiche de chaque collaborateur : poste, service, accès et salaire.",
     groupe: "Ressources humaines",
     roles: ["proprietaire"],

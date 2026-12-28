@@ -28,7 +28,7 @@ const JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dim
 const DIRECTION = ["proprietaire", "gerant"];
 
 const contratDe = (paie: Paie | null, id: string) => paie?.contrats.find((c) => c.personne.id === id) ?? null;
-const etatDe = (rh: Rh, paie: Paie | null, id: string, jour: string) =>
+export const etatDe = (rh: Rh, paie: Paie | null, id: string, jour: string) =>
   etatDuJour(
     rh,
     id,

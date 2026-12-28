@@ -21,7 +21,7 @@ export function Articles({ etat }: PropsEcran) {
   if (rayon) return <Fiche key={rayon.cle} rayon={rayon} fermer={fermer} />;
   return (
     <>
-      <Tete titre="Stock" sous="Articles, prix et quantités">
+      <Tete titre="Inventaire" sous="Articles, prix et quantités">
         <button className="bouton" onClick={() => definirChoix("nouveau")}>
           Nouvel article
         </button>

@@ -71,6 +71,7 @@ export const DESSINS: Record<string, Trait> = {
   chauffeurs: "volant",
   tarifs: "etiquette",
   vendre: "panier",
+  ventes: "etiquette",
   factures: "facture",
   clients: "clients",
   articles: "colis",

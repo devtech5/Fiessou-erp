@@ -6,6 +6,7 @@ import {
   jourDe,
   jourLong,
   MENTION_FACTURE,
+  modulesPour,
   nomComplet,
   nouvelId,
   resteALivrer,
@@ -44,16 +45,73 @@ const EtatPiece = ({ p }: { p: Piece }) => {
   );
 };
 
+const totalDe = (pieces: Piece[]) => pieces.reduce((s, p) => s + p.total, 0);
+const chercherPieces = (pieces: Piece[], recherche: string) => {
+  const cherche = sansAccent(recherche.trim());
+  return pieces.filter((p) => sansAccent([p.numero, p.client.nom, p.objet].join(" ")).includes(cherche));
+};
+const TableauPieces = ({ pieces }: { pieces: Piece[] }) => (
+  <Tableau
+    lignes={pieces.slice(0, 100)}
+    cle={(p) => p.id}
+    aller={(p) => `#piece-${p.id}`}
+    colonnes={[
+      { titre: "Client", rendu: (p) => p.client.nom },
+      { titre: "Numéro", rendu: (p) => p.numero ?? "Sans numéro", genre: "court" },
+      { titre: "Objet", rendu: (p) => p.objet },
+      { titre: "Date", rendu: (p) => date(p.le), genre: "court" },
+      { titre: "Montant", rendu: (p) => formaterF(p.total), genre: "montant" },
+      { titre: "État", rendu: (p) => <EtatPiece p={p} />, genre: "etat" },
+    ]}
+  />
+);
+
+/** Les devis, avant qu'ils ne deviennent des factures. */
+export function Ventes({ etat, argument }: PropsEcran) {
+  const [recherche, definirRecherche] = useState("");
+  if (!modulesPour(etat.entreprise!).some((m) => m.cle === "ventes")) return <PasOuvert />;
+  if (argument === "nouveau") return <Nouvelle etat={etat} genre="devis" />;
+  const devis = etat.pieces.filter((p) => p.genre === "devis");
+  const attente = devis.filter((p) => p.statut === "attente");
+  const acceptes = devis.filter((p) => p.statut === "accepte");
+  const mois = aujourdhui().slice(0, 7);
+  const factures = devis.filter((p) => p.statut === "facture" && jourDe(p.le).startsWith(mois));
+  const trouves = chercherPieces(devis, recherche);
+  return (
+    <>
+      <Tete titre="Ventes" sous="Du devis à l’accord du client">
+        <a className="bouton" href="#ventes-nouveau">
+          Nouveau devis
+        </a>
+      </Tete>
+      <Indicateurs
+        liste={[
+          { nom: "En attente de réponse", valeur: attente.length, detail: formaterF(totalDe(attente)), ton: attente.length > 0 && "alerte" },
+          { nom: "Acceptés, à facturer", valeur: acceptes.length, detail: formaterF(totalDe(acceptes)), ton: "bien" },
+          { nom: "Devis du mois facturés", valeur: factures.length, detail: formaterF(totalDe(factures)) },
+        ]}
+      />
+      {devis.length > 6 && <ChercherDans titre="Numéro, client ou objet" valeur={recherche} changer={definirRecherche} />}
+      {trouves.length === 0 ? (
+        <p className="doux">{recherche.trim() ? "Aucun devis ne correspond." : "Aucun devis."}</p>
+      ) : (
+        <TableauPieces pieces={trouves} />
+      )}
+    </>
+  );
+}
+
 export function Factures({ etat, argument }: PropsEcran) {
-  const [genre, definirGenre] = useState<Piece["genre"]>(argument === "devis" ? "devis" : "facture");
+  const separes = modulesPour(etat.entreprise!).some((m) => m.cle === "ventes");
+  const [onglet, definirGenre] = useState<Piece["genre"]>(argument === "devis" ? "devis" : "facture");
+  const genre = separes ? "facture" : onglet;
   const [recherche, definirRecherche] = useState("");
   const { entreprise: e, pieces } = etat;
   if (!e) return <PasOuvert />;
   if (argument === "nouveau") return <Nouvelle etat={etat} genre="devis" />;
   if (argument === "nouvelle") return <Nouvelle etat={etat} genre="facture" />;
   const siennes = pieces.filter((p) => p.genre === genre);
-  const cherche = sansAccent(recherche.trim());
-  const trouvees = siennes.filter((p) => sansAccent([p.numero, p.client.nom, p.objet].join(" ")).includes(cherche));
+  const trouvees = chercherPieces(siennes, recherche);
   const dues = pieces.filter((p) => p.reste > 0);
   const tardives = pieces.filter(enRetard);
   const devis = pieces.filter((p) => p.genre === "devis" && (p.statut === "attente" || p.statut === "accepte"));
@@ -61,10 +119,12 @@ export function Factures({ etat, argument }: PropsEcran) {
   const recus = pieces.flatMap((p) => (p.statut === "annulee" ? [] : p.reglements)).filter((r) => jourDe(r.le).startsWith(mois));
   return (
     <>
-      <Tete titre="Devis et factures" sous="Du devis à l’encaissement, sur un seul écran">
-        <a className="bouton creux" href="#factures-nouveau">
-          Nouveau devis
-        </a>
+      <Tete titre="Facturation" sous={separes ? "De la facture à l’encaissement" : "Du devis à l’encaissement, sur un seul écran"}>
+        {!separes && (
+          <a className="bouton creux" href="#factures-nouveau">
+            Nouveau devis
+          </a>
+        )}
         <a className="bouton" href="#factures-nouvelle">
           Nouvelle facture
         </a>
@@ -78,7 +138,7 @@ export function Factures({ etat, argument }: PropsEcran) {
             detail: tardives.length > 0 ? `${tardives.length} à relancer` : "Aucun retard",
             ton: tardives.length > 0 && "danger",
           },
-          { nom: "Devis en cours", valeur: devis.length, detail: formaterF(devis.reduce((s, p) => s + p.total, 0)), ton: "alerte" },
+          { nom: "Devis en cours", valeur: devis.length, detail: formaterF(totalDe(devis)), ton: "alerte" },
           {
             nom: "Encaissé ce mois",
             valeur: formaterF(recus.reduce((s, r) => s + r.montant, 0)),
@@ -87,35 +147,36 @@ export function Factures({ etat, argument }: PropsEcran) {
           },
         ]}
       />
-      <div className="entre">
-        <div className="onglets" role="group" aria-label="Type de pièce">
-          <button aria-pressed={genre === "facture"} onClick={() => definirGenre("facture")}>
-            Factures
-          </button>
-          <button aria-pressed={genre === "devis"} onClick={() => definirGenre("devis")}>
-            Devis
-          </button>
+      {(!separes || siennes.length > 6) && (
+        <div className="entre">
+          {!separes && (
+            <div className="onglets" role="group" aria-label="Type de pièce">
+              <button aria-pressed={genre === "facture"} onClick={() => definirGenre("facture")}>
+                Factures
+              </button>
+              <button aria-pressed={genre === "devis"} onClick={() => definirGenre("devis")}>
+                Devis
+              </button>
+            </div>
+          )}
+          {siennes.length > 6 && <ChercherDans titre="Numéro, client ou objet" valeur={recherche} changer={definirRecherche} />}
         </div>
-        {siennes.length > 6 && <ChercherDans titre="Numéro, client ou objet" valeur={recherche} changer={definirRecherche} />}
-      </div>
+      )}
       {trouvees.length === 0 ? (
-        <p className="doux">{cherche ? "Aucune pièce ne correspond." : genre === "devis" ? "Aucun devis." : "Aucune facture."}</p>
+        <p className="doux">{recherche.trim() ? "Aucune pièce ne correspond." : genre === "devis" ? "Aucun devis." : "Aucune facture."}</p>
       ) : (
-        <Tableau
-          lignes={trouvees.slice(0, 100)}
-          cle={(p) => p.id}
-          aller={(p) => `#piece-${p.id}`}
-          colonnes={[
-            { titre: "Client", rendu: (p) => p.client.nom },
-            { titre: "Numéro", rendu: (p) => p.numero ?? "Sans numéro", genre: "court" },
-            { titre: "Objet", rendu: (p) => p.objet },
-            { titre: "Date", rendu: (p) => date(p.le), genre: "court" },
-            { titre: "Montant", rendu: (p) => formaterF(p.total), genre: "montant" },
-            { titre: "État", rendu: (p) => <EtatPiece p={p} />, genre: "etat" },
-          ]}
-        />
+        <TableauPieces pieces={trouvees} />
       )}
     </>
+  );
+}
+
+function Retour({ etat, genre }: { etat: Etat; genre: Piece["genre"] }) {
+  const auxVentes = genre === "devis" && modulesPour(etat.entreprise!).some((m) => m.cle === "ventes");
+  return (
+    <a className="retour" href={auxVentes ? "#ventes" : genre === "devis" ? "#factures-devis" : "#factures"}>
+      {genre === "devis" ? "Retour aux devis" : "Retour aux factures"}
+    </a>
   );
 }
 
@@ -310,7 +371,7 @@ function Nouvelle({ etat, genre }: { etat: Etat; genre: Piece["genre"] }) {
       <button className="bouton large" disabled={enCours}>
         {genre === "devis" ? "Émettre le devis" : "Émettre la facture"}
       </button>
-      <a className="retour" href="#factures">Retour aux devis et factures</a>
+      <Retour etat={etat} genre={genre} />
     </form>
   );
 }
@@ -354,7 +415,7 @@ export function PieceSeule({ etat, argument }: PropsEcran) {
     definirPapier(lequel);
     definirDemandes((n) => n + 1);
   };
-  const retour = <a className="retour" href="#factures">Retour aux devis et factures</a>;
+  const retour = <Retour etat={etat} genre={p?.genre ?? "facture"} />;
   if (!p || !e)
     return (
       <>

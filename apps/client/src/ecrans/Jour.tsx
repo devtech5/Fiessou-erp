@@ -187,7 +187,7 @@ export function Depense() {
           </label>
         ))}
       </fieldset>
-      <p className="doux">Pour un salaire, passez par la fiche de la personne, dans Personnel.</p>
+      <p className="doux">Pour un salaire, passez par la fiche de la personne, dans Employés.</p>
       <h2>Mode de règlement</h2>
       <Erreur texte={erreur} />
       <Moyens occupe={enCours} />
