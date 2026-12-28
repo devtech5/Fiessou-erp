@@ -14,6 +14,8 @@
   --ciel: #0e5e6b; --sur-ciel: #fff; --nuit: #0b4752; --or: #f7b775; --accent: #f28c28; --sur-accent: #10272d; --orange: #f28c28;
   --teinte: light-dark(#e6f3f4, #14303a); --action: light-dark(#0e5e6b, #7fd3de); --plein: #0e5e6b; --sur-plein: #fff;
   --ombre: 0 1px 2px light-dark(rgb(15 34 54 / .05), rgb(0 0 0 / .3)), 0 6px 20px light-dark(rgb(15 34 54 / .05), rgb(0 0 0 / .25));
+  /* Les tons sombres des icônes pleines, qui doivent se lire sur les deux fonds. */
+  --fonce: light-dark(#26324a, #8fa3c0); --fonce-violet: light-dark(#4c2491, #9a74e0);
   --ressort: cubic-bezier(.25, 1.35, .45, 1);
   /* La barre du bas, sur téléphone. */
   --quai: 0px;
@@ -297,9 +299,35 @@ input[type="color"] { width: 46px; min-height: 46px; padding: 4px; }
 .lignes .doux { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .lignes .presse .doux { color: var(--alerte); font-weight: 500; }
 .lignes a > .icone { flex: none; width: 15px; height: 15px; color: var(--doux); }
-.raccourcis { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-top: 12px; }
-.raccourcis a { display: grid; justify-items: center; align-content: start; gap: 7px; padding: 8px 2px; border-radius: 12px; color: var(--doux); font-size: 12.5px; line-height: 1.25; text-align: center; text-decoration: none; }
-.raccourcis a > span:first-child { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; background: var(--teinte); color: var(--action); }
+/* L'accueil : une bande de chiffres, puis une grande tuile par module, sur un fond à peine teinté par le client. */
+body:has(.tuiles) { background: light-dark(color-mix(in srgb, var(--ciel) 9%, #fbfbfe), var(--page)); }
+.bande { display: grid; grid-template-columns: 1fr 1fr; border-radius: 18px; background: var(--carte); box-shadow: var(--ombre); }
+.bande > * { padding: 12px 16px; color: inherit; text-decoration: none; display: grid; gap: 2px; align-content: start; }
+.bande > :first-child { grid-column: 1 / -1; border-bottom: 1px solid var(--trait); }
+.bande > :nth-child(3) { border-left: 1px solid var(--trait); }
+.bande span { color: var(--doux); font-size: 13px; }
+.bande b { font-size: 18px; line-height: 1.35; letter-spacing: -.02em; }
+.bande b span { color: inherit; font-size: inherit; }
+.bande > :first-child b { font-size: 24px; }
+.bande b.presse { color: var(--alerte); }
+.bande small { font-size: 13px; font-weight: 600; color: var(--action); }
+.bande div small { color: var(--doux); font-weight: 400; }
+.tuiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tuiles a { position: relative; min-height: 136px; padding: 16px 8px 14px; border-radius: 20px; background: var(--carte); box-shadow: var(--ombre); display: grid; justify-items: center; align-content: center; gap: 11px; color: inherit; text-decoration: none; font-size: 15px; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; text-align: center; overflow-wrap: anywhere; hyphens: auto; }
+.tuiles svg { width: 58px; height: 58px; }
+.tuiles i { position: absolute; right: 11px; top: 11px; min-width: 24px; padding: 0 7px; border-radius: 12px; background: #c0392b; color: #fff; font: 700 13px/24px Inter, sans-serif; }
+.pied-tuiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.pied-tuiles .bouton { flex: 1 1 100%; }
+.pied-tuiles.colle .bouton { flex: 1 1 0; }
+.puces { display: flex; gap: 8px; margin-inline: -16px; padding: 3px 16px; overflow-x: auto; scrollbar-width: none; }
+.puces a { flex: none; min-height: 44px; padding: 0 16px; border-radius: 22px; background: var(--carte); color: var(--doux); font-size: 14px; font-weight: 600; text-decoration: none; display: flex; align-items: center; }
+.puces [aria-current] { background: var(--plein); color: var(--sur-plein); }
+.choix-tuiles { display: grid; gap: 10px; }
+.choix-tuiles legend { font-weight: 600; margin-bottom: 10px; }
+.choix-tuiles label { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px; border-radius: 14px; background: var(--carte); border: 1px solid var(--trait); font-weight: 600; cursor: pointer; }
+.choix-tuiles label:has(:checked) { border-color: var(--action); background: var(--teinte); }
+.choix-tuiles label:has(:disabled) { opacity: .55; cursor: not-allowed; }
+.choix-tuiles svg { flex: none; width: 34px; height: 34px; }
 .duo { display: grid; grid-template-columns: 1fr 1fr; }
 .duo > a { color: inherit; text-decoration: none; display: grid; gap: 4px; align-content: start; }
 .duo > * + * { border-left: 1px solid var(--trait); padding-left: 18px; }
@@ -435,8 +463,8 @@ input[type="color"] { width: 46px; min-height: 46px; padding: 4px; }
 
 /* Les mouvements disent ce qui vient de se passer. Aucun ne joue si le téléphone en demande moins. */
 @media (prefers-reduced-motion: no-preference) {
-  :is(.bouton, .choix button, .quai :is(a, button), .raccourcis a, .pave button, .articles button, .a-choisir button, .moyens button, .doigt > span) { transition: transform .16s var(--ressort); }
-  :is(.bouton, .choix button, .quai :is(a, button), .raccourcis a, .pave button, .articles button, .a-choisir button, .moyens button):active:not(:disabled) { transform: scale(.96); }
+  :is(.bouton, .choix button, .quai :is(a, button), .tuiles a, .pave button, .articles button, .a-choisir button, .moyens button, .doigt > span) { transition: transform .16s var(--ressort); }
+  :is(.bouton, .choix button, .quai :is(a, button), .tuiles a, .pave button, .articles button, .a-choisir button, .moyens button):active:not(:disabled) { transform: scale(.96); }
   .doigt:active > span { transform: scale(.93); }
   .doigt.attend:not(.reconnu) > span::after { animation: battre .8s linear infinite; }
   .compte b, .encaisser .nombre { animation: poser .3s var(--ressort); }
@@ -482,6 +510,18 @@ input[type="color"] { width: 46px; min-height: 46px; padding: 4px; }
   .etroite [aria-current] { background: var(--carte); color: var(--action); font-weight: 600; }
   .colonnes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .colonnes > :last-child:nth-child(3) { grid-column: 1 / -1; }
+  .bande { grid-template-columns: 1.25fr 1fr 1fr; }
+  .bande > * { padding: 16px 22px; }
+  .bande > :first-child { grid-column: auto; border-bottom: 0; }
+  .bande > * + * { border-left: 1px solid var(--trait); }
+  .bande b, .bande > :first-child b { font-size: 22px; }
+  .tuiles { grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .tuiles a { min-height: 172px; padding: 22px 12px 18px; gap: 16px; border-radius: 22px; font-size: 16px; }
+  .tuiles svg { width: 74px; height: 74px; }
+  .tuiles i { right: 16px; top: 16px; }
+  .pied-tuiles .bouton { flex: none; }
+  .puces { margin-inline: 0; padding-inline: 0; }
+  .choix-tuiles { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
   .indicateurs { grid-template-columns: repeat(auto-fit, minmax(146px, 1fr)); gap: 12px; }
   .indicateurs > * { padding: 14px 16px; }
   .indicateurs > :last-child:nth-child(odd) { grid-column: auto; }
@@ -512,11 +552,11 @@ input[type="color"] { width: 46px; min-height: 46px; padding: 4px; }
   .avec-cote > main { padding-inline: 32px; }
   .colonnes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .colonnes > :last-child:nth-child(3) { grid-column: auto; }
+  .colonnes.egales { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+  .tuiles { gap: 22px; }
   .avec-cote > main > .somme.carte:not(:has(.total)) { grid-template-columns: 1fr 1fr; column-gap: 56px; }
   .cote-a-cote:has(> :nth-child(2)) { grid-template-columns: 3fr 2fr; }
   .cote-a-cote.egales { grid-template-columns: 1fr 1fr; }
-  /* Dans une colonne déjà étroite, les cartes restent l'une sous l'autre. */
-  .colonne .cote-a-cote:has(> :nth-child(2)) { grid-template-columns: minmax(0, 1fr); }
   .vente { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 20px; align-items: start; }
   .vente > .ticket { position: sticky; top: 76px; }
 }

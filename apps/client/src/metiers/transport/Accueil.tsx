@@ -16,11 +16,10 @@ import {
   type Fiche,
 } from "@fiessou/noyau";
 
-import { Raccourcis } from "../../ecrans/Essentiel.tsx";
 import { Indicateurs } from "../../ecrans/Page.tsx";
-import { Icone } from "../../icones.tsx";
+import { Bande, Tuiles } from "../../ecrans/Tuiles.tsx";
 import type { PropsEcran } from "../../outils.tsx";
-import { AccueilEmploye, Bonjour, Modules } from "../entreprise/Accueil.tsx";
+import { AccueilEmploye, Bonjour } from "../entreprise/Accueil.tsx";
 import { aujourdhui, peutDecider, Periode, pluriel } from "../entreprise/commun.tsx";
 import { acteur, adresseDe, Encaisser, EtatFiche, Gestes } from "../entreprise/Registre.tsx";
 import { LigneTrajet, ListeTrajets, moment, monChauffeur, parHeure, texte } from "./commun.tsx";
@@ -34,9 +33,7 @@ export function AccueilTransport({ etat, vue }: PropsEcran) {
   const aAffecter = ouverts.filter((f) => !f.valeurs.chauffeur);
   const roulent = ouverts.filter(enChemin);
   const suite = ouverts.filter((f) => !enChemin(f) && f.valeurs.chauffeur && texte(f.valeurs.date) <= jour);
-  const dus = etat.fiches.filter((f) => statutDe(f)?.clos === "bien" && aEncaisser(f) > 0);
-  const louees = etat.fiches.filter((f) => f.registre === "locations" && f.statut === "en_cours");
-  const enRetard = louees.filter((f) => `${f.valeurs.fin}` < jour);
+  const du = etat.fiches.filter((f) => statutDe(f)?.clos === "bien").reduce((s, f) => s + Math.max(0, aEncaisser(f)), 0);
   const bons = etat.bureau?.demandes.filter((d) => peutDecider(e, d)).length ?? 0;
   const chauffeurs = etat.fiches.some((f) => f.registre === "chauffeurs");
   return (
@@ -53,43 +50,23 @@ export function AccueilTransport({ etat, vue }: PropsEcran) {
           <a href="#demandes">{pluriel(bons, "bon")} de caisse à approuver</a>
         </p>
       )}
-      <div className="cote-a-cote">
-        <section className="caisse">
-          <span>
-            <Icone nom="banque" />
-            {e.role === "vendeur" ? "Recette de ma caisse" : "Recette du jour"}
-          </span>
-          <b>{formaterF(bilan(etat.jour.ecritures).encaisse)}</b>
-          <a href="#bilan">Bilan du mois</a>
-          <Raccourcis
-            nom="Accès rapide"
-            liste={[
-              { nom: "Course", adresse: "courses-nouveau.courses", dessin: "voiture" },
-              { nom: "Livraison", adresse: "livraisons-nouveau.livraisons", dessin: "colis" },
-              { nom: "Location", adresse: "locations-nouveau.locations", dessin: "cle" },
-            ]}
-          />
-        </section>
-        <Indicateurs
-          liste={[
-            { nom: "À affecter", valeur: aAffecter.length, adresse: "#courses", ton: aAffecter.length > 0 && "alerte" },
-            { nom: "En chemin", valeur: roulent.length, adresse: "#chauffeurs" },
-            {
-              nom: "Véhicules loués",
-              valeur: louees.length,
-              detail: enRetard.length > 0 && `${enRetard.length} en retard`,
-              adresse: "#locations",
-              ton: enRetard.length > 0 && "danger",
-            },
-            { nom: "À encaisser", valeur: formaterF(dus.reduce((s, f) => s + aEncaisser(f), 0)), adresse: "#courses" },
-          ]}
-        />
-      </div>
+      <Bande
+        liste={[
+          {
+            nom: e.role === "vendeur" ? "Recette de ma caisse" : "Recette du jour",
+            valeur: formaterF(bilan(etat.jour.ecritures).encaisse),
+            detail: du > 0 ? `${formaterF(du)} à encaisser` : "Bilan du mois",
+            adresse: "bilan",
+          },
+          { nom: "À affecter", valeur: aAffecter.length, detail: "Choisir un chauffeur", adresse: "courses", presse: aAffecter.length > 0 },
+          { nom: "En chemin", valeur: roulent.length, detail: "Voir les chauffeurs", adresse: "chauffeurs" },
+        ]}
+      />
+      <Tuiles etat={etat} vue={vue} />
       <Section titre="À affecter" fiches={aAffecter} etat={etat} />
       <Section titre="En chemin" fiches={roulent} etat={etat} />
       <Section titre="Suite de la journée" fiches={suite} etat={etat} />
       {ouverts.length === 0 && <p className="doux">Aucun trajet prévu aujourd’hui.</p>}
-      <Modules etat={etat} vue={vue} />
     </>
   );
 }
@@ -165,7 +142,7 @@ export function AccueilChauffeur({ etat, vue }: PropsEcran) {
           Demander un bon de caisse
         </a>
       )}
-      <Modules etat={etat} vue={vue} />
+      <Tuiles etat={etat} vue={vue} />
     </>
   );
 }

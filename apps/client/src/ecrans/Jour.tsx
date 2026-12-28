@@ -1,66 +1,36 @@
 import { useEffect, useState } from "react";
 
-import { bilan, formaterF, modulesPour, type Ecriture, type Moyen } from "@fiessou/noyau";
+import { bilan, formaterF, modulesPour, type Ecriture, type Etat, type Moyen } from "@fiessou/noyau";
 
-import { DESSINS, Icone } from "../icones.tsx";
 import { lireJournal, noter } from "../magasin.ts";
 import { Montant } from "../mouvement.tsx";
 import { entier, Erreur, heure, useAction, type PropsEcran } from "../outils.tsx";
-import { Bonjour, resumesEntreprise } from "../metiers/entreprise/Accueil.tsx";
-import { resumesMobile } from "../metiers/mobile/resumes.ts";
-import { resumesRestaurant } from "../metiers/restaurant/resumes.ts";
+import { Bonjour } from "../metiers/entreprise/Accueil.tsx";
+import { totalUv, transactionsFaites } from "../metiers/mobile/resumes.ts";
+import { bonsAPreparer, reservationsDuJour } from "../metiers/restaurant/resumes.ts";
 import { Moyens } from "./Clients.tsx";
-import { ASuivre, Habitudes, nombreux, Raccourcis } from "./Essentiel.tsx";
-import { EnCeMoment } from "./Modules.tsx";
+import { nombreux } from "./Essentiel.tsx";
 import { TitreCarte } from "./Page.tsx";
+import { Bande, chiffreASuivre, Tuiles, type Chiffre } from "./Tuiles.tsx";
 
-/** L'accueil : la caisse du jour, la semaine, puis les modules, chacun avec son chiffre utile. */
+/** L'accueil d'un commerce : la caisse du jour, ce qui attend, les modules, puis les ventes. */
 export function Jour({ etat, vue }: PropsEcran) {
   const { ecritures } = etat.jour;
-  const { encaisse, depense, aCredit, parMoyen } = bilan(ecritures);
   const e = etat.entreprise!;
-  const { role } = e;
-  const vendeur = role === "vendeur";
-  const resume = resumes({ etat, vue });
-  const siens = modulesPour(e);
-  const [premier, ...modules] = siens;
-  const grand = nombreux(e);
-  const raccourcis = [
-    { nom: premier!.cle === "vendre" ? "Vente" : premier!.nom, adresse: premier!.cle, dessin: DESSINS[premier!.cle] ?? ("panier" as const) },
-    ...(vendeur ? [] : [{ nom: "Dépense", adresse: "depense", dessin: "billet" as const }]),
-    ...["vendre", "salle", "factures", "clients", "articles"].flatMap((cle) => {
-      const m = siens.find((x) => x.cle === cle && x !== premier);
-      return m ? [{ nom: cle === "factures" ? "Factures" : cle === "vendre" ? "Vente" : m.nom, adresse: cle, dessin: DESSINS[cle]! }] : [];
-    }),
-  ].slice(0, 4);
+  const vendeur = e.role === "vendeur";
   return (
     <>
       <Bonjour etat={etat} vue={vue} />
-      <div className="colonnes">
-        <div className="colonne">
-          <section className="caisse">
-            <span>
-              <Icone nom="banque" />
-              {vendeur ? "Recette de ma caisse" : "Recette du jour"}
-            </span>
-            <b>
-              <Montant valeur={encaisse} cle={`recette ${e.id} ${role}`} />
-            </b>
-            <p className="doux">
-              {[...parMoyen.map((m) => [m.nom, m.montant] as const), ...(aCredit > 0 ? [["À crédit", aCredit] as const] : [])].map(([nom, montant], i) => (
-                <span key={nom}>
-                  {i > 0 && " · "}
-                  {nom} <strong>{formaterF(montant)}</strong>
-                </span>
-              ))}
-            </p>
-            {depense > 0 && <p className="doux">Dépenses : {formaterF(depense)}</p>}
-            <Raccourcis nom="Accès rapide" liste={raccourcis} />
-          </section>
-          {!vendeur && <Semaine etat={etat} />}
-          {grand && <Habitudes etat={etat} compteId={vue.compte!.id} />}
-        </div>
-        {grand ? <ASuivre etat={etat} /> : <EnCeMoment modules={modules} resume={etat.mobile ? { ...resume, [premier!.cle]: resume.mobile! } : resume} />}
+      <Bande liste={chiffres(etat)} />
+      <Tuiles etat={etat} vue={vue}>
+        {!vendeur && (
+          <a className="bouton creux" href="#depense">
+            Nouvelle dépense
+          </a>
+        )}
+      </Tuiles>
+      <div className="colonnes egales">
+        {!vendeur && <Semaine etat={etat} />}
         <section className="colonne">
           <h2>Aujourd’hui</h2>
           {ecritures.length === 0 ? (
@@ -139,25 +109,46 @@ function Semaine({ etat }: Pick<PropsEcran, "etat">) {
   );
 }
 
-const pluriel = (n: number, nom: string) => `${n} ${nom}${n > 1 ? "s" : ""}`;
-
-function resumes({ etat, vue }: PropsEcran): Record<string, string> {
-  const du = etat.clients.reduce((s, c) => s + c.du, 0);
+/** La recette d'abord, puis ce qui compte le plus dans ce commerce. */
+function chiffres(etat: Etat): Chiffre[] {
+  const { entreprise: e, restaurant, mobile } = etat;
+  const { encaisse, depense, aCredit, parMoyen } = bilan(etat.jour.ecritures);
+  const siens = new Set(modulesPour(e!).map((m) => m.cle));
+  const moyens = [...parMoyen.map((m) => `${m.nom} ${formaterF(m.montant)}`), ...(aCredit > 0 ? [`À crédit ${formaterF(aCredit)}`] : [])];
+  const bons = restaurant ? bonsAPreparer(restaurant) : 0;
+  const debiteurs = etat.clients.filter((c) => c.du > 0);
   const finis = etat.articles.filter((a) => a.suivi && a.stock <= 0).length;
-  const equipe = vue.compte!.personnel.filter((p) => p.affectations.some((a) => a.entrepriseId === etat.entreprise!.id)).length;
-  const articles = new Set(etat.articles.map((a) => a.modeleId ?? a.id)).size;
-  return {
-    // Les métiers donnent leurs propres chiffres.
-    ...resumesEntreprise(etat),
-    ...(etat.mobile ? resumesMobile(etat.mobile) : {}),
-    ...(etat.restaurant ? resumesRestaurant(etat.restaurant) : {}),
-    clients:
-      du > 0 ? `Créances : ${formaterF(du)}` : etat.clients.length > 0 ? pluriel(etat.clients.length, "client") : "Fiches et créances",
-    articles: articles === 0 ? "Ajoutez vos articles" : finis > 0 ? `${pluriel(finis, "stock")} à zéro` : pluriel(articles, "article"),
-    comptes: "Recettes, dépenses et solde",
-    personnel: equipe > 0 ? pluriel(equipe, "personne") : "Fiches, accès, salaires",
-    parametres: etat.attente > 0 ? `${etat.attente} à envoyer` : "Tout est à jour",
-  };
+  const suite: (Chiffre | false | null | undefined)[] = [
+    restaurant && siens.has("cuisine") && { nom: "À préparer", valeur: bons, detail: "Voir la cuisine", adresse: "cuisine", presse: bons > 0 },
+    restaurant &&
+      siens.has("reservations") && { nom: "Réservations", valeur: reservationsDuJour(restaurant), detail: "Aujourd’hui", adresse: "reservations" },
+    mobile && siens.has("mobile") && { nom: "Transactions", valeur: transactionsFaites(mobile), detail: "Aujourd’hui", adresse: "mobile" },
+    mobile &&
+      siens.has("reseaux") && {
+        nom: "Réseaux, en UV",
+        valeur: mobile.ouvert ? formaterF(totalUv(mobile)) : "À saisir",
+        detail: mobile.ouvert ? "Voir les soldes" : "Donner les soldes d’ouverture",
+        adresse: "reseaux",
+      },
+    nombreux(e!) && chiffreASuivre(etat),
+    siens.has("clients") && {
+      nom: "Créances",
+      valeur: formaterF(debiteurs.reduce((s, c) => s + c.du, 0)),
+      detail: debiteurs.length === 0 ? "Aucun client ne doit" : `${debiteurs.length} client${debiteurs.length > 1 ? "s" : ""}`,
+      adresse: "clients",
+    },
+    siens.has("articles") && { nom: "Stocks à zéro", valeur: finis, detail: "Voir le stock", adresse: "articles", presse: finis > 0 },
+    { nom: "Ventes", valeur: etat.jour.ecritures.filter((x) => x.genre !== "depense").length, detail: "Aujourd’hui" },
+  ];
+  return [
+    {
+      nom: e!.role === "vendeur" ? "Recette de ma caisse" : "Recette du jour",
+      valeur: <Montant valeur={encaisse} cle={`recette ${e!.id} ${e!.role}`} />,
+      detail: [...moyens, ...(depense > 0 ? [`dépenses ${formaterF(depense)}`] : [])].join(", ") || "Aucune vente pour le moment",
+      adresse: siens.has("comptes") ? "comptes" : undefined,
+    },
+    ...suite.filter((c) => !!c),
+  ];
 }
 
 const MOTIFS = ["Marchandise", "Transport", "Loyer", "Électricité, eau", "Autre"];
