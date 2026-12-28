@@ -113,7 +113,7 @@ export function EnTete({
 function gestePrincipal(e: Entreprise): { nom: string; adresse: string } | null {
   const modules = modulesPour(e);
   if (accueilPour(e) === null) {
-    const m = modules.find((x) => x.cle === "vendre" && !modules.some((y) => y.cle === "mobile")) ?? modules[0]!;
+    const m = modules.find((x) => x.cle === "vendre" && e.metier !== "mobile") ?? modules[0]!;
     return { nom: m.cle === "vendre" ? "Nouvelle vente" : m.nom, adresse: m.cle };
   }
   if (modules.some((m) => m.cle === "courses") && VENTE.includes(e.role)) return { nom: "Nouvelle course", adresse: "courses-nouveau.courses" };

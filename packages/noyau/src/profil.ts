@@ -50,6 +50,7 @@ export const schemaReglages = z
   .object({
     ...identite,
     depassement: z.enum(DEPASSEMENTS),
+    guichet: z.boolean(),
     telephone: coordonnee(40),
     adresse: coordonnee(160),
     slogan: coordonnee(80),
@@ -67,6 +68,8 @@ export interface Entreprise {
   metier: Metier;
   taille: Taille;
   depassement: Depassement;
+  /** Une boutique qui fait aussi du mobile money. Absent sur un appareil pas encore synchronisé. */
+  guichet?: boolean;
   /** Imprimés sur le ticket. */
   telephone: string | null;
   adresse: string | null;

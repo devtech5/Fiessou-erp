@@ -50,6 +50,13 @@
       "when": 1798450337345,
       "tag": "0006_annuaire",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798453798768,
+      "tag": "0007_guichet",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { METIERS, TAILLES, type Metier, type Taille } from "@fiessou/noyau";
+import { METIERS, peutOuvrirGuichet, TAILLES, type Metier, type Taille } from "@fiessou/noyau";
 
 import { quitter, regler, retirer, synchroMaintenant } from "../magasin.ts";
 import { date, Erreur, heure, useAction, type PropsEcran } from "../outils.tsx";
@@ -81,13 +81,17 @@ export function Activite({ etat }: PropsEcran) {
   const { enCours, erreur, lancer } = useAction();
   const [garde, definirGarde] = useState(false);
   const e = etat.entreprise!;
+  const [metier, definirMetier] = useState(e.metier);
   /** La formule achetée décide de la taille. */
   const sousLicence = !!e.licence && e.licence.jusqua !== null;
   return (
     <>
       <form
         className="pile"
-        onChange={() => definirGarde(false)}
+        onChange={(ev) => {
+          definirGarde(false);
+          definirMetier(String(new FormData(ev.currentTarget).get("metier")) as Metier);
+        }}
         onSubmit={(ev) => {
           ev.preventDefault();
           const f = new FormData(ev.currentTarget);
@@ -100,6 +104,7 @@ export function Activite({ etat }: PropsEcran) {
               metier: texte("metier") as Metier,
               ...(!sousLicence && { taille: texte("taille") as Taille }),
               depassement: f.get("depassement") === "avertir" ? "avertir" : "bloquer",
+              ...(peutOuvrirGuichet(metier) && { guichet: f.has("guichet") }),
             });
             definirGarde(true);
           });
@@ -119,6 +124,17 @@ export function Activite({ etat }: PropsEcran) {
           <input name="adresse" maxLength={160} placeholder="Yopougon, face à la pharmacie" defaultValue={e.adresse ?? ""} />
         </label>
         <Choix titre="Que fait-elle ?" nom="metier" options={Object.entries(METIERS)} choisi={e.metier} />
+        {peutOuvrirGuichet(metier) && (
+          <label className="option">
+            <input type="checkbox" name="guichet" defaultChecked={e.guichet} />
+            <span>
+              Je fais aussi du mobile money
+              <span className="doux bloc">
+                Ajoute Guichet, Réseaux et Point d’activité à cette boutique. Si vous l’enlevez, l’historique est gardé.
+              </span>
+            </span>
+          </label>
+        )}
         {sousLicence ? (
           <p>
             Formule {TAILLES[e.taille].nom}. <a href="#licence">Changer dans Licence</a>

@@ -122,6 +122,7 @@ export function versEntreprise(
   metier: e.metier,
   taille: e.taille,
   depassement: e.depassement,
+  guichet: e.guichet,
   telephone: e.telephone,
   adresse: e.adresse,
   marque: { slogan: e.slogan, couleur: e.couleur, accent: e.accent, logo: e.logo },

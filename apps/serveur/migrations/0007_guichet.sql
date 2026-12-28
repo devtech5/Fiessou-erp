@@ -1,0 +1,1 @@
+ALTER TABLE "entreprise" ADD COLUMN "guichet" boolean DEFAULT false NOT NULL;

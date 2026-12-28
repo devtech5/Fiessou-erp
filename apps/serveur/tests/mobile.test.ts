@@ -50,3 +50,16 @@ it("le serveur applique le plafond, une seule décision, et cache la commission 
   expect(mobile!.soldes).toEqual(bureau!.soldes);
   expect(mobile!.soldes!.find((x) => x.moyen === "wave")!.montant).toBe(153_000);
 });
+
+it("une boutique ouvre le guichet : le réglage arrive chez son vendeur, qui ne peut pas le changer", async () => {
+  const s = await societe(app, { metier: "boutique", taille: "solo" });
+  const vendeur = await s.embaucher("Awa", "vendeur");
+  expect((await vendeur.depot.etat(0)).mobile).toBeNull();
+  expect((await vendeur.appeler(`/entreprises/${s.id}`, { guichet: true }, "PATCH")).status).toBe(403);
+  expect((await s.patron.appeler(`/entreprises/${s.id}`, { guichet: true }, "PATCH")).status).toBe(200);
+  await vendeur.synchro();
+  await vendeur.depot.ajouter("mobile.transaction", transaction(20_000));
+  await vendeur.synchro();
+  await s.synchro();
+  expect((await s.depot.etat(0)).mobile!.transactions).toMatchObject([{ montant: 20_000, statut: "faite" }]);
+});

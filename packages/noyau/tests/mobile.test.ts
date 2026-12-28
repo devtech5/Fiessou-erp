@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { Depot, jourDe, nouvelId, pointMobile, REGLAGES_MOBILE, SANS_MARQUE, schemaOperation, type Corps, type Entreprise } from "../src/index.ts";
+import { Depot, jourDe, modulesPour, nouvelId, pointMobile, REGLAGES_MOBILE, SANS_MARQUE, schemaOperation, type Corps, type Entreprise } from "../src/index.ts";
 import { baseMemoire } from "./aide.ts";
 
 const entreprise = (partie: Partial<Entreprise> = {}): Entreprise => ({
@@ -95,5 +95,22 @@ describe("mobile money", () => {
     const lire = (corps: unknown) => schemaOperation.safeParse({ id: nouvelId(), faiteLe: 1, type: "mobile.transaction", corps }).success;
     expect(lire(transaction({ client: { numero: "0700" } }))).toBe(false);
     expect(lire(transaction({ genre: "facture", client: { numero: "Contrat 12" } }))).toBe(true);
+  });
+
+  it("une boutique ouvre le guichet dans ses réglages, sans perdre l'historique en le fermant", async () => {
+    const siens = (e: Partial<Entreprise>) => modulesPour(entreprise({ metier: "boutique", ...e })).map((m) => m.cle);
+    expect(siens({})).not.toContain("mobile");
+    expect(siens({ guichet: true })).toEqual(expect.arrayContaining(["mobile", "reseaux", "point", "vendre", "articles"]));
+    expect(siens({ guichet: true, role: "vendeur" })).not.toContain("reseaux");
+    expect(siens({ guichet: true, metier: "restaurant" })).not.toContain("mobile");
+
+    const boutique = entreprise({ metier: "boutique", guichet: true });
+    const depot = await Depot.ouvrir(baseMemoire());
+    await depot.definirEntreprise(boutique);
+    await depot.ajouter("mobile.transaction", transaction());
+    await depot.definirEntreprise({ ...boutique, guichet: false });
+    expect((await depot.etat(0)).mobile).toBeNull();
+    await depot.definirEntreprise(boutique);
+    expect((await depot.etat(0)).mobile!.transactions).toHaveLength(1);
   });
 });

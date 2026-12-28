@@ -204,6 +204,8 @@ export const entreprise = pgTable("entreprise", {
   metier: text().$type<Metier>().notNull(),
   taille: text().$type<Taille>().notNull(),
   depassement: text().$type<Depassement>().notNull().default("bloquer"),
+  /** Une boutique qui fait aussi du mobile money. */
+  guichet: boolean().notNull().default(false),
   telephone: text(),
   adresse: text(),
   slogan: text(),
