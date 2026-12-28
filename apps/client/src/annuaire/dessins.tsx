@@ -203,7 +203,7 @@ export function Banniere({ carte, large = false }: { carte: Pick<Carte, "id" | "
         <>
           <path d="M-300 176h990" stroke="#fff" strokeWidth="3" strokeDasharray="26 18" opacity=".8" />
           <ellipse cx="195" cy="166" rx="92" ry="6" fill="#0003" />
-          <svg x="100" y="24" width="190" height="146" viewBox="46 62 66 50">
+          <svg x="100" y="24" width="190" height="146" viewBox="46 62 66 50" overflow="visible">
             <path d={ENSEIGNES[carte.rubrique as Commerce]} fill={nuit ? eclaircir(c, 0.35) : c} />
           </svg>
         </>

@@ -104,10 +104,12 @@ progress.depasse { accent-color: var(--orange); }
 .texte-libre { white-space: pre-line; overflow-wrap: anywhere; }
 .ligne-service { display: grid; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid var(--trait); }
 .deux-colonnes { display: grid; gap: 14px; }
-.horaires li { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; min-height: 60px; }
+.horaires li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; padding-block: 6px; gap: 6px 14px; min-height: 60px; }
 .horaires li + li { border-top: 1px solid var(--trait); }
 .horaires .rang { flex-wrap: nowrap; }
-.horaires input[type="time"] { width: 108px; padding: 0 8px; }
+.horaires .option { flex: 1 0 auto; }
+.horaires .rang { flex: none; }
+.horaires input[type="time"] { width: 116px; padding: 0 8px; }
 @media (min-width: 700px) {
   .deux-colonnes { grid-template-columns: 1fr 1fr; }
   .ligne-service { grid-template-columns: 1fr 1.4fr auto; align-items: end; }

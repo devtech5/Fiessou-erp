@@ -20,6 +20,11 @@ const CONTOUR: [number, number][] = [
   [-8, 10.15], [-7.85, 8.5], [-8.2, 8.4], [-8.4, 7.55], [-8.3, 6.9], [-8.55, 6.5], [-7.9, 6.2], [-7.4, 5.7],
 ];
 const placer = (longitude: number, latitude: number): [number, number] => [(longitude + 8.75) * 54 + 10, (10.8 - latitude) * 70 + 40];
+/** La mer, du Liberia au Ghana ; le reste autour du pays est la terre des voisins. */
+const COTE: [number, number][] = [[-16, 9.5], [-9.2, 5.3], ...CONTOUR.slice(0, 6), [-2, 4.75], [6, 4.75], [6, 0], [-16, 0]];
+const points = (tour: readonly [number, number][]) => tour.map(([a, b]) => placer(a, b).map(Math.round)).join(" ");
+/** Grand-Bassam touche Abidjan : son repère s'écarte un peu. */
+const ECARTS: Partial<Record<Ville, [number, number]>> = { "Grand-Bassam": [20, 16] };
 /** Le nom se met du côté où il reste de la place. */
 const NOMS: Partial<Record<Ville, "gauche" | "droite" | "dessous">> = {
   Abidjan: "gauche",
@@ -84,7 +89,8 @@ export function Plan({ parLieu, lieu, choisir }: { parLieu: Resultat["parLieu"];
         .filter((v) => parLieu[v] || v === lieu)
         .map((v) => {
           const [x, y] = placer(VILLES[v][1], VILLES[v][0]);
-          return { lieu: v as Lieu, x, y, nom: NOMS[v] ?? ("dessus" as const) };
+          const [dx, dy] = ECARTS[v] ?? [0, 0];
+          return { lieu: v as Lieu, x: x + dx, y: y + dy, nom: NOMS[v] ?? ("dessus" as const) };
         });
   return (
     <div className="ann-plan">
@@ -98,7 +104,11 @@ export function Plan({ parLieu, lieu, choisir }: { parLieu: Resultat["parLieu"];
             <path className="pont" d="M182 292v66M214 300l8 52M280 446v40" />
           </>
         ) : (
-          <polygon className="terre" points={CONTOUR.map(([a, b]) => placer(a, b).map(Math.round)).join(" ")} />
+          <>
+            <path className="voisins" d="M-400-200h1200v900h-1200z" />
+            <polygon className="mer" points={points(COTE)} />
+            <polygon className="terre" points={points(CONTOUR)} />
+          </>
         )}
         {reperes.map((r) => (
           <Repere key={r.lieu} {...r} nombre={parLieu[r.lieu] ?? 0} choisi={r.lieu === lieu} choisir={choisir} />

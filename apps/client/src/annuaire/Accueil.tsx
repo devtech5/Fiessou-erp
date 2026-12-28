@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { aLieu, COMMERCES, COMMUNES, estSecteur, SANS_FILTRE, SECTEURS, type Commerce, type Filtre } from "@fiessou/noyau";
+import { aLieu, COMMERCES, COMMUNES, estSecteur, SANS_FILTRE, SECTEURS, type Carte, type Commerce, type Filtre } from "@fiessou/noyau";
 
 import { api } from "../api.ts";
 import { aller, INSCRIPTION } from "../public/adresses.ts";
@@ -12,8 +12,8 @@ import { versRecherche } from "./navigation.ts";
 import { Plan } from "./Plan.tsx";
 
 const RUE: ["entreprises" | Commerce, string][] = [["entreprises", "Entreprises"], ...(Object.entries(COMMERCES) as [Commerce, string][])];
-/** Deux rangées sur un ordinateur. */
-const MONTREES = 8;
+/** Deux rangées pleines sur un ordinateur, sinon une seule. */
+const montrer = (cartes: readonly Carte[]) => cartes.slice(0, cartes.length < 8 ? 4 : 8);
 
 export function Accueil() {
   const [f, definir] = useState<Filtre>(SANS_FILTRE);
@@ -26,7 +26,7 @@ export function Accueil() {
     return { annuaire, ouverts, nuit };
   });
   const { annuaire, ouverts, nuit } = tout.donnees ?? {};
-  const entreprises = annuaire?.cartes.filter((c) => estSecteur(c.rubrique)).slice(0, MONTREES) ?? [];
+  const entreprises = montrer(annuaire?.cartes.filter((c) => estSecteur(c.rubrique)) ?? []);
   const voir = (filtre: Partial<Filtre>) => (
     <Lien className="ann-suite" href={versRecherche(filtre)}>
       Tout voir
@@ -79,12 +79,12 @@ export function Accueil() {
         </Partie>
         {!!ouverts?.total && (
           <Partie titre="Commerces ouverts maintenant" suite={voir({ rubrique: "commerces", heure: "maintenant" })}>
-            <Cartes cartes={ouverts.cartes.slice(0, MONTREES)} glisse />
+            <Cartes cartes={montrer(ouverts.cartes)} glisse />
           </Partie>
         )}
         {!!nuit?.total && (
           <Partie titre="Ouverts la nuit" suite={voir({ heure: "nuit" })}>
-            <Cartes cartes={nuit.cartes.slice(0, MONTREES)} glisse />
+            <Cartes cartes={montrer(nuit.cartes)} glisse />
           </Partie>
         )}
         {annuaire && (
@@ -106,7 +106,7 @@ export function Accueil() {
         )}
         <section className="ann-inscrire">
           <div>
-            <h2>Votre entreprise n’y est pas encore ?</h2>
+            <h2>Votre entreprise n’y est pas encore ?</h2>
             <p>Créez votre compte, remplissez votre page et recevez des demandes de devis.</p>
           </div>
           <a className="ann-orange" href={INSCRIPTION}>

@@ -42,6 +42,7 @@
 .ann-titre { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
 .ann-suite { white-space: nowrap; font-weight: 600; padding: 10px 0; }
 .ann-secteurs { display: flex; flex-wrap: wrap; gap: 9px; }
+.ann-secteurs li { flex: none; }
 .ann-secteurs a { min-height: 44px; padding: 0 16px 0 12px; border-radius: 99px; border: 1px solid var(--trait); background: var(--carte); color: var(--encre); display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; text-decoration: none; }
 .ann-secteurs .icone { color: var(--action); }
 
@@ -64,6 +65,8 @@
 .ann-plan { position: relative; border-radius: 20px; overflow: hidden; background: light-dark(#b9dfe8, #17303a); }
 .ann-plan svg { display: block; width: 100%; max-height: 640px; }
 .ann-plan .terre { fill: light-dark(#eef0e2, #26343a); stroke: light-dark(#dde1cb, #33454d); stroke-width: 1.5; }
+.ann-plan .voisins { fill: light-dark(#e3e6de, #1c272c); }
+.ann-plan .mer { fill: light-dark(#b9dfe8, #17303a); }
 .ann-plan .pont { stroke: light-dark(#b5bba0, #56666c); stroke-width: 6; fill: none; }
 .ann-repere { cursor: pointer; }
 .ann-repere rect { fill: #10272d; stroke: #fff; stroke-width: 1.5; }
@@ -149,6 +152,7 @@
   .ann-secteurs a { white-space: nowrap; }
   .ann-recherche > .ann-cote { display: none; }
   .ann-recherche.avec-plan { > .ann-cote { display: block; order: 1; } > .ann-resultats { order: 2; } }
+  .ann-recherche .ann-plan svg { max-height: 56dvh; }
   .ann-fiche .ann-cote { order: -1; }
   .ann-fiche > :is(.ann-photo, header) { order: -2; }
 }

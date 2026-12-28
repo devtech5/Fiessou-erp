@@ -291,7 +291,7 @@ export async function semerAnnuaire(plateau: Plateau): Promise<void> {
       whatsapp: telephone,
       email: `contact@${domaine}`,
       site: `https://www.${domaine}`,
-      adresse: `${x.lieu}, Côte d’Ivoire`,
+      adresse: null,
       repere: x.repere,
       position: { latitude: x.position[0], longitude: x.position[1] },
       horaires: x.horaires as PageAnnuaire["horaires"],
