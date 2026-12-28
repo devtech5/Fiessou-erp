@@ -82,6 +82,7 @@ describe("la recherche", () => {
   it("filtre par secteur, par ville et par commune", () => {
     expect(noms({ rubrique: "sante" })).toEqual(["Kalao Médical"]);
     expect(noms({ rubrique: "entreprises", lieu: "Abidjan" })).toEqual(["Kalao Médical", "Pierre Bâtiment"]);
+    expect(noms({ rubrique: "commerces" })).toEqual(["Zoum"]);
     expect(noms({ lieu: "Bouaké" })).toEqual(["Savane Agro"]);
     expect(noms({ lieu: "Yopougon" })).toEqual(["Zoum"]);
   });

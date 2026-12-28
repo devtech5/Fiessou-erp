@@ -8,19 +8,29 @@ import type {
 import type {
   Administration,
   Compte,
+  DemandeEnvoyee,
+  DemandeRecue,
   Enseigne,
   Envoi,
+  FicheAnnuaire,
   Fichier,
+  Filtre,
+  GesteDevis,
   MaLicence,
   Metier,
   NouvelleCommande,
+  NouvelleDemandeDevis,
   Offre,
+  PageAnnuaire,
   Personne,
   Reglages,
   Reponse,
+  Resultat,
   Securite,
   Taille,
+  Visiteur,
 } from "@fiessou/noyau";
+import { ecrireFiltre } from "@fiessou/noyau";
 
 /** Vide sur le web : même adresse que la page. Les versions installées donneront l'adresse du serveur. */
 const SERVEUR: string = import.meta.env.VITE_SERVEUR ?? "";
@@ -191,6 +201,23 @@ export const api = {
       signal: AbortSignal.timeout(300_000),
     }),
   adresseFichier: (id: string, fichier: string) => `${SERVEUR}/api/entreprises/${id}/fichiers/${fichier}`,
+  /** La partie publique : se lit sans compte. */
+  annuaire: {
+    moi: () => appeler<Visiteur>("/annuaire/moi"),
+    chercher: (filtre: Partial<Filtre>) => appeler<Resultat>(`/annuaire${ecrireFiltre(filtre)}`),
+    fiche: (id: string) => appeler<FicheAnnuaire>(`/annuaire/${encodeURIComponent(id)}`),
+    adresseLogo: (id: string, version: string) => `${SERVEUR}/api/annuaire/${id}/logo?v=${version}`,
+    demander: (id: string, demande: NouvelleDemandeDevis) => appeler<DemandeEnvoyee[]>(`/annuaire/${id}/devis`, demande),
+    demandes: () => appeler<DemandeEnvoyee[]>("/annuaire/demandes"),
+    annuler: (demande: string) => appeler<DemandeEnvoyee[]>(`/annuaire/demandes/${demande}/annuler`, {}),
+  },
+  /** La même chose, du côté de l'entreprise. */
+  maPage: {
+    lire: (id: string) => appeler<{ page: PageAnnuaire | null; demandes: DemandeRecue[] }>(`/entreprises/${id}/annuaire`),
+    enregistrer: (id: string, page: PageAnnuaire) => appeler<PageAnnuaire>(`/entreprises/${id}/annuaire`, page, "PUT"),
+    repondre: (id: string, demande: string, geste: GesteDevis, message = "") =>
+      appeler<DemandeRecue[]>(`/entreprises/${id}/devis/${demande}`, { geste, message }),
+  },
   /** Seulement sur l'adresse de démonstration. */
   demo: {
     code: (code: string) => appeler("/demo/code", { code }),

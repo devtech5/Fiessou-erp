@@ -217,6 +217,11 @@ export interface Carte {
   commune: Commune | null;
   horaires: Horaires | null;
 }
+/** Qui regarde : pour l'en-tête et la barre du bas. */
+export interface Visiteur {
+  acces: Acces;
+  nom: string | null;
+}
 /** Ce qui s'ouvre après inscription. */
 export type Details = Pick<Page, "presentation" | "services" | "telephone" | "whatsapp" | "email" | "site" | "adresse" | "repere" | "position">;
 /** Où en est le visiteur : sans compte, compte à finir de vérifier, ou ouvert. */
@@ -230,10 +235,15 @@ export interface FicheAnnuaire {
 /* ---------- La recherche ---------- */
 
 export const HEURES = ["maintenant", "nuit"] as const;
+/** Toutes les entreprises, ou tous les commerces et services. */
+export const GROUPES_ANNUAIRE = ["entreprises", "commerces"] as const;
+export type Groupe = (typeof GROUPES_ANNUAIRE)[number];
+const estGroupe = (r: string): r is Groupe => (GROUPES_ANNUAIRE as readonly string[]).includes(r);
+const groupeDe = (r: Rubrique): Groupe => (estSecteur(r) ? "entreprises" : "commerces");
 export interface Filtre {
   q: string;
-  /** Une rubrique, ou toutes les entreprises. */
-  rubrique: Rubrique | "entreprises" | null;
+  /** Une rubrique, ou un des deux groupes. */
+  rubrique: Rubrique | Groupe | null;
   lieu: Lieu | null;
   heure: (typeof HEURES)[number] | null;
 }
@@ -244,7 +254,7 @@ export function lireFiltre(p: URLSearchParams): Filtre {
   const [rubrique, lieu, heure] = [p.get("secteur") ?? "", p.get("ville") ?? "", p.get("heure") ?? ""];
   return {
     q: (p.get("q") ?? "").trim().slice(0, 80),
-    rubrique: rubrique === "entreprises" || Object.hasOwn(RUBRIQUES, rubrique) ? (rubrique as Rubrique | "entreprises") : null,
+    rubrique: estGroupe(rubrique) || Object.hasOwn(RUBRIQUES, rubrique) ? (rubrique as Rubrique | Groupe) : null,
     lieu: estCommune(lieu) || Object.hasOwn(VILLES, lieu) ? (lieu as Lieu) : null,
     heure: HEURES.find((h) => h === heure) ?? null,
   };
@@ -281,7 +291,7 @@ export function chercher(fiches: readonly Cherchable[], f: Filtre, instant: numb
     if (!mots.every((m) => foin.includes(m))) continue;
     if (f.heure === "nuit" ? !ouvreLaNuit(c.horaires) : f.heure && !ouverture(c.horaires, instant)?.ouvert) continue;
     const ici = !f.lieu || f.lieu === c.ville || f.lieu === c.commune;
-    const bonne = !f.rubrique || (f.rubrique === "entreprises" ? estSecteur(c.rubrique) : f.rubrique === c.rubrique);
+    const bonne = !f.rubrique || f.rubrique === c.rubrique || f.rubrique === groupeDe(c.rubrique);
     if (ici) parRubrique[c.rubrique] = (parRubrique[c.rubrique] ?? 0) + 1;
     if (bonne) for (const l of new Set<Lieu>([c.ville, nomLieu(c)])) parLieu[l] = (parLieu[l] ?? 0) + 1;
     if (ici && bonne) cartes.push(c);

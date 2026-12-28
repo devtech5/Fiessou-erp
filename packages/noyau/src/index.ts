@@ -4,8 +4,8 @@ export {
   SECTEURS, SERVICES_MAX, STATUTS_DEVIS, SUITE_DEVIS, VILLES,
 } from "./annuaire.ts";
 export type {
-  Acces as AccesAnnuaire, Carte, Cherchable, Commerce, Commune, DemandeEnvoyee, DemandeRecue, Details, FicheAnnuaire, Filtre, GesteDevis, Horaires, Lieu,
-  NouvelleDemandeDevis, Ouverture, Page as PageAnnuaire, Plage, Resultat, Rubrique, Secteur, Service, StatutDevis, Ville,
+  Acces as AccesAnnuaire, Carte, Cherchable, Commerce, Commune, DemandeEnvoyee, DemandeRecue, Details, FicheAnnuaire, Filtre, GesteDevis, Groupe as GroupeAnnuaire, Horaires, Lieu,
+  NouvelleDemandeDevis, Ouverture, Page as PageAnnuaire, Plage, Resultat, Rubrique, Secteur, Service, StatutDevis, Ville, Visiteur,
 } from "./annuaire.ts";
 export * from "./argent.ts";
 export { MOYENS, MOYENS_COMPTOIR, schemaLigne, type Ligne, type Moyen } from "./champs.ts";

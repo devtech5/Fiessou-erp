@@ -19,6 +19,7 @@ import {
   type Details,
   type FicheAnnuaire,
   type PageAnnuaire,
+  type Visiteur,
 } from "@fiessou/noyau";
 
 import type { Base } from "./base.ts";
@@ -127,6 +128,11 @@ export function creerAnnuaire({ base, adresse, messager, visiteur, places, exemp
       mots: [presentation, ...services.flatMap((s) => [s.nom, s.detail])].join(" "),
     }));
     return c.json(chercher(fiches, lireFiltre(new URL(c.req.url).searchParams), Date.now()));
+  });
+
+  publique.get("/moi", async (c) => {
+    const v = await visiteur(c.req.raw.headers);
+    return c.json({ acces: accesDe(v), nom: v?.utilisateur.name ?? null } satisfies Visiteur);
   });
 
   publique.get("/demandes", async (c) => c.json(await envoyees((await exigerOuvert(c.req.raw.headers)).id)));

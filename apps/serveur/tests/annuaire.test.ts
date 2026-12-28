@@ -48,7 +48,9 @@ it("montre la carte à tous et garde les coordonnées pour qui a un compte", asy
   expect(await statut(demander(moitie, id))).toBe(403);
   expect(await statut(demander(inconnu, id))).toBe(401);
 
+  expect(await json(inconnu.appeler("/annuaire/moi"))).toEqual({ acces: "ferme", nom: null });
   const client = await compteVerifie(app);
+  expect(await json(client.appeler("/annuaire/moi"))).toEqual({ acces: "ouvert", nom: "Fatim" });
   const ouverte = await json<FicheAnnuaire>(client.appeler(`/annuaire/${id}`));
   expect(ouverte).toMatchObject({ acces: "ouvert", details: { telephone: "+2250700000028", site: "https://kalao.exemple", repere: "Derrière la pharmacie" } });
 });
