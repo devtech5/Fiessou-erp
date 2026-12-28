@@ -65,6 +65,14 @@ entreprise inventée et affiche ses accès. Arrêtez le serveur avant.
 - Une personne a une seule fiche, commune à toutes les activités du compte. Une seule activité la paie.
 - Toute table métier porte `entreprise_id`, et toute requête filtre dessus.
 
+## Site ouvert à tous
+
+`apps/client/src/public/` : l'arrivée (`/`), qui mène au côté Public (`/annuaire`) ou au côté Pro (`/pro`). `main.tsx`
+choisit entre ce site et l'application ; un visiteur ne charge ni le stockage ni la synchronisation. Sur un appareil où
+quelqu'un est déjà entré, ou avec un lien d'invitation, `/` ouvre l'application. `/inscription` et `/connexion` ouvrent
+la bonne porte. Les prix viennent de `GET /api/offre`. Les contacts et les mentions légales se remplissent dans
+`CONTACT` (`contenu.ts`) ; vides, ils ne s'affichent pas.
+
 ## Transport
 
 Courses avec chauffeur, livraisons et location, repris de Tobi Drive. Tout se

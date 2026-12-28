@@ -27,6 +27,8 @@ it("reste fermée sans le code", async () => {
   expect((await appeler("/demo/personnage", { cle: "awa-patron" })).status).toBe(401);
   expect((await appeler("/demo/remise-a-zero", {})).status).toBe(401);
   expect((await appeler("/compte")).status).toBe(401);
+  // Seuls les prix de la page publique se lisent sans le code.
+  expect(await (await appeler("/offre")).json()).toMatchObject({ formules: { solo: { inclus: 3 } } });
   expect((await appeler("/demo/code", { code: "mauvais" })).status).toBe(400);
   await expect(creerDemo({ adresse: ADRESSE, code: "court" })).rejects.toThrow("12 caractères");
 });

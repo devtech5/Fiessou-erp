@@ -1,0 +1,4 @@
+.pub-bascule { display: inline-flex; flex: none; padding: 4px; border-radius: 99px; background: rgb(255 255 255 / .14); }
+.pub-bascule a { min-height: 40px; padding: 0 18px; border-radius: 99px; display: flex; align-items: center; color: #dbe7ea; font-size: 15px; font-weight: 600; text-decoration: none; transition: background .25s; }
+.pub-bascule a:hover { color: #fff; }
+.pub-bascule a[aria-current] { background: #fff; color: #0a4751; }
