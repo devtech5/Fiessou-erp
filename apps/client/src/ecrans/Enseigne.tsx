@@ -1,43 +1,57 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { renderSVG } from "uqr";
 
 import { SANS_MARQUE, type Enseigne } from "@fiessou/noyau";
 
-import { Logo } from "../App.tsx";
+import { Logo } from "./Logo.tsx";
 import { habiller, lienInvitation, preparerLogo } from "../marque.ts";
 import { regler } from "../magasin.ts";
+import { bouger } from "../mouvement.tsx";
 import { Erreur, useAction, type PropsEcran } from "../outils.tsx";
+
+/** Où était le logo sur l'écran qu'on vient de quitter. */
+let quitte: { place: DOMRect; a: number } | null = null;
+
+/** Le logo de l'écran de connexion rejoint l'en-tête : on est entré chez soi. */
+function glisser(logo: HTMLElement | null) {
+  if (!logo) return;
+  const ici = logo.getBoundingClientRect();
+  if (quitte && Date.now() - quitte.a < 1500 && ici.width > 0 && quitte.place.width > ici.width) {
+    const { left, top, width } = quitte.place;
+    logo.style.transformOrigin = "0 0";
+    bouger(logo, { transform: `translate(${left - ici.left}px, ${top - ici.top}px) scale(${width / ici.width})` }, { duration: 480 });
+  }
+  quitte = null;
+  return () => {
+    quitte = { place: logo.getBoundingClientRect(), a: Date.now() };
+  };
+}
 
 /** Le logo de l'entreprise, à défaut sa première lettre, à défaut le logo de Fiessou. */
 export function Embleme({ enseigne }: { enseigne: Pick<Enseigne, "nom" | "logo" | "couleur"> | null }) {
-  if (enseigne?.logo) return <img className="embleme" src={enseigne.logo} alt="" />;
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => glisser(ref.current), []);
+  if (enseigne?.logo) return <img ref={ref as React.RefObject<HTMLImageElement>} className="embleme" src={enseigne.logo} alt="" />;
   if (enseigne?.couleur)
     return (
-      <span className="embleme" aria-hidden="true">
+      <span ref={ref} className="embleme" aria-hidden="true">
         {enseigne.nom.slice(0, 1).toUpperCase()}
       </span>
     );
-  return <Logo />;
+  return (
+    <span ref={ref} className="embleme fiessou" aria-hidden="true">
+      <Logo />
+    </span>
+  );
 }
 
 /** Le haut des écrans de connexion : le client est déjà chez lui. */
 export function Facade({ enseigne }: { enseigne: Enseigne | null }) {
-  if (!enseigne)
-    return (
-      <header className="entete">
-        <div>
-          <Logo />
-          <strong>Fiessou</strong>
-        </div>
-      </header>
-    );
   return (
-    <header className="entete facade">
-      <div>
-        <Embleme enseigne={enseigne} />
-        <strong>{enseigne.nom}</strong>
-        {enseigne.slogan && <p>{enseigne.slogan}</p>}
-      </div>
+    <header className="facade">
+      <Embleme enseigne={enseigne} />
+      <strong>{enseigne?.nom ?? "Fiessou"}</strong>
+      {enseigne ? enseigne.slogan && <p>{enseigne.slogan}</p> : <p>Votre commerce ou votre entreprise, même sans Internet</p>}
     </header>
   );
 }
@@ -157,7 +171,7 @@ export function MaMarque({ etat, enseigne }: PropsEcran) {
         )}
       </form>
       <Invitation id={e.id} nom={e.nom} />
-      <a href="#parametres">Retour aux paramètres</a>
+      <a className="retour" href="#parametres">Retour aux paramètres</a>
     </>
   );
 }

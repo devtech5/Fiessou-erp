@@ -1,18 +1,24 @@
 import type { Role } from "./droits.ts";
 import { avecDemandes, BUREAUX, grandeEntreprise } from "./metiers/entreprise.ts";
+import { avecCloture } from "./metiers/cloture.ts";
 import { avecFactures } from "./metiers/factures.ts";
+import { avecMobile } from "./metiers/mobile.ts";
+import { avecLots, avecNegoce } from "./metiers/stock.ts";
 import { TAILLES, type Entreprise, type Metier, type Taille } from "./profil.ts";
 
 const SERVICE: readonly Role[] = ["proprietaire", "gerant", "vendeur"];
 const GESTION: readonly Role[] = ["proprietaire", "gerant"];
 const BUREAU: readonly Role[] = [...GESTION, "comptable"];
 const VENTE: readonly Role[] = [...BUREAU, "vendeur"];
+const TOUS_SAUF_GARDIEN: readonly Role[] = [...VENTE, "employe"];
 const TOUS: readonly Role[] = [...VENTE, "employe", "gardien"];
 
 /** L'ordre des groupes dans le menu, quand il y a assez de modules pour les ranger. */
 export const GROUPES = [
   "Pilotage",
   "Restaurant",
+  "Mobile money",
+  "Transport",
   "Commerce",
   "Terrain",
   "Actifs",
@@ -43,6 +49,8 @@ export interface Module {
 
 /** L'hôtel comprend un restaurant. */
 export const aRestaurant = (e: Pick<Entreprise, "metier">) => e.metier === "restaurant" || e.metier === "hotel";
+
+export const aTransport = (e: Pick<Entreprise, "metier">) => e.metier === "transport";
 
 /** Dès la formule Équipe pour ces activités ; pour toutes à la formule Entreprise. */
 const des =
@@ -95,6 +103,70 @@ export const MODULES: readonly Module[] = [
     pour: aRestaurant,
   },
   {
+    cle: "mobile",
+    nom: "Guichet",
+    definition: "Les dépôts, retraits et paiements de vos clients. L’agent est la personne qui les fait au comptoir.",
+    groupe: "Mobile money",
+    roles: VENTE,
+    pour: avecMobile,
+  },
+  {
+    cle: "reseaux",
+    nom: "Réseaux",
+    definition: "Vos soldes chez Wave, Orange, MTN et Moov. Une UV, ou unité de valeur, est un franc sur votre compte d’agent.",
+    groupe: "Mobile money",
+    roles: BUREAU,
+    pour: avecMobile,
+  },
+  {
+    cle: "point",
+    nom: "Point d’activité",
+    definition: "Ce que chaque agent et chaque réseau ont fait sur une période. Le volume est le total des transactions, pas votre gain.",
+    groupe: "Mobile money",
+    roles: BUREAU,
+    pour: avecMobile,
+  },
+  {
+    cle: "courses",
+    nom: "Courses",
+    definition: "Le transport d’un client avec chauffeur, d’un point à un autre. Affecter une course, c’est désigner son chauffeur.",
+    groupe: "Transport",
+    roles: TOUS_SAUF_GARDIEN,
+    pour: aTransport,
+  },
+  {
+    cle: "livraisons",
+    nom: "Livraisons",
+    definition: "Un colis pris chez l’expéditeur et remis au destinataire. La preuve de remise est la photo ou la signature à l’arrivée.",
+    groupe: "Transport",
+    roles: TOUS_SAUF_GARDIEN,
+    pour: aTransport,
+  },
+  {
+    cle: "locations",
+    nom: "Location de véhicules",
+    definition: "Un véhicule confié au client pour quelques jours. La caution est une somme gardée jusqu’au retour, puis rendue.",
+    groupe: "Transport",
+    roles: VENTE,
+    pour: aTransport,
+  },
+  {
+    cle: "chauffeurs",
+    nom: "Chauffeurs et livreurs",
+    definition: "Qui conduit, avec quel véhicule, et qui est disponible maintenant. Le permis est surveillé 30 jours avant sa fin.",
+    groupe: "Transport",
+    roles: VENTE,
+    pour: aTransport,
+  },
+  {
+    cle: "tarifs",
+    nom: "Tarifs",
+    definition: "Le forfait est un prix fixe pour un trajet. La majoration augmente le prix à certaines heures ou certains jours.",
+    groupe: "Transport",
+    roles: VENTE,
+    pour: aTransport,
+  },
+  {
     cle: "vendre",
     nom: "Point de vente",
     definition: "Enregistrer une vente et son règlement. La recette est l’argent des ventes, avant les dépenses.",
@@ -102,8 +174,17 @@ export const MODULES: readonly Module[] = [
     roles: VENTE,
   },
   {
+    cle: "ventes",
+    nom: "Ventes",
+    definition: "Vos devis, de la proposition à l’accord du client. Un devis accepté devient une facture.",
+    groupe: "Commerce",
+    roles: VENTE,
+    // Seul, on garde devis et factures sur un même écran.
+    pour: (e) => e.taille !== "solo" && avecFactures(e),
+  },
+  {
     cle: "factures",
-    nom: "Devis et factures",
+    nom: "Facturation",
     definition: "Le devis propose un prix, la facture le réclame. Un avoir annule une facture émise.",
     groupe: "Commerce",
     roles: VENTE,
@@ -118,10 +199,26 @@ export const MODULES: readonly Module[] = [
   },
   {
     cle: "articles",
-    nom: "Stock",
+    nom: "Inventaire",
     definition: "Vos articles et leurs quantités. L’inventaire consiste à compter ce que vous avez vraiment.",
     groupe: "Commerce",
     roles: GESTION,
+  },
+  {
+    cle: "lots",
+    nom: "Lots et péremptions",
+    definition: "Chaque arrivage a son numéro de lot et sa date de péremption. Le premier périmé sort en premier.",
+    groupe: "Commerce",
+    roles: GESTION,
+    pour: avecLots,
+  },
+  {
+    cle: "depots",
+    nom: "Dépôts",
+    definition: "Où se trouve la marchandise : magasin, entrepôt, dépôt-vente. Un transfert la déplace sans changer le stock total.",
+    groupe: "Commerce",
+    roles: GESTION,
+    pour: avecNegoce,
   },
   {
     cle: "fournisseurs",
@@ -129,7 +226,7 @@ export const MODULES: readonly Module[] = [
     definition: "Ceux à qui vous achetez, avec leurs coordonnées et leur délai de règlement.",
     groupe: "Commerce",
     roles: BUREAU,
-    pour: des("construction", "distribution"),
+    pour: des("construction", "distribution", "medical"),
   },
   {
     cle: "achats",
@@ -137,7 +234,23 @@ export const MODULES: readonly Module[] = [
     definition: "Le bon de commande engage un achat, la réception fait entrer la marchandise, la facture fournisseur se règle.",
     groupe: "Commerce",
     roles: BUREAU,
-    pour: des("construction", "distribution"),
+    pour: des("construction", "distribution", "medical"),
+  },
+  {
+    cle: "revient",
+    nom: "Prix de revient",
+    definition:
+      "Ce qu’un article vous coûte vraiment, une fois ajoutés le transport, la douane et les frais. Le prix de vente s’en déduit.",
+    groupe: "Commerce",
+    roles: GESTION,
+    pour: avecNegoce,
+  },
+  {
+    cle: "annuaire",
+    nom: "Annuaire",
+    definition: "Votre page publique, où de nouveaux clients vous trouvent, et les demandes de devis qu’ils vous envoient.",
+    groupe: "Commerce",
+    roles: SERVICE,
   },
   {
     cle: "prospection",
@@ -149,8 +262,8 @@ export const MODULES: readonly Module[] = [
   },
   {
     cle: "affaires",
-    nom: "Affaires",
-    definition: "Chaque vente en cours de négociation, de la découverte à la signature.",
+    nom: "CRM",
+    definition: "Le suivi de la relation client : chaque affaire, de la découverte à la signature, et chaque échange.",
     groupe: "Commerce",
     roles: VENTE,
     pour: des("communication"),
@@ -161,7 +274,7 @@ export const MODULES: readonly Module[] = [
     definition: "Vos commerciaux, leur objectif et leur commission. Une commission est une part du chiffre d’affaires réalisé.",
     groupe: "Commerce",
     roles: BUREAU,
-    pour: grandeEntreprise,
+    pour: des("medical"),
   },
   {
     cle: "projets",
@@ -217,7 +330,7 @@ export const MODULES: readonly Module[] = [
     definition: "Vos véhicules, leurs pleins et leurs échéances : assurance, visite technique, vignette.",
     groupe: "Actifs",
     roles: TOUS,
-    pour: des("transport", "distribution"),
+    pour: (e) => aTransport(e) || des("distribution")(e),
   },
   {
     cle: "parc_informatique",
@@ -260,11 +373,35 @@ export const MODULES: readonly Module[] = [
     pour: avecDemandes,
   },
   {
+    cle: "cloture",
+    nom: "Clôture de caisse",
+    definition: "Compter la caisse en fin de journée et noter l’écart. Le fond de caisse est la monnaie laissée au départ.",
+    groupe: "Finance",
+    roles: VENTE,
+    pour: avecCloture,
+  },
+  {
+    cle: "creances",
+    nom: "Créances",
+    definition: "Ce que chaque client vous doit, classé par ancienneté : c’est la balance âgée.",
+    groupe: "Finance",
+    roles: BUREAU,
+    pour: avecNegoce,
+  },
+  {
     cle: "comptes",
     nom: "Comptabilité",
     definition: "Vos recettes et vos dépenses. Le solde est ce qui reste quand on retire les dépenses.",
     groupe: "Finance",
     roles: BUREAU,
+  },
+  {
+    cle: "ecritures",
+    nom: "Journaux comptables",
+    definition: "Vos opérations en débit et en crédit, au plan SYSCOHADA : journaux, grand livre et balance pour le comptable.",
+    groupe: "Finance",
+    roles: BUREAU,
+    pour: avecNegoce,
   },
   {
     cle: "presences",
@@ -324,7 +461,7 @@ export const MODULES: readonly Module[] = [
   },
   {
     cle: "personnel",
-    nom: "Personnel",
+    nom: "Employés",
     definition: "La fiche de chaque collaborateur : poste, service, accès et salaire.",
     groupe: "Ressources humaines",
     roles: ["proprietaire"],

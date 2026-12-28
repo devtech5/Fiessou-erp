@@ -61,7 +61,7 @@ export function Messagerie({ etat, argument = "messagerie" }: PropsEcran) {
 const Introuvable = () => (
   <>
     <p>Cette discussion est introuvable sur cet appareil.</p>
-    <a href="#messagerie">Retour aux discussions</a>
+    <a className="retour" href="#messagerie">Retour aux discussions</a>
   </>
 );
 
@@ -121,7 +121,7 @@ function Nouvelle({ moi, contacts }: { moi: Membre; contacts: Contact[] }) {
           </li>
         ))}
       </ul>
-      <a href="#messagerie">Retour aux discussions</a>
+      <a className="retour" href="#messagerie">Retour aux discussions</a>
     </>
   );
 }
@@ -172,7 +172,7 @@ function Groupe({ moi, contacts, groupe }: { moi: Membre; contacts: Contact[]; g
       <button className="bouton large" disabled={enCours}>
         {groupe ? "Enregistrer" : "Créer le groupe"}
       </button>
-      <a href={groupe ? `#messagerie-${groupe.cle}` : "#messagerie"}>Annuler</a>
+      <a className="retour" href={groupe ? `#messagerie-${groupe.cle}` : "#messagerie"}>Annuler</a>
     </form>
   );
 }

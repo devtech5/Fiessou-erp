@@ -33,6 +33,8 @@ const POUR_SOI: readonly TypeOperation[] = [
   "fiche.point",
   "fiche.lue",
   "fiche.reglee",
+  "fiche.encaissee",
+  "fiche.quittee",
   "fiche.photo",
   "fiche.fichier",
   "fiche.retiree",
@@ -42,8 +44,8 @@ const POUR_SOI: readonly TypeOperation[] = [
   "message.reponse",
   "message.retire",
 ];
-const VENTE: readonly TypeOperation[] = ["vente", "credit.regle", "client.enregistre"];
-const FACTURES: readonly TypeOperation[] = ["piece.emise", "piece.repondue", "piece.reglee"];
+const VENTE: readonly TypeOperation[] = ["vente", "credit.regle", "client.enregistre", "caisse.ouverte", "caisse.cloturee"];
+const FACTURES: readonly TypeOperation[] = ["piece.emise", "piece.repondue", "piece.reglee", "piece.livree"];
 const PAIE: readonly TypeOperation[] = ["reglages.paie", "bulletin.etabli", "bulletin.annule", "bulletin.paye", "cotisations.versees"];
 // Annuler un plat déjà commandé reste au gérant : c'est là que l'argent se perd.
 const RESTAURANT: readonly TypeOperation[] = [
@@ -54,9 +56,11 @@ const RESTAURANT: readonly TypeOperation[] = [
   "reservation.enregistree",
   "reservation.etat",
 ];
+/** L’agent d’un point mobile money. Annuler ou accorder reste au responsable. */
+const GUICHET: readonly TypeOperation[] = ["mobile.transaction"];
 /** Ce que chacun peut noter. La direction peut tout. */
 const PERMIS: Partial<Record<Role, readonly TypeOperation[]>> = {
-  vendeur: [...VENTE, ...FACTURES, ...RESTAURANT, ...POUR_SOI],
+  vendeur: [...VENTE, ...FACTURES, ...RESTAURANT, ...GUICHET, ...POUR_SOI],
   comptable: [
     ...VENTE,
     ...FACTURES,
@@ -67,6 +71,8 @@ const PERMIS: Partial<Record<Role, readonly TypeOperation[]>> = {
     "demande.payee",
     "avance.retenue",
     "fonds.mouvement",
+    "mobile.commission",
+    "ecriture.passee",
   ],
   employe: POUR_SOI,
   gardien: [...POUR_SOI, "visite.arrivee", "visite.depart"],
@@ -92,5 +98,8 @@ export function peutVoir(qui: Qui, op: { type: string; corps: unknown }): boolea
   // Les horaires et la règle des congés servent à tout le monde.
   if (op.type === "reglages.presences") return true;
   if (personnel(op.type)) return (qui.role === "gardien" && /^(visite|presence)\./.test(op.type)) || concerne(op, qui.personneId);
-  return qui.role === "vendeur" && !/^(depense$|fonds\.|reglages\.|cotisations\.)/.test(op.type);
+  return (
+    qui.role === "vendeur" &&
+    !/^(depense$|fonds\.|reglages\.|cotisations\.|mobile\.commission$|article\.cout$|revient\.|caisse\.|ecriture\.)/.test(op.type)
+  );
 }

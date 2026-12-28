@@ -4,6 +4,7 @@ import { bilan, formaterF, versCsv, type Ecriture } from "@fiessou/noyau";
 
 import { lireJournal } from "../magasin.ts";
 import { date, heure, telechargerCsv, type PropsEcran } from "../outils.tsx";
+import { Indicateurs, Tete } from "./Page.tsx";
 
 const UNITES = { jour: "Jour", semaine: "Semaine", mois: "Mois" } as const;
 type Unite = keyof typeof UNITES;
@@ -24,12 +25,47 @@ function titrePeriode(unite: Unite, debut: Date, fin: Date) {
   return `Du ${date(debut.getTime())} au ${date(fin.getTime() - 1)}`;
 }
 
+/** La période regardée : un jour, une semaine ou un mois, et les flèches pour remonter le temps. */
+export function usePeriode(depart: Unite) {
+  const [unite, definirUnite] = useState<Unite>(depart);
+  const [recul, definirRecul] = useState(0);
+  const [debut, fin] = periode(unite, recul);
+  return { unite, recul, debut, fin, definirUnite, definirRecul };
+}
+
+export const ChoixPeriode = ({ unite, recul, debut, fin, definirUnite, definirRecul }: ReturnType<typeof usePeriode>) => (
+  <>
+    <div className="onglets" role="group" aria-label="Période">
+      {(Object.keys(UNITES) as Unite[]).map((u) => (
+        <button
+          key={u}
+          aria-pressed={unite === u}
+          onClick={() => {
+            definirUnite(u);
+            definirRecul(0);
+          }}
+        >
+          {UNITES[u]}
+        </button>
+      ))}
+    </div>
+    <div className="periode">
+      <button className="bouton creux" aria-label="Période précédente" onClick={() => definirRecul(recul + 1)}>
+        ‹
+      </button>
+      <h2 aria-live="polite">{titrePeriode(unite, debut, fin)}</h2>
+      <button className="bouton creux" aria-label="Période suivante" disabled={recul === 0} onClick={() => definirRecul(recul - 1)}>
+        ›
+      </button>
+    </div>
+  </>
+);
+
 /** Recettes et dépenses, lues dans le même journal que la caisse : rien à ressaisir. */
 export function Comptes({ etat }: PropsEcran) {
-  const [unite, definirUnite] = useState<Unite>("mois");
-  const [recul, definirRecul] = useState(0);
+  const p = usePeriode("mois");
+  const { unite, debut, fin } = p;
   const [ecritures, definirEcritures] = useState<Ecriture[] | null>(null);
-  const [debut, fin] = periode(unite, recul);
   useEffect(() => {
     let present = true;
     void lireJournal({ debut: debut.getTime(), fin: fin.getTime() }).then((j) => present && definirEcritures(j));
@@ -44,36 +80,25 @@ export function Comptes({ etat }: PropsEcran) {
   };
   return (
     <>
-      <h1>Comptabilité</h1>
-      <div className="onglets" role="group" aria-label="Période">
-        {(Object.keys(UNITES) as Unite[]).map((u) => (
-          <button
-            key={u}
-            aria-pressed={unite === u}
-            onClick={() => {
-              definirUnite(u);
-              definirRecul(0);
-            }}
-          >
-            {UNITES[u]}
+      <Tete titre="Comptabilité" sous="Recettes et dépenses, lues dans la caisse">
+        {ecritures && ecritures.length > 0 && (
+          <button className="bouton creux" onClick={telecharger}>
+            Exporter vers Excel
           </button>
-        ))}
+        )}
+      </Tete>
+      <ChoixPeriode {...p} />
+      <Indicateurs
+        liste={[
+          { nom: "Solde de la période", valeur: formaterF(b.reste) },
+          { nom: "Recettes", valeur: formaterF(b.encaisse), ton: "bien" },
+          { nom: "Dépenses", valeur: formaterF(b.depense), ton: "alerte" },
+        ]}
+      />
+      <div className="cote-a-cote egales">
+        <Tableau titre="Recettes" total={b.encaisse} lignes={b.parMoyen} vide="Aucune recette sur cette période." />
+        <Tableau titre="Dépenses" total={b.depense} lignes={b.parMotif} vide="Aucune dépense sur cette période." />
       </div>
-      <div className="periode">
-        <button className="bouton creux" aria-label="Période précédente" onClick={() => definirRecul(recul + 1)}>
-          ‹
-        </button>
-        <h2 aria-live="polite">{titrePeriode(unite, debut, fin)}</h2>
-        <button className="bouton creux" aria-label="Période suivante" disabled={recul === 0} onClick={() => definirRecul(recul - 1)}>
-          ›
-        </button>
-      </div>
-      <section className="caisse">
-        <span>Solde de la période</span>
-        <b>{formaterF(b.reste)}</b>
-      </section>
-      <Tableau titre="Recettes" total={b.encaisse} lignes={b.parMoyen} vide="Aucune recette sur cette période." />
-      <Tableau titre="Dépenses" total={b.depense} lignes={b.parMotif} vide="Aucune dépense sur cette période." />
       {(b.aCredit > 0 || du > 0) && (
         <section className="serre">
           <h2>Créances clients</h2>
@@ -86,10 +111,6 @@ export function Comptes({ etat }: PropsEcran) {
         </section>
       )}
       {ecritures && ecritures.length > 0 && (
-        <>
-          <button className="bouton creux large" onClick={telecharger}>
-            Exporter vers Excel
-          </button>
           <details>
             <summary>Voir les {ecritures.length} lignes</summary>
             <ul className="liste">
@@ -111,7 +132,6 @@ export function Comptes({ etat }: PropsEcran) {
             </ul>
             {ecritures.length > 300 && <p className="doux">Les 300 plus récentes. Le fichier Excel les contient toutes.</p>}
           </details>
-        </>
       )}
     </>
   );

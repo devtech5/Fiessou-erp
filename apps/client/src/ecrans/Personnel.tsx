@@ -19,6 +19,7 @@ import { api } from "../api.ts";
 import { payerPersonne, recevoirCompte, salaireDuMois, type Vue } from "../magasin.ts";
 import { lienPersonnel } from "../marque.ts";
 import { date, entier, Erreur, heure, useAction } from "../outils.tsx";
+import { Tableau, Tete } from "./Page.tsx";
 import { lireTelephone, Moyens } from "./Clients.tsx";
 
 const TOUS_MOYENS = Object.keys(MOYENS) as Moyen[];
@@ -59,7 +60,7 @@ export function Personnel({ vue }: { vue: Vue }) {
         <button className="bouton creux large" onClick={() => definirModifie(true)}>
           Modifier la fiche ou l’accès
         </button>
-        <button className="lien" onClick={fermer}>
+        <button className="retour" onClick={fermer}>
           Retour
         </button>
       </>
@@ -69,19 +70,17 @@ export function Personnel({ vue }: { vue: Vue }) {
   const groupes = parService(compte.personnel, ici);
   return (
     <>
-      <div className="serre">
-        <h1>Personnel</h1>
-        <p className="doux">Une seule fiche par personne, même si elle travaille dans plusieurs activités.</p>
-      </div>
-      <button
-        className="bouton large"
-        onClick={() => {
-          definirModifie(false);
-          definirChoix("nouvelle");
-        }}
-      >
-        Nouveau collaborateur
-      </button>
+      <Tete titre="Employés" sous="Une seule fiche par personne, même si elle travaille dans plusieurs activités.">
+        <button
+          className="bouton"
+          onClick={() => {
+            definirModifie(false);
+            definirChoix("nouvelle");
+          }}
+        >
+          Nouvel employé
+        </button>
+      </Tete>
       {(compte.appareilsEnAttente ?? []).map((a) => (
         <Accord key={a.id} attente={a} />
       ))}
@@ -92,31 +91,27 @@ export function Personnel({ vue }: { vue: Vue }) {
               {service} <span className="doux">({personnes.length})</span>
             </h2>
           )}
-          <ul className="liste">
-            {personnes.map((p) => (
-              <li key={p.id}>
-                <div className="pousse">
-                  {p.nom}
-                  {p.affectations.map((a) => (
-                    <p key={a.entrepriseId} className="doux">
+          <Tableau
+            lignes={personnes}
+            cle={(p) => p.id}
+            aller={(p) => () => {
+              definirModifie(false);
+              definirChoix(p.id);
+            }}
+            colonnes={[
+              { titre: "Nom", rendu: (p) => p.nom },
+              {
+                titre: "Poste",
+                rendu: (p) =>
+                  p.affectations.map((a) => (
+                    <span key={a.entrepriseId} className="bloc">
                       {a.poste}, {nomDe(a.entrepriseId)}
                       {p.affectations.length > 1 && a.entrepriseId === p.payeePar && " (paie le salaire)"}
-                    </p>
-                  ))}
-                </div>
-                <button
-                  className="bouton creux"
-                  aria-label={`Ouvrir ${p.nom}`}
-                  onClick={() => {
-                    definirModifie(false);
-                    definirChoix(p.id);
-                  }}
-                >
-                  Ouvrir
-                </button>
-              </li>
-            ))}
-          </ul>
+                    </span>
+                  )),
+              },
+            ]}
+          />
         </section>
       ))}
     </>
@@ -429,7 +424,7 @@ function Fiche({
       <button className="bouton large" disabled={enCours}>
         {enCours ? "Un instant…" : "Enregistrer"}
       </button>
-      <button type="button" className="lien" onClick={fermer}>
+      <button type="button" className="retour" onClick={fermer}>
         Retour
       </button>
     </form>

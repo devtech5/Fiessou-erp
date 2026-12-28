@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { formaterF, nouvelId, type Bureau, type Collegue, type Entreprise, type Visite } from "@fiessou/noyau";
+import { nouvelId, type Bureau, type Collegue, type Entreprise, type Visite } from "@fiessou/noyau";
 
 import { noter } from "../../magasin.ts";
 import { date, Erreur, heure, useAction, type PropsEcran } from "../../outils.tsx";
@@ -144,10 +144,4 @@ export function VisiteurAttend({ bureau, entreprise }: { bureau: Bureau; entrepr
       {v.motif && `, pour : ${v.motif}`}.
     </p>
   ));
-}
-
-/** Ce que cette personne doit encore sur ses avances. */
-export function MonAvance({ bureau, entreprise }: { bureau: Bureau; entreprise: Entreprise }) {
-  const a = bureau.avances.find((x) => x.id === entreprise.moi?.id);
-  return a ? <p>Avance restant à retenir : {formaterF(a.reste)}.</p> : null;
 }

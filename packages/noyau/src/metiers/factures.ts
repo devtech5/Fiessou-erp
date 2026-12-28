@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { id, jour, montant, MOYENS, moyen, numero, quelquun, schemaLigne, texte } from "../champs.ts";
+import { id, jour, libelle, montant, MOYENS, moyen, numero, quantite, quelquun, schemaLigne, texte } from "../champs.ts";
 import type { Base } from "../depot.ts";
 import type { Operation } from "../operations.ts";
 import type { Entreprise } from "../profil.ts";
@@ -47,10 +47,23 @@ export const corpsFactures = {
       echeance: jour.nullable().default(null),
       /** Le devis d'où vient la facture. */
       origine: id.nullable().default(null),
+      /** La fiche du commercial, pour sa commission. */
+      commercial: quelquun.nullable().default(null),
     })
     .refine((p) => totaliserPiece(p.lignes, p.remise, p.tva).total === p.total, "Le total ne correspond pas aux lignes"),
   "piece.repondue": z.object({ pieceId: id, client: quelquun, accord: z.boolean() }),
   "piece.reglee": z.object({ pieceId: id, client: quelquun, numero, montant: montant.min(1), moyen }),
+  /** Le bon de livraison. La facture a déjà sorti la marchandise : il prouve seulement sa remise. */
+  "piece.livree": z.object({
+    pieceId: id,
+    client: quelquun,
+    numero,
+    lignes: z
+      .array(z.object({ rang: z.int().min(0).max(99), nom: libelle, quantite }))
+      .min(1)
+      .max(100),
+    receveur: texte,
+  }),
   /** L'avoir : il reprend les lignes pour faire revenir la marchandise. */
   "piece.annulee": z.object({
     pieceId: id,
@@ -65,6 +78,15 @@ export const corpsFactures = {
 type Emise = z.output<(typeof corpsFactures)["piece.emise"]>;
 
 const estPiece = (op: { type: string }): op is Extract<Operation, { type: keyof typeof corpsFactures }> => op.type in corpsFactures;
+
+/** Ce qu'il reste à livrer, ligne par ligne. */
+export const resteALivrer = (
+  lignes: readonly { quantite: number }[],
+  livraisons: readonly { lignes: readonly { rang: number; quantite: number }[] }[],
+) =>
+  lignes.map(
+    (l, rang) => l.quantite - livraisons.flatMap((b) => b.lignes).reduce((s, x) => s + (x.rang === rang ? x.quantite : 0), 0),
+  );
 
 function refusPiece(op: Operation, passees: readonly Passee[]): string | null {
   if (!estPiece(op)) return null;
@@ -104,6 +126,12 @@ function refusPiece(op: Operation, passees: readonly Passee[]): string | null {
     if (p.emise.genre !== "devis") return "Seul un devis attend une réponse";
     return p.repondue ? "La réponse est déjà notée" : null;
   }
+  if (op.type === "piece.livree") {
+    if (p.emise.genre !== "facture") return "Un devis ne se livre pas : faites la facture";
+    const livrees = histoire.flatMap((x) => (x.type === "piece.livree" && x.corps.pieceId === op.corps.pieceId ? [x.corps] : []));
+    const reste = resteALivrer(p.emise.lignes, [...livrees, op.corps]);
+    return op.corps.lignes.some((l) => !p.emise!.lignes[l.rang]) || reste.some((n) => n < 0) ? "La livraison dépasse la facture" : null;
+  }
   if (p.emise.genre !== "facture") return "Un devis ne se paie pas : faites la facture";
   return op.corps.montant > p.emise.total - p.regle ? "Le montant dépasse le reste à payer" : null;
 }
@@ -112,6 +140,7 @@ export const extensionFactures: Extension = {
   tables: {
     piece: `id TEXT PRIMARY KEY, corps TEXT, le INTEGER, accord INTEGER, avoir TEXT, raison TEXT, annulee_le INTEGER`,
     piece_reglement: `id TEXT PRIMARY KEY, piece_id TEXT NOT NULL, montant INTEGER NOT NULL, moyen TEXT NOT NULL, le INTEGER NOT NULL`,
+    piece_livraison: `id TEXT PRIMARY KEY, piece_id TEXT NOT NULL, corps TEXT NOT NULL, le INTEGER NOT NULL`,
   },
   async appliquer(base, op) {
     if (!estPiece(op)) return;
@@ -122,6 +151,8 @@ export const extensionFactures: Extension = {
         return completer(base, "piece", op.corps.pieceId, { accord: op.corps.accord ? 1 : 0 });
       case "piece.annulee":
         return completer(base, "piece", op.corps.pieceId, { avoir: op.corps.numero, raison: op.corps.raison, annulee_le: op.faiteLe });
+      case "piece.livree":
+        return base.ecrire(`INSERT INTO piece_livraison VALUES (?, ?, ?, ?)`, [op.id, op.corps.pieceId, JSON.stringify(op.corps), op.faiteLe]);
       case "piece.reglee":
         return base.ecrire(`INSERT INTO piece_reglement VALUES (?, ?, ?, ?, ?)`, [
           op.id,
@@ -149,6 +180,7 @@ export const extensionFactures: Extension = {
   controler: (op, _, passees) => refusPiece(op, passees),
   numeroter(op) {
     if (op.type === "piece.emise") return op.corps.genre === "devis" ? ["compteur_devis", "DV"] : ["compteur_facture", "F"];
+    if (op.type === "piece.livree") return ["compteur_livraison", "BL"];
     return op.type === "piece.annulee" && op.corps.genre === "facture" ? ["compteur_avoir", "AV"] : null;
   },
 };
@@ -163,6 +195,7 @@ export interface Piece extends Emise {
   regle: number;
   reste: number;
   reglements: { montant: number; moyen: string; le: number }[];
+  livraisons: { id: string; numero: string | null; receveur: string; le: number; lignes: { rang: number; nom: string; quantite: number }[] }[];
   auteur: string | null;
 }
 
@@ -184,6 +217,11 @@ export async function lirePieces(base: Base): Promise<Piece[]> {
   const reglements = await base.lire<{ pieceId: string; montant: number; moyen: string; le: number }>(
     `SELECT piece_id AS pieceId, montant, moyen, le FROM piece_reglement ORDER BY le, id`,
   );
+  const livraisons = (
+    await base.lire<{ id: string; pieceId: string; corps: string; le: number }>(
+      `SELECT id, piece_id AS pieceId, corps, le FROM piece_livraison ORDER BY le, id`,
+    )
+  ).map(({ corps, ...l }) => ({ ...(JSON.parse(corps) as z.output<(typeof corpsFactures)["piece.livree"]>), ...l }));
   const corps = new Map(lignes.map((l) => [l.id, JSON.parse(l.corps) as Emise]));
   const facturees = new Set(lignes.filter((l) => l.annuleeLe === null).map((l) => corps.get(l.id)!.origine));
   return lignes.map(({ corps: _, accord, annuleeLe, ...l }) => {
@@ -205,6 +243,6 @@ export async function lirePieces(base: Base): Promise<Piece[]> {
               : accord
                 ? "accepte"
                 : "refuse";
-    return { ...p, ...l, statut, regle, reste, reglements: siens.map(({ pieceId: _p, ...r }) => r) };
+    return { ...p, ...l, statut, regle, reste, reglements: siens.map(({ pieceId: _p, ...r }) => r), livraisons: livraisons.filter((b) => b.pieceId === l.id) };
   });
 }

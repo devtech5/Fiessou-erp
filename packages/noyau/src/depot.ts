@@ -1,14 +1,29 @@
 import { bilan } from "./bilan.ts";
 import { nouvelId } from "./ids.ts";
-import { avecDemandes, libelleDemande, lireAvance, lireBureau, MOTIF_AVANCE, type Bureau } from "./metiers/entreprise.ts";
+import { lireCaisse, type EtatCaisse } from "./metiers/cloture.ts";
+import { lireComptabilite } from "./metiers/comptabilite.ts";
+import { avecDemandes, avecFiches, libelleDemande, lireAvance, lireBureau, MOTIF_AVANCE, type Bureau } from "./metiers/entreprise.ts";
 import type { Passee, Qui } from "./metiers/extension.ts";
 import { avecFactures, lirePieces, type Piece } from "./metiers/factures.ts";
 import { EXTENSIONS } from "./metiers/index.ts";
 import { lireConversations, type Conversation } from "./metiers/messagerie.ts";
+import { avecMobile, lireMobile, lireTransactions, type EtatMobile, type FiltreTransactions } from "./metiers/mobile.ts";
 import { lirePaie, ORGANISMES, type Paie } from "./metiers/paie.ts";
 import { lireFiches, type Fiche } from "./metiers/registres.ts";
 import { lireRh, type Rh } from "./metiers/presences.ts";
 import { lireRestaurant, type EtatRestaurant } from "./metiers/restaurant.ts";
+import { lireRevients, type Revient } from "./metiers/revient.ts";
+import {
+  avecLots,
+  lireDepots,
+  lireDetails,
+  lireLots,
+  MOTIFS_SORTIE,
+  niveauPeremption,
+  type Depots,
+  type DetailArticle,
+  type Lot,
+} from "./metiers/stock.ts";
 import { aRestaurant } from "./modules.ts";
 import { jourDe, libelleMois } from "./calendrier.ts";
 import { MOYENS } from "./champs.ts";
@@ -41,11 +56,17 @@ export interface Article {
   stock: number;
   /** Ce que CET appareil peut encore vendre sans réseau. */
   disponible: number;
+  /** Périmé, encore en stock : compté, mais pas à vendre. */
+  perime: number;
+  /** Référence, code-barres, marque… Null tant que personne ne l'a rempli. */
+  detail: DetailArticle | null;
+  /** Coût de revient. Null s'il n'est pas connu, ou pas montré à cette personne. */
+  cout: number | null;
 }
 
 export interface Ecriture {
   id: string;
-  genre: "vente" | "credit" | "depense" | "reglement";
+  genre: "vente" | "credit" | "depense" | "reglement" | "commission";
   libelle: string;
   motif: string | null;
   montant: number;
@@ -86,6 +107,13 @@ export interface Etat {
   conversations: Conversation[];
   /** Null si l'activité n'a pas de restaurant. */
   restaurant: EtatRestaurant | null;
+  /** Null si l'activité n'est pas un point mobile money. */
+  mobile: EtatMobile | null;
+  /** Les lots reçus et ce qu'il en reste. */
+  lots: Lot[];
+  depots: Depots;
+  caisse: EtatCaisse;
+  revients: Revient[];
   attente: number;
   refus: { id: string; raison: string }[];
   derniereSynchro: number | null;
@@ -94,7 +122,7 @@ export interface Etat {
 }
 
 /** À augmenter quand une table déduite change : elle est alors refaite depuis le journal. */
-const VERSION = 10;
+const VERSION = 12;
 const DEDUITES = ["article", "stock", "client", "ecriture", ...EXTENSIONS.flatMap((x) => Object.keys(x.tables))];
 
 const TABLES = [
@@ -125,6 +153,23 @@ const debutDuMois = (jour: number) => {
   const j = new Date(jour);
   return new Date(j.getFullYear(), j.getMonth(), 1).getTime();
 };
+/** Ce qui a fait bouger le stock, en mots. */
+function libelleMouvement(op: Operation): string {
+  switch (op.type) {
+    case "vente":
+      return `Ticket ${op.corps.numero ?? ""}`.trim();
+    case "piece.emise":
+      return `Facture ${op.corps.numero ?? ""}`.trim();
+    case "piece.annulee":
+      return `Avoir ${op.corps.numero ?? ""}`.trim();
+    case "lot.sorti":
+      return MOTIFS_SORTIE[op.corps.motif];
+    case "stock.mouvement":
+      return { entree: "Entrée en stock", comptage: "Inventaire", perte: "Perte", retour: "Retour au fournisseur" }[op.corps.motif];
+    default:
+      return "Réception";
+  }
+}
 type Quelquun = { id: string; nom: string };
 type LigneOperation = { id: string; type: string; corps: string; faite_le: number };
 const lireOperation = (l: LigneOperation): Operation =>
@@ -311,8 +356,15 @@ export class Depot {
 
   ticket(id: string): Promise<Ticket | null> {
     return this.transaction(async () => {
-      const [ligne] = await this.base.lire<LigneOperation>(`SELECT * FROM operation WHERE id = ? AND type = 'vente'`, [id]);
+      const [ligne] = await this.base.lire<LigneOperation>(
+        `SELECT * FROM operation WHERE id = ? AND type IN ('vente', 'fiche.encaissee')`,
+        [id],
+      );
       const op = ligne && lireOperation(ligne);
+      if (op?.type === "fiche.encaissee") {
+        const { libelle: nom, montant: total, ...reste } = op.corps;
+        return { ...reste, total, lignes: [{ articleId: null, nom, prix: total, quantite: 1 }], faiteLe: op.faiteLe };
+      }
       return op?.type === "vente" ? { ...op.corps, faiteLe: op.faiteLe } : null;
     });
   }
@@ -335,6 +387,17 @@ export class Depot {
          DO UPDATE SET quantite = quantite + excluded.quantite, suivi = max(suivi, excluded.suivi)`,
         [e.articleId, e.ecart, e.suivi ? 1 : 0],
       );
+      const c = op.corps as Partial<{ lotId: string; pieceId: string; client: Quelquun | null; numero: string | null }>;
+      await this.base.ecrire(`INSERT INTO mouvement_stock VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [
+        op.id,
+        e.articleId,
+        e.ecart,
+        op.faiteLe,
+        c.lotId ?? null,
+        c.pieceId ?? null,
+        libelleMouvement(op),
+        c.client?.nom ?? null,
+      ]);
     }
     const ecrire = (
       genre: Ecriture["genre"],
@@ -439,6 +502,16 @@ export class Depot {
       case "fiche.reglee":
         await ecrire("depense", op.corps.libelle, op.corps.montant, MOYENS[op.corps.moyen], { motif: op.corps.motif });
         break;
+      // La seule recette du point : l'argent des transactions est celui des clients.
+      case "mobile.commission":
+        await ecrire("commission", `Commission ${MOYENS[op.corps.reseau]}`, op.corps.montant, MOYENS[op.corps.reseau]);
+        break;
+      case "fiche.encaissee": {
+        const { client, montant, libelle, paiement } = op.corps;
+        if (paiement.genre === "credit") await ecrire("credit", libelle, montant, `À crédit, ${client!.nom}`, { client });
+        else await ecrire("vente", libelle, montant, MOYENS[paiement.moyen], { client });
+        break;
+      }
       case "credit.repris":
         await ecrire("credit", `Solde antérieur de ${op.corps.client.nom}`, op.corps.montant, "Repris à l’ouverture", {
           client: op.corps.client,
@@ -528,7 +601,7 @@ export class Depot {
     return true;
   }
 
-  private async articles(): Promise<Article[]> {
+  private async articles(lots?: readonly Lot[]): Promise<Article[]> {
     const lignes = await this.base.lire<{
       id: string;
       nom: string;
@@ -548,6 +621,11 @@ export class Depot {
     for (const l of await this.base.lire<LigneOperation>(`SELECT * FROM operation WHERE rang IS NULL AND refus IS NULL`)) {
       for (const e of effetsStock(lireOperation(l))) attente.set(e.articleId, (attente.get(e.articleId) ?? 0) + e.ecart);
     }
+    const { details, couts } = await lireDetails(this.base);
+    const jour = jourDe(Date.now());
+    const perimes = new Map<string, number>();
+    for (const l of lots ?? (await lireLots(this.base)))
+      if (niveauPeremption(l.peremption, jour) === "perime") perimes.set(l.articleId, (perimes.get(l.articleId) ?? 0) + l.reste);
     return lignes.map((l) => ({
       id: l.id,
       nom: l.nom,
@@ -556,7 +634,10 @@ export class Depot {
       variante: l.variante,
       suivi: l.suivi === 1,
       stock: l.quantite,
-      disponible: Math.max(0, (l.part ?? 0) + (attente.get(l.id) ?? 0)),
+      disponible: Math.max(0, (l.part ?? 0) + (attente.get(l.id) ?? 0) - (perimes.get(l.id) ?? 0)),
+      perime: perimes.get(l.id) ?? 0,
+      detail: details.get(l.id) ?? null,
+      cout: couts.get(l.id) ?? null,
     }));
   }
 
@@ -614,6 +695,11 @@ export class Depot {
     return this.transaction(() => this.lireJournal(filtre));
   }
 
+  /** Les transactions mobile money d'une période, annulées comprises. */
+  transactions(filtre: FiltreTransactions) {
+    return this.transaction(() => lireTransactions(this.base, filtre));
+  }
+
   /** Qui a fait quoi : les dernières opérations connues de cet appareil. */
   activites(limite = 300) {
     return this.transaction(() =>
@@ -631,28 +717,43 @@ export class Depot {
     return this.transaction(() => lireAvance(this.base, personneId, debut));
   }
 
+  /** Toutes les écritures comptables, de la plus ancienne à la plus récente. */
+  comptabilite() {
+    return this.transaction(() => lireComptabilite(this.base));
+  }
+
   etat(debutJour: number): Promise<Etat> {
     return this.transaction(async () => {
       const entreprise = await this.entreprise();
       // Un vendeur ne voit que ce que son appareil a encaissé.
       const ecritures = await this.lireJournal({ debut: debutJour, ici: entreprise?.role === "vendeur" });
       const { encaisse, depense } = bilan(ecritures);
+      const lots = entreprise && avecLots(entreprise) ? await lireLots(this.base) : [];
+      const ici = (await this.meta("appareil"))!;
       return {
         entreprise,
-        articles: await this.articles(),
+        articles: await this.articles(lots),
         jour: { encaisse, depense, ecritures },
         clients: await this.clients(),
         bureau: entreprise && avecDemandes(entreprise) ? await lireBureau(this.base, debutDuMois(debutJour)) : null,
         rh: entreprise && avecDemandes(entreprise) ? await lireRh(this.base, jourDe(debutJour)) : null,
         paie: entreprise && avecDemandes(entreprise) ? await lirePaie(this.base) : null,
         pieces: entreprise && avecFactures(entreprise) ? await lirePieces(this.base) : [],
-        fiches: entreprise && avecDemandes(entreprise) ? await lireFiches(this.base) : [],
+        fiches: entreprise && avecFiches(entreprise) ? await lireFiches(this.base, quiEst(entreprise)) : [],
         conversations: entreprise && avecDemandes(entreprise) ? await lireConversations(this.base, quiEst(entreprise)) : [],
         restaurant: entreprise && aRestaurant(entreprise) ? await lireRestaurant(this.base, jourDe(debutJour), debutJour) : null,
+        mobile:
+          entreprise && avecMobile(entreprise)
+            ? await lireMobile(this.base, debutJour, voitTout(entreprise.role) ? undefined : { nom: await this.meta("auteur") })
+            : null,
+        lots,
+        depots: await lireDepots(this.base),
+        caisse: await lireCaisse(this.base, ici),
+        revients: await lireRevients(this.base),
         attente: await this.compterAttente(),
         refus: await this.base.lire<{ id: string; raison: string }>(`SELECT id, refus AS raison FROM operation WHERE refus IS NOT NULL`),
         derniereSynchro: Number(await this.meta("synchro")) || null,
-        appareilId: (await this.meta("appareil"))!,
+        appareilId: ici,
         appareils: JSON.parse((await this.meta("appareils")) ?? "[]") as Reponse["appareils"],
       };
     });

@@ -1,7 +1,8 @@
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
-import { modulesPour, parGroupe, peutEntrer, type Enseigne, type Entreprise } from "@fiessou/noyau";
+import { modulesPour, peutEntrer, type Enseigne, type Entreprise, type Groupe } from "@fiessou/noyau";
 
+import { prendreRetour } from "./annuaire/retour.ts";
 import { DEMO } from "./demo.ts";
 import { Acces } from "./ecrans/Acces.tsx";
 import { Activites } from "./ecrans/Activites.tsx";
@@ -9,22 +10,29 @@ import { Articles } from "./ecrans/Articles.tsx";
 import { Administration } from "./ecrans/Administration.tsx";
 import { Clients } from "./ecrans/Clients.tsx";
 import { Comptes } from "./ecrans/Comptes.tsx";
-import { ChangerDePersonnage, Demo } from "./ecrans/Demo.tsx";
-import { Embleme, MaMarque, Signature } from "./ecrans/Enseigne.tsx";
+import { Demo } from "./ecrans/Demo.tsx";
+import { EnTete, Quai } from "./ecrans/Coque.tsx";
+import { MaMarque } from "./ecrans/Enseigne.tsx";
+import { garderReduit, lireReduit, MenuComplet, MenuEtroit, Tiroir, useAppareil } from "./ecrans/Menu.tsx";
 import { Definition } from "./ecrans/Modules.tsx";
 import { Depense, Jour } from "./ecrans/Jour.tsx";
 import { Activite, MonCompte, Parametres, Synchro } from "./ecrans/Parametres.tsx";
+import { Installer, InvitationInstaller } from "./ecrans/Installer.tsx";
 import { BandeauLicence, Licence } from "./ecrans/Licence.tsx";
 import { Personnel } from "./ecrans/Personnel.tsx";
 import { Proteger, Rappel, SecuriteDuCompte } from "./ecrans/Protection.tsx";
 import { BoutonsTicket } from "./ecrans/Ticket.tsx";
+import { ChoisirTuiles, Suivre, TousLesModules } from "./ecrans/Tuiles.tsx";
 import { Vendre } from "./ecrans/Vendre.tsx";
 import { NouveauCode, Verrou } from "./ecrans/Verrou.tsx";
 import { actualiserCompte, continuerEntree, useVue, type Vue } from "./magasin.ts";
 import { useEnseigne } from "./marque.ts";
 import { BUREAU, GESTION, PATRON, TOUS, VENTE, type Ecrans } from "./metiers/ecran.ts";
 import { accueilPour, ECRANS_ENTREPRISE } from "./metiers/entreprise/index.ts";
+import { ECRANS_MOBILE } from "./metiers/mobile/index.ts";
+import { ECRANS_NEGOCE } from "./metiers/negoce/index.ts";
 import { ECRANS_RESTAURANT } from "./metiers/restaurant/index.ts";
+import { ECRANS_TRANSPORT } from "./metiers/transport/index.ts";
 import { codePropose, noterCodePropose } from "./verrou.ts";
 
 /** Chaque écran dit qui peut l'ouvrir. Le serveur vérifie de nouveau ce que chacun note. */
@@ -41,10 +49,19 @@ const ECRANS: Ecrans = {
   synchro: { ecran: Synchro, roles: TOUS, module: "parametres" },
   compte: { ecran: MonCompte, roles: TOUS, module: "parametres" },
   securite: { ecran: SecuriteDuCompte, roles: TOUS, module: "parametres" },
+  installer: { ecran: Installer, roles: TOUS, module: "parametres" },
   licence: { ecran: Licence, roles: PATRON, module: "parametres" },
+  // Les pages de l'accueil : le menu y éclaire « Accueil ».
+  modules: { ecran: TousLesModules, roles: TOUS, module: "" },
+  tuiles: { ecran: ChoisirTuiles, roles: TOUS, module: "" },
+  suivre: { ecran: Suivre, roles: TOUS, module: "" },
   // Les écrans de chaque métier.
   ...ECRANS_ENTREPRISE,
   ...ECRANS_RESTAURANT,
+  ...ECRANS_MOBILE,
+  ...ECRANS_TRANSPORT,
+  // Après l'entreprise : le module Commercial y gagne le calcul du mois.
+  ...ECRANS_NEGOCE,
 };
 
 const REPORTE = "fiessou-protection-reportee";
@@ -69,9 +86,20 @@ export function App() {
   const [, redessiner] = useState(0);
   const { compte, etat } = vue;
 
+  // Une fois entré, l'adresse redevient celle de l'application.
+  useEffect(() => {
+    if (compte && location.pathname !== "/") history.replaceState(null, "", `/${location.hash}`);
+  }, [compte]);
+
   const entre = vue.phase === "pret" && !!compte && peutEntrer(compte);
   // La liste des activités est chez Fiessou ; tout le reste est chez l'entreprise.
   const chezFiessou = entre && !vue.verrouille && (!vue.courante || ecran === "activites");
+  // Venu de l'annuaire pour se connecter, on y retourne aussitôt.
+  const dedans = entre && !vue.verrouille;
+  useEffect(() => {
+    const retour = dedans && prendreRetour();
+    if (retour) location.replace(retour);
+  }, [dedans]);
   const enseigne = useEnseigne(entre ? (etat?.entreprise ?? null) : null, chezFiessou);
 
   if (vue.phase !== "pret") return <Attente phase={vue.phase} nom={enseigne?.nom} />;
@@ -171,6 +199,7 @@ export function App() {
       )}
       {orange && cle !== "securite" && cle !== "licence" && <Rappel />}
       {cle !== "licence" && <BandeauLicence entreprise={etat.entreprise} accueil={!choisi} />}
+      {!choisi && !ticket && <InvitationInstaller />}
       {!!compte.appareilsEnAttente?.length && cle !== "personnel" && (
         <p className="message">
           <a href="#personnel">
@@ -184,7 +213,7 @@ export function App() {
         <>
           <h1>Ticket</h1>
           <BoutonsTicket id={ticket} entreprise={etat.entreprise} />
-          <a href="#">Retour à l’accueil</a>
+          <a className="retour" href="#">Retour à l’accueil</a>
         </>
       ) : (
         // La clé remet l'écran à zéro quand on change d'activité.
@@ -194,14 +223,14 @@ export function App() {
   );
 }
 
-/** En-tête, barre de connexion, et sur grand écran la liste des modules à gauche. */
+/** Le menu, l'en-tête et la page : en tiroir sur téléphone, étroit sur tablette, complet sur ordinateur. */
 function Cadre({
   vue,
   titre,
   entreprise,
   enseigne = null,
   large = false,
-  actif,
+  actif = "",
   attente = 0,
   children,
 }: {
@@ -215,58 +244,48 @@ function Cadre({
   attente?: number;
   children: React.ReactNode;
 }) {
-  const barre = texteBarre(vue);
+  const appareil = useAppareil();
+  const [tiroir, definirTiroir] = useState<{ ouverte?: Groupe } | null>(null);
+  const [reduit, definirReduit] = useState(lireReduit);
+  const telephone = appareil === "telephone";
+  // Ailleurs que sur téléphone, l'en-tête dit déjà si l'on est en ligne.
+  const barre = telephone || !entreprise ? texteBarre(vue, attente) : null;
+  const complet = appareil === "ordinateur" && !reduit;
+  const reduire = (r: boolean) => {
+    garderReduit(r);
+    definirReduit(r);
+  };
   return (
-    <div className={`${barre ? "avec-barre" : ""} ${entreprise ? "avec-cote" : ""} ${large ? "large" : ""}`}>
-      <header className="entete">
-        <div>
-          <a className="logo" href="#" aria-label="Accueil">
-            <Embleme enseigne={enseigne} />
-          </a>
-          {entreprise ? (
-            <a className="titre" href="#activites" aria-label={`${titre}, changer d’activité`}>
-              <strong>{titre}</strong>
-            </a>
-          ) : (
-            <strong>{titre}</strong>
-          )}
-          {attente > 0 && (
-            <a className="reglages" href="#synchro">
-              {attente} à envoyer
-            </a>
-          )}
-          {DEMO && <ChangerDePersonnage />}
-        </div>
-      </header>
-      {entreprise && (
-        <nav className="cote" aria-label="Menu">
-          <a href="#" aria-current={actif === "" ? "page" : undefined}>
-            Accueil
-          </a>
-          {parGroupe(modulesPour(entreprise)).map(({ groupe, modules }) => (
-            <Fragment key={groupe}>
-              {groupe && <h2>{groupe}</h2>}
-              {modules.map((m) => (
-                <a key={m.cle} href={`#${m.cle}`} aria-current={actif === m.cle ? "page" : undefined}>
-                  {m.nom}
-                </a>
-              ))}
-            </Fragment>
-          ))}
-          <Signature />
-        </nav>
+    <div
+      className={`${entreprise && telephone ? "avec-quai" : ""} ${barre ? "avec-barre" : ""} ${entreprise ? "avec-cote" : ""} ${complet ? "deplie" : ""} ${large ? "large" : ""}`}
+    >
+      {entreprise && complet && <MenuComplet entreprise={entreprise} enseigne={enseigne} actif={actif} reduire={() => reduire(true)} />}
+      {entreprise && !telephone && !complet && (
+        <MenuEtroit
+          entreprise={entreprise}
+          enseigne={enseigne}
+          actif={actif}
+          ouvrir={(ouverte) => definirTiroir({ ouverte })}
+          agrandir={appareil === "ordinateur" ? () => reduire(false) : undefined}
+        />
       )}
+      <EnTete vue={vue} titre={titre} entreprise={entreprise} enseigne={enseigne} attente={attente} telephone={telephone} ouvrirMenu={() => definirTiroir({})} />
       <main className="pile">
         {children}
         {entreprise && <Definition module={modulesPour(entreprise).find((m) => m.cle === actif)} />}
       </main>
+      {entreprise && !telephone && <footer className="signe">Propulsé par Fiessou</footer>}
+      {entreprise && telephone && <Quai entreprise={entreprise} actif={actif} ouvrirMenu={() => definirTiroir({})} />}
+      {entreprise && tiroir && (
+        <Tiroir entreprise={entreprise} enseigne={enseigne} actif={actif} ouverte={tiroir.ouverte} fermer={() => definirTiroir(null)} />
+      )}
       <div role="status">{barre && <p className={vue.enLigne ? "barre verte" : "barre"}>{barre}</p>}</div>
     </div>
   );
 }
 
-function texteBarre(vue: Vue) {
-  if (vue.enLigne === false) return "Aucune connexion Internet";
+function texteBarre(vue: Vue, attente: number) {
+  if (vue.enLigne === false) return attente > 0 ? `Hors ligne, ${attente} à envoyer` : "Hors ligne";
   return vue.retour ? "De nouveau en ligne" : null;
 }
 
@@ -284,12 +303,3 @@ function Attente({ phase, nom = "Fiessou" }: { phase: Vue["phase"]; nom?: string
     </main>
   );
 }
-
-export const Logo = () => (
-  <svg width="34" height="32" viewBox="0 0 34 32" aria-hidden="true">
-    <path d="M2 3h30v9H2z" fill="#fff" />
-    <path d="M2 12h7.5v5a3.75 3.75 0 0 1-7.5 0zM17 12h7.5v5a3.75 3.75 0 0 1-7.5 0z" fill="#fff" />
-    <path d="M9.5 12H17v5a3.75 3.75 0 0 1-7.5 0zM24.5 12H32v5a3.75 3.75 0 0 1-7.5 0z" fill="#f28c28" />
-    <path d="M5 22h24v8h-8v-6h-8v6H5z" fill="#fff" />
-  </svg>
-);

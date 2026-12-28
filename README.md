@@ -52,13 +52,44 @@ entreprise inventée et affiche ses accès. Arrêtez le serveur avant.
 - Messagerie : un message ne part qu’à ses participants. Le propriétaire lui-même ne lit pas les discussions où il n’est pas.
 - Fichiers joints : 10 Mo au plus, gardés dans la base du serveur (table `fichier`, 500 Mo par entreprise) et sauvegardés avec elle. Le journal n’en garde que le nom et l’empreinte. Un fichier s’ouvre seulement si la fiche ou le message qui le porte est visible, et demande Internet.
 - Pas encore reliés : boîte mail, vidéo de Meeting, images des caméras, envoi automatique WhatsApp. Le champ `exige` d’un module dit ce qui manque, et l’écran l’affiche.
+- Négoce (repris de Holy Suite) : lots et péremptions, dépôts, prix de revient d'un import, bons de livraison, clôture de caisse, créances par ancienneté, commissions, journaux comptables. Les lots s'ouvrent au matériel médical dès une personne ; le reste dépend du métier et de la taille (`avecLots`, `avecNegoce`, `avecCloture`).
+- Un lot n'est pas choisi au comptoir : le premier qui périme est réputé vendu le premier (`repartirLots`). Un lot périmé reste compté mais ne se vend plus.
+- Les écritures comptables ne sont pas enregistrées : `metiers/comptabilite.ts` les déduit du journal, sur le plan SYSCOHADA. Ce qui n'a pas de compte va au 471, et la comptable le classe par une opération diverse. Le stock n'y est pas valorisé.
+- Un vendeur ne reçoit jamais un coût de revient : le serveur ne le lui envoie pas.
 - Module Restaurant : la salle, la cuisine et le menu s'ouvrent pour un restaurant et pour un hôtel. Un plat est un article, avec une photo légère gardée dans le journal. Un paiement solde des lignes de commande, une par une si chacun paie sa part. Seul le gérant ou le propriétaire annule un plat commandé.
 - Une réservation occupe sa table deux heures. « En retard » se calcule et ne se note pas. Deux appareils sans Internet peuvent promettre la même table : l'écran le signale.
+- Module Mobile money (repris de VSN) : il s'ouvre pour un point mobile money. Fiessou tient le registre et n'envoie pas d'argent. Un dépôt ou un retrait déplace l'argent du client entre les espèces et le réseau, jamais dans les recettes ; seule la commission reçue est une recette. Les soldes sont ceux de la trésorerie (`metiers/soldes.ts`). Au-dessus du plafond, un agent attend l'accord du responsable.
 - Chaque entreprise a son logo, son slogan et une ou deux couleurs. `packages/noyau/src/marque.ts` en déduit toute l'interface en gardant les textes lisibles : un écran n'utilise que les variables de `style.css`, jamais une couleur en dur.
 - `GET /api/enseignes/:id` montre l'enseigne avant la connexion. L'identifiant vient du lien d'invitation, jamais d'un e-mail ou d'un numéro saisi : cela dirait qui a un compte.
 - Le code court ferme l'écran, même sans réseau. Il ne chiffre pas les données de l'appareil.
 - Une personne a une seule fiche, commune à toutes les activités du compte. Une seule activité la paie.
 - Toute table métier porte `entreprise_id`, et toute requête filtre dessus.
+
+## Site ouvert à tous
+
+`apps/client/src/public/` : l'arrivée (`/`), qui mène au côté Public (`/annuaire`) ou au côté Pro (`/pro`). `main.tsx`
+choisit entre ce site et l'application ; un visiteur ne charge ni le stockage ni la synchronisation. Sur un appareil où
+quelqu'un est déjà entré, ou avec un lien d'invitation, `/` ouvre l'application. `/inscription` et `/connexion` ouvrent
+la bonne porte. Les prix viennent de `GET /api/offre`. Les contacts et les mentions légales se remplissent dans
+`CONTACT` (`contenu.ts`) ; vides, ils ne s'affichent pas.
+
+## Annuaire
+
+`/annuaire` : la recherche par ville et par secteur, la page de chaque entreprise et la demande de devis
+(`apps/client/src/annuaire/`, règles dans `packages/noyau/src/annuaire.ts`, serveur dans `apps/serveur/src/annuaire.ts`).
+Sans compte, on voit la bannière, le logo, le nom, le secteur, le lieu et les horaires ; c'est le serveur qui retient les
+coordonnées et les services. L'entreprise remplit sa page et répond aux demandes dans le module « Annuaire ». Le numéro du
+client ne lui est donné qu'une fois la demande acceptée. La page est gratuite : elle ne demande aucune licence. Tout se lit en ligne, rien ne se garde sur l'appareil.
+
+## Transport
+
+Courses avec chauffeur, livraisons et location, repris de Tobi Drive. Tout se
+tient en registres (`registres-liste.ts`) ; les calculs de prix et de
+disponibilité sont dans `packages/noyau/src/metiers/transport.ts`, les écrans
+dans `apps/client/src/metiers/transport/`. Un chauffeur entre comme employé et
+ne reçoit que ses trajets : `conducteur` relie le trajet à sa fiche du
+personnel. `fiche.encaissee` note ce que le client paie, avec un numéro de
+ticket ; `fiche.quittee` retire la fiche à la personne qui ne la suit plus.
 
 ## Ancien code
 
@@ -71,7 +102,7 @@ Logiciel propriétaire, tous droits réservés. Voir [LICENSE](./LICENSE).
 
 ## Démonstration
 
-Un mode à part montre le Restaurant et l'Entreprise avec des données inventées.
+Un mode à part montre le Restaurant, l'Entreprise et le négoce médical avec des données inventées.
 Il n'a pas de base à créer : tout vit en mémoire et repart à neuf au démarrage,
 chaque nuit à 3 h (UTC), ou avec « Remettre les exemples à zéro ».
 

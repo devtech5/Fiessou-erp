@@ -8,13 +8,20 @@ import { abandonnerEntree, actualiserCompte, quitter, terminerEntree, useVue } f
 import { accueillirInvite, lireInvitation, oublierEnseigne, oublierInvitation, useEnseigneRetenue } from "../marque.ts";
 import { Erreur, useAction } from "../outils.tsx";
 import { Facade, Signature } from "./Enseigne.tsx";
+import { Icone } from "../icones.tsx";
+import { CONNEXION, INSCRIPTION } from "../public/adresses.ts";
+import { Coche } from "../mouvement.tsx";
 import { Jauge, Suite } from "./Protection.tsx";
+
+/** La page publique mène droit à la bonne porte. */
+const demandee = (): Porte | null =>
+  location.pathname === INSCRIPTION ? "inscription" : location.pathname === CONNEXION ? "connexion" : null;
 
 type Porte = "inscription" | "connexion" | "oubli" | "employe";
 
 /** Comme Google : le compte se crée par e-mail, puis on y associe un numéro, puis on le protège. */
 export function Acces({ compte, securite }: { compte: Compte | null; securite: Securite | null }) {
-  const [voulue, definirPorte] = useState<Porte | null>(null);
+  const [voulue, definirPorte] = useState(demandee);
   const enseigne = useEnseigneRetenue();
   // Sur un appareil qui connaît déjà la maison, on se connecte : on ne crée pas de compte.
   const porte = voulue ?? (!enseigne ? "inscription" : enseigne.employe ? "employe" : "connexion");
@@ -25,7 +32,7 @@ export function Acces({ compte, securite }: { compte: Compte | null; securite: S
   };
   const { enCours, erreur, lancer } = useAction();
   return (
-    <>
+    <div className="connexion">
       <Facade enseigne={enseigne} />
       <main className="pile">
         {securite ? (
@@ -100,10 +107,18 @@ export function Acces({ compte, securite }: { compte: Compte | null; securite: S
             <Signature />
           </>
         )}
+        {!enseigne && !compte && !securite && <RetourAuSite />}
       </main>
-    </>
+    </div>
   );
 }
+
+/** Le visiteur venu par la page publique peut y revenir. */
+export const RetourAuSite = () => (
+  <a className="lien" href="/pro">
+    Découvrir Fiessou
+  </a>
+);
 
 export function Formulaire({
   titre,
@@ -427,13 +442,30 @@ function Oubli() {
 /** Se reconnecter : par empreinte, par mot de passe, ou par numéro pour un employé. */
 export function Connexion({ reussi }: { reussi?: () => void }) {
   const parNumero = useVue().compte?.email === null;
+  const chezSoi = useEnseigneRetenue() !== null;
+  const [reconnu, definirReconnu] = useState(false);
   const { enCours, erreur, lancer } = useAction();
   if (parNumero) return <Employe reussi={reussi} />;
   const finir = async () => {
     if (await terminerEntree()) reussi?.();
   };
+  const entrer = () =>
+    void lancer(async () => {
+      await entrerParEmpreinte();
+      definirReconnu(true);
+      // Le temps de voir la coche.
+      await new Promise((r) => setTimeout(r, 450));
+      await finir();
+    });
   return (
     <>
+      {empreintePossible() && chezSoi && (
+        <button className={`doigt ${enCours ? "attend" : ""} ${reconnu ? "reconnu" : ""}`} disabled={enCours} onClick={entrer}>
+          <span>{reconnu ? <Coche /> : <Icone nom="empreinte" />}</span>
+          Entrer avec mon empreinte ou mon visage
+        </button>
+      )}
+      {chezSoi && <Erreur texte={erreur} />}
       <Formulaire
         titre="Se connecter"
         bouton="Entrer"
@@ -448,21 +480,12 @@ export function Connexion({ reussi }: { reussi?: () => void }) {
         </label>
         <ChampMotDePasse />
       </Formulaire>
-      {empreintePossible() && (
-        <button
-          className="bouton creux large"
-          disabled={enCours}
-          onClick={() =>
-            void lancer(async () => {
-              await entrerParEmpreinte();
-              await finir();
-            })
-          }
-        >
+      {empreintePossible() && !chezSoi && (
+        <button className="bouton creux large" disabled={enCours} onClick={entrer}>
           Entrer avec mon empreinte ou mon visage
         </button>
       )}
-      <Erreur texte={erreur} />
+      {!chezSoi && <Erreur texte={erreur} />}
     </>
   );
 }

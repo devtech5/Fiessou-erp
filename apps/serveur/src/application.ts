@@ -25,6 +25,7 @@ import {
   type Role,
 } from "@fiessou/noyau";
 
+import { creerAnnuaire, devisEnAttente } from "./annuaire.ts";
 import type { Base } from "./base.ts";
 import { creerComptes, OUVERTES } from "./comptes.ts";
 import { lireEquipe, type Equipier, type Place } from "./droits.ts";
@@ -48,6 +49,8 @@ export interface Options {
   messager: Messager;
   /** Pour les entreprises d'exemple : ni double facteur, ni appareil à autoriser, ni limite d'essais. */
   exemple?: boolean;
+  /** Démonstration : chaque visiteur voit tout le stock, au lieu d'en recevoir une part de plus en plus petite. */
+  stockEntier?: boolean;
   /** Tant que le mobile money n'est pas relié : le client simule son paiement. Jamais en production. */
   paiementEssai?: boolean;
   /** Rappels et ménage, chaque heure. Inutiles aux exemples et à la démonstration. */
@@ -64,11 +67,24 @@ const refuser = (status: 400 | 401 | 403 | 404, message: string): never => {
   throw new HTTPException(status, { message });
 };
 
-export function creerApplication({ base, adresse, secret, messager, exemple = false, paiementEssai = false, entretien = !exemple, administrateurs = [], quotaFichiers = QUOTA }: Options) {
+export function creerApplication({ base, adresse, secret, messager, exemple = false, stockEntier = false, paiementEssai = false, entretien = !exemple, administrateurs = [], quotaFichiers = QUOTA }: Options) {
   const gardien = creerGardien({ base, secret, messager, exemple });
   const licences = creerLicences({ base, messager, exemple, essai: paiementEssai });
   const cles = creerCles(gardien, adresse);
   const auth = creerComptes({ adresse, secret, gardien, cles });
+  const annuaire = creerAnnuaire({
+    base,
+    adresse,
+    messager,
+    exemple,
+    places: gardien.places,
+    visiteur: async (headers) => {
+      const s = await auth.api.getSession({ headers });
+      const utilisateur = s && (await gardien.lire(s.user.id));
+      const [session] = s ? await base.select().from(schema.session).where(eq(schema.session.id, s.session.id)) : [];
+      return utilisateur && session ? { utilisateur, bloque: (await gardien.blocageDe(utilisateur, session)) !== null } : null;
+    },
+  });
   if (entretien)
     setInterval(() => {
       void gardien.entretenir().catch(console.error);
@@ -124,6 +140,7 @@ export function creerApplication({ base, adresse, secret, messager, exemple = fa
     const equipes = new Map<string, Equipier[]>();
     for (const e of activites) equipes.set(e.id, await lireEquipe(base, e.id));
     const periodes = await licences.lirePeriodes(base, [...equipes.keys()]);
+    const devis = await devisEnAttente(base, [...equipes.keys()]);
     return {
       id,
       nom: u.name,
@@ -132,7 +149,7 @@ export function creerApplication({ base, adresse, secret, messager, exemple = fa
       telephone: u.phoneNumber,
       telephoneVerifie: u.phoneNumberVerified,
       niveau: gardien.niveau(u),
-      entreprises: activites.map((e) => versEntreprise(e, roles.get(e.id)!, equipes.get(e.id)!, licences, periodes.get(e.id)!)),
+      entreprises: activites.map((e) => versEntreprise(e, roles.get(e.id)!, equipes.get(e.id)!, licences, periodes.get(e.id)!, devis.get(e.id))),
       personnel: await lirePersonnel(base, id),
       appareilsEnAttente: await gardien.appareilsEnAttente(id),
       ...(estAdministrateur(u) && { admin: true }),
@@ -236,10 +253,26 @@ export function creerApplication({ base, adresse, secret, messager, exemple = fa
   api.post("/entreprises/:id/synchro", async (c) => {
     const envoi = await lireCorps(c.req.raw, schemaEnvoi);
     const place = await exigerRole(c.var.utilisateur, c.req.param("id"));
-    return c.json(await traiterEnvoi(base, c.req.param("id"), { id: c.var.utilisateur.id, ...place }, envoi, licences));
+    return c.json(await traiterEnvoi(base, c.req.param("id"), { id: c.var.utilisateur.id, ...place }, envoi, licences, stockEntier));
   });
 
   /* ---------- Licence : le propriétaire seul, une fois son compte protégé. ---------- */
+
+  /* ---------- Annuaire : la page publique, et les demandes de devis reçues ---------- */
+
+  const RECOIT: Role[] = ["proprietaire", "gerant", "vendeur"];
+  api.get("/entreprises/:id/annuaire", async (c) => {
+    await exigerRole(c.var.utilisateur, c.req.param("id"), ...RECOIT);
+    return c.json({ page: await annuaire.lirePage(c.req.param("id")), demandes: await annuaire.recues(c.req.param("id")) });
+  });
+  api.put("/entreprises/:id/annuaire", exigerVerifie, async (c) => {
+    await exigerRole(c.var.utilisateur, c.req.param("id"), "proprietaire");
+    return c.json(await annuaire.enregistrerPage(c.req.param("id"), c.req.raw));
+  });
+  api.post("/entreprises/:id/devis/:demande", async (c) => {
+    await exigerRole(c.var.utilisateur, c.req.param("id"), ...RECOIT);
+    return c.json(await annuaire.repondre(c.req.param("id"), c.var.utilisateur, c.req.param("demande"), c.req.raw));
+  });
 
   api.get("/entreprises/:id/licence", async (c) => {
     await exigerRole(c.var.utilisateur, c.req.param("id"), "proprietaire");
@@ -362,6 +395,10 @@ export function creerApplication({ base, adresse, secret, messager, exemple = fa
       : [];
     return e ? c.json(e satisfies Enseigne) : refuser(404, "Entreprise introuvable");
   });
+  // Avant le reste : l'annuaire se lit sans compte.
+  app.route("/api/annuaire", annuaire.publique);
+  /** Les prix de la page publique : ceux que l'administration vient de fixer. */
+  app.get("/api/offre", async (c) => c.json(await licences.lireOffre()));
   app.route("/api", api);
   app.onError((erreur, c) => {
     if (erreur instanceof APIError) return c.json(erreur.body ?? {}, erreur.statusCode as 400);

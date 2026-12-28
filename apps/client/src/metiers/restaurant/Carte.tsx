@@ -167,7 +167,7 @@ function Fiche({ plat, fermer }: { plat: Plat | null; fermer: () => void }) {
         Enregistrer
       </button>
       <div className="rang">
-        <button type="button" className="lien" onClick={fermer}>
+        <button type="button" className="retour" onClick={fermer}>
           Retour au menu
         </button>
         {plat && (

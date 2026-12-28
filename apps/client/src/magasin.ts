@@ -12,6 +12,7 @@ import {
   type Etat,
   type Fichier,
   type FiltreJournal,
+  type FiltreTransactions,
   type Moyen,
   type Personne,
   type Reglages,
@@ -298,6 +299,7 @@ export async function deposerFichier(fichier: File): Promise<Fichier> {
 }
 export const adresseFichier = (id: string) => api.adresseFichier(vue.courante!, id);
 
+export const lireTransactions = (filtre: FiltreTransactions) => depotCourant().transactions(filtre);
 export const lireJournal = (filtre: FiltreJournal) => depotCourant().journal(filtre);
 
 /**
@@ -327,6 +329,7 @@ export async function salaireDuMois(p: Personne) {
 
 export const lirePhoto = (articleId: string) => depotCourant().photo(articleId);
 export const lirePhotoFiche = (id: string) => depotCourant().photoFiche(id);
+export const lireComptabilite = () => depotCourant().comptabilite();
 export const lireActivites = () => depotCourant().activites();
 export const lireTicket = (id: string) => depotCourant().ticket(id);
 

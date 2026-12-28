@@ -12,7 +12,7 @@ export function Verrou({ enseigne }: { enseigne: Enseigne | null }) {
   const [oubli, definirOubli] = useState(codeBloque);
   const { enCours, erreur, lancer } = useAction();
   return (
-    <>
+    <div className="connexion">
       <Facade enseigne={enseigne} />
       <main className="pile">
         {oubli ? (
@@ -58,7 +58,7 @@ export function Verrou({ enseigne }: { enseigne: Enseigne | null }) {
         )}
         {enseigne && <Signature />}
       </main>
-    </>
+    </div>
   );
 }
 

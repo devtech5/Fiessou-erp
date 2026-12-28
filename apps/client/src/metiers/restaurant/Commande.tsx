@@ -5,6 +5,7 @@ import { formaterF, nouvelId, reservationProche, type EtatBon, type LigneCommand
 
 import { Encaisser } from "../../ecrans/Encaisser.tsx";
 import { Papier } from "../../ecrans/Ticket.tsx";
+import { Compte } from "../../ecrans/Vendre.tsx";
 import { noter, noterTout } from "../../magasin.ts";
 import { Erreur, grouper, heure, useAction, type PropsEcran } from "../../outils.tsx";
 import { parRubrique } from "./Carte.tsx";
@@ -24,149 +25,158 @@ export function Commande({ etat, argument }: PropsEcran) {
   const [etape, definirEtape] = useState<"suivi" | "menu" | "addition" | "deplacer">(siennes.length === 0 ? "menu" : "suivi");
   const [nom, definirNom] = useState("");
   const [aPayer, definirAPayer] = useState<LigneCommande[] | null>(null);
+  const [payee, definirPayee] = useState(false);
   useRythmeCuisine();
 
   // L'écran de paiement garde ses lignes : elles quittent la table dès que la vente est notée.
-  if (aPayer)
-    return (
-      <div className="etroit pile">
-        <Encaisser
-          etat={etat}
-          lignes={aPayer.map(({ articleId, nom, prix, quantite }) => ({ articleId, nom, prix, quantite }))}
-          regle={aPayer.map((l) => l.id)}
-          dejaServi
-          retour={() => definirAPayer(null)}
-          texteRetour="Retour à l’addition"
-          suite={() => {
-            if (siennes.some((l) => !l.soldee)) {
+  const reste = siennes.some((l) => !l.soldee);
+  return (
+    <>
+      {aPayer && (
+        <div className={payee ? "etroit pile" : undefined}>
+          <Encaisser
+            etat={etat}
+            lignes={aPayer.map(({ articleId, nom, prix, quantite }) => ({ articleId, nom, prix, quantite }))}
+            regle={aPayer.map((l) => l.id)}
+            dejaServi
+            retour={() => definirAPayer(null)}
+            texteRetour="Retour à l’addition"
+            payee={() => definirPayee(true)}
+            suite={() => {
+              if (!reste) return void (location.hash = "salle");
               definirAPayer(null);
-              definirEtape("addition");
-            } else location.hash = "salle";
-          }}
-          texteSuite={siennes.some((l) => !l.soldee) ? "Encaisser le reste" : "Retour à la salle"}
-        />
-      </div>
-    );
-  if (surTable && !table)
-    return (
-      <>
-        <h1>Cette table n’est plus sur le plan</h1>
-        <a href="#salle">Retour à la salle</a>
-      </>
-    );
-
-  const attendu = table && siennes.length === 0 ? reservationProche(table.id, reservations, Date.now()) : undefined;
-  const client = siennes[0]?.client ?? nom;
-  const titre = table ? `Table ${table.nom}` : client || "À emporter";
-  const dues = siennes.filter((l) => !l.soldee);
-  const commandeId = siennes[0]?.commandeId ?? (surTable ? null : argument!);
-
-  if (etape === "menu")
-    return (
-      <Menu
-        titre={titre}
-        avis={
-          attendu && (
-            <div className="message">
-              <p>
-                Réservée à {heure(attendu.debut)} par {attendu.nom}, {attendu.personnes} personne{attendu.personnes > 1 ? "s" : ""}.
-              </p>
-              <button
-                className="bouton creux"
-                onClick={() => void noter("reservation.etat", { reservationId: attendu.id, etat: "arrivee" })}
-              >
-                {attendu.nom} est là
-              </button>
-            </div>
-          )
-        }
-        plats={plats}
-        nom={surTable || siennes.length > 0 ? null : [nom, definirNom]}
-        envoyer={async (choisis) => {
-          const id = commandeId ?? nouvelId();
-          const postes = [...new Set(choisis.map((c) => c.plat.poste))];
-          await noterTout(
-            postes.map((poste: Poste) => ({
-              type: "commande.bon" as const,
-              corps: {
-                bonId: nouvelId(),
-                commandeId: id,
-                tableId: table?.id ?? null,
-                nom: table ? null : client,
-                poste,
-                lignes: choisis
-                  .filter((c) => c.plat.poste === poste)
-                  .map((c) => ({
-                    ligneId: nouvelId(),
-                    articleId: c.plat.id,
-                    nom: c.plat.nom,
-                    prix: c.plat.prix,
-                    quantite: c.quantite,
-                    note: c.note,
-                  })),
-              },
-            })),
-          );
-          definirEtape("suivi");
-        }}
-        annuler={() => (siennes.length > 0 ? definirEtape("suivi") : (location.hash = "salle"))}
-      />
-    );
-  if (etape === "addition")
-    return (
-      <Addition
-        titre={titre}
-        lignes={dues}
-        etat={etat}
-        places={table?.places ?? 1}
-        payer={definirAPayer}
-        retour={() => definirEtape("suivi")}
-      />
-    );
-  if (etape === "deplacer" && table) {
-    const libres = tables.filter((t) => !lignes.some((l) => l.tableId === t.id));
-    return (
-      <div className="etroit pile">
-        <h1>Transférer la commande</h1>
-        <div className="choix">
-          {libres.map((t) => (
-            <button
-              key={t.id}
-              onClick={async () => {
-                await noterTout(
-                  [...new Set(siennes.map((l) => l.commandeId))].map((c) => ({
-                    type: "commande.deplacee" as const,
-                    corps: { commandeId: c, tableId: t.id },
-                  })),
-                );
-                location.hash = `table-${t.id}`;
-              }}
-            >
-              Table {t.nom}
-              <span className="doux">
-                {t.salle}, {t.places} places
-              </span>
-            </button>
-          ))}
+              definirPayee(false);
+            }}
+            texteSuite={reste ? "Encaisser le reste" : "Retour à la salle"}
+          />
         </div>
-        {libres.length === 0 && <p>Aucune table n’est libre.</p>}
-        <button className="lien" onClick={() => definirEtape("suivi")}>
-          Retour
-        </button>
-      </div>
+      )}
+      {!payee && contenu()}
+    </>
+  );
+
+  function contenu() {
+    if (surTable && !table)
+      return (
+        <>
+          <h1>Cette table n’est plus sur le plan</h1>
+          <a className="retour" href="#salle">Retour à la salle</a>
+        </>
+      );
+
+    const attendu = table && siennes.length === 0 ? reservationProche(table.id, reservations, Date.now()) : undefined;
+    const client = siennes[0]?.client ?? nom;
+    const titre = table ? `Table ${table.nom}` : client || "À emporter";
+    const dues = siennes.filter((l) => !l.soldee);
+    const commandeId = siennes[0]?.commandeId ?? (surTable ? null : argument!);
+
+    if (etape === "menu")
+      return (
+        <Menu
+          titre={titre}
+          avis={
+            attendu && (
+              <div className="message">
+                <p>
+                  Réservée à {heure(attendu.debut)} par {attendu.nom}, {attendu.personnes} personne{attendu.personnes > 1 ? "s" : ""}.
+                </p>
+                <button
+                  className="bouton creux"
+                  onClick={() => void noter("reservation.etat", { reservationId: attendu.id, etat: "arrivee" })}
+                >
+                  {attendu.nom} est là
+                </button>
+              </div>
+            )
+          }
+          plats={plats}
+          nom={surTable || siennes.length > 0 ? null : [nom, definirNom]}
+          envoyer={async (choisis) => {
+            const id = commandeId ?? nouvelId();
+            const postes = [...new Set(choisis.map((c) => c.plat.poste))];
+            await noterTout(
+              postes.map((poste: Poste) => ({
+                type: "commande.bon" as const,
+                corps: {
+                  bonId: nouvelId(),
+                  commandeId: id,
+                  tableId: table?.id ?? null,
+                  nom: table ? null : client,
+                  poste,
+                  lignes: choisis
+                    .filter((c) => c.plat.poste === poste)
+                    .map((c) => ({
+                      ligneId: nouvelId(),
+                      articleId: c.plat.id,
+                      nom: c.plat.nom,
+                      prix: c.plat.prix,
+                      quantite: c.quantite,
+                      note: c.note,
+                    })),
+                },
+              })),
+            );
+            definirEtape("suivi");
+          }}
+          annuler={() => (siennes.length > 0 ? definirEtape("suivi") : (location.hash = "salle"))}
+        />
+      );
+    if (etape === "addition")
+      return (
+        <Addition
+          titre={titre}
+          lignes={dues}
+          etat={etat}
+          places={table?.places ?? 1}
+          payer={definirAPayer}
+          retour={() => definirEtape("suivi")}
+        />
+      );
+    if (etape === "deplacer" && table) {
+      const libres = tables.filter((t) => !lignes.some((l) => l.tableId === t.id));
+      return (
+        <div className="etroit pile">
+          <h1>Transférer la commande</h1>
+          <div className="choix">
+            {libres.map((t) => (
+              <button
+                key={t.id}
+                onClick={async () => {
+                  await noterTout(
+                    [...new Set(siennes.map((l) => l.commandeId))].map((c) => ({
+                      type: "commande.deplacee" as const,
+                      corps: { commandeId: c, tableId: t.id },
+                    })),
+                  );
+                  location.hash = `table-${t.id}`;
+                }}
+              >
+                Table {t.nom}
+                <span className="doux">
+                  {t.salle}, {t.places} places
+                </span>
+              </button>
+            ))}
+          </div>
+          {libres.length === 0 && <p>Aucune table n’est libre.</p>}
+          <button className="retour" onClick={() => definirEtape("suivi")}>
+            Retour
+          </button>
+        </div>
+      );
+    }
+    return (
+      <Suivi
+        titre={titre}
+        detail={table ? `${table.salle}, ${table.places} places` : "À emporter"}
+        lignes={siennes}
+        gestion={etat.entreprise!.role !== "vendeur"}
+        commander={() => definirEtape("menu")}
+        addition={() => definirEtape("addition")}
+        deplacer={table ? () => definirEtape("deplacer") : undefined}
+      />
     );
   }
-  return (
-    <Suivi
-      titre={titre}
-      detail={table ? `${table.salle}, ${table.places} places` : "À emporter"}
-      lignes={siennes}
-      gestion={etat.entreprise!.role !== "vendeur"}
-      commander={() => definirEtape("menu")}
-      addition={() => definirEtape("addition")}
-      deplacer={table ? () => definirEtape("deplacer") : undefined}
-    />
-  );
 }
 
 function Suivi({
@@ -192,7 +202,7 @@ function Suivi({
   const bons = grouper(lignes, (l) => l.bonId);
   return (
     <div className="etroit pile">
-      <a href="#salle">Retour à la salle</a>
+      <a className="retour" href="#salle">Retour à la salle</a>
       <div className="entre">
         <div className="serre">
           <h1>{titre}</h1>
@@ -365,7 +375,7 @@ function Menu({
     <>
       <div className="entre">
         <h1>{titre}</h1>
-        <button className="lien" onClick={annuler}>
+        <button className="retour" onClick={annuler}>
           Retour
         </button>
       </div>
@@ -389,14 +399,10 @@ function Menu({
             <li key={p.id} className={n(p.id) > 0 ? "pris" : p.epuise ? "epuise" : ""}>
               <button disabled={p.epuise} onClick={() => ajuster(p, 1)}>
                 <Photo plat={p} />
-                <strong>{n(p.id) > 0 ? `${n(p.id)} × ${p.nom}` : p.nom}</strong>
+                <strong>{p.nom}</strong>
                 <span>{p.epuise ? "Épuisé" : formaterF(p.prix)}</span>
               </button>
-              {n(p.id) > 0 && (
-                <button className="lien" aria-label={`Enlever un ${p.nom}`} onClick={() => ajuster(p, -1)}>
-                  Enlever un
-                </button>
-              )}
+              {n(p.id) > 0 && <Compte n={n(p.id)} nom={p.nom} enlever={() => ajuster(p, -1)} />}
             </li>
           ))}
       </ul>
@@ -472,7 +478,7 @@ function Addition({
       <button className="bouton creux large" disabled={choisies.length === 0} onClick={() => print()}>
         Imprimer l’addition
       </button>
-      <button className="lien" onClick={retour}>
+      <button className="retour" onClick={retour}>
         Retour à la commande
       </button>
       {createPortal(

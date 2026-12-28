@@ -28,7 +28,7 @@ export function Administration() {
   const { tenter, preuve } = usePreuve();
   useEffect(() => void lancer(async () => definir(await api.administration.lire())), []);
   if (preuve) return preuve;
-  const retour = <a href="#activites">Retour à mes activités</a>;
+  const retour = <a className="retour" href="#activites">Retour à mes activités</a>;
   if (!d)
     return (
       <>

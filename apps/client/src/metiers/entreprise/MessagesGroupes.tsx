@@ -100,7 +100,7 @@ function Nouveau({ etat }: { etat: Etat }) {
       <button className="bouton large" disabled={enCours}>
         Préparer l’envoi
       </button>
-      <a href="#messages_groupes">Annuler</a>
+      <a className="retour" href="#messages_groupes">Annuler</a>
     </form>
   );
 }
@@ -175,7 +175,7 @@ function Envoi({ etat, f }: { etat: Etat; f: Fiche }) {
           </button>
         </div>
       )}
-      <a href="#messages_groupes">Retour à la liste</a>
+      <a className="retour" href="#messages_groupes">Retour à la liste</a>
     </>
   );
 }

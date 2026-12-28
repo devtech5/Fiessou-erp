@@ -53,6 +53,12 @@ export function Parametres({ etat, vue }: PropsEcran) {
           </a>
         </li>
         <li>
+          <a href="#installer">
+            Installer Fiessou
+            <span className="doux bloc">Une icône sur ce téléphone ou cet ordinateur</span>
+          </a>
+        </li>
+        <li>
           <a href="#compte">
             Mon compte
             <span className="doux bloc">Code court, déconnexion</span>
@@ -69,7 +75,7 @@ export function Parametres({ etat, vue }: PropsEcran) {
   );
 }
 
-const Retour = () => <a href="#parametres">Retour aux paramètres</a>;
+const Retour = () => <a className="retour" href="#parametres">Retour aux paramètres</a>;
 
 export function Activite({ etat }: PropsEcran) {
   const { enCours, erreur, lancer } = useAction();
@@ -218,7 +224,7 @@ export function MonCompte({ vue }: PropsEcran) {
     return (
       <>
         <NouveauCode fini={fermer} />
-        <button className="lien" onClick={fermer}>
+        <button className="retour" onClick={fermer}>
           Annuler
         </button>
       </>

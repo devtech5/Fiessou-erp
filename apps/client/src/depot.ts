@@ -16,10 +16,12 @@ export type DepotDistant = Pick<
   | "integrer"
   | "nommer"
   | "journal"
+  | "transactions"
   | "photo"
   | "photoFiche"
   | "activites"
   | "avance"
+  | "comptabilite"
 >;
 
 export interface Stockage {

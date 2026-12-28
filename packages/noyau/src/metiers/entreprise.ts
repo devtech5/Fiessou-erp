@@ -1,10 +1,12 @@
 import { z } from "zod";
 
-import { id, libelle, montant, MOYENS, moyen, quelquun, type Moyen } from "../champs.ts";
+import { id, libelle, montant, MOYENS, moyen, quelquun } from "../champs.ts";
 import type { Base } from "../depot.ts";
 import type { Acces } from "../droits.ts";
 import type { Entreprise, Metier } from "../profil.ts";
+import { ECART_CAISSE } from "./cloture.ts";
 import { completer, DIRECTION, type Extension, type Qui } from "./extension.ts";
+import { lireSoldes, type Solde } from "./soldes.ts";
 
 /**
  * Le module Entreprise : demandes d'argent, avances, caisse et banque, visiteurs.
@@ -15,15 +17,19 @@ import { completer, DIRECTION, type Extension, type Qui } from "./extension.ts";
 
 /** Les activités qui vendent un travail ou un projet, plus qu’un article au comptoir. */
 export const BUREAUX: readonly Metier[] = ["bureau", "construction", "communication", "distribution"];
+const EN_EQUIPE: readonly Metier[] = [...BUREAUX, "transport", "medical"];
 /** Dès deux personnes pour un bureau. Un petit commerce ne voit rien de tout cela. */
 export const avecDemandes = (e: Pick<Entreprise, "taille" | "metier">) =>
-  e.taille === "entreprise" || (e.taille === "equipe" && BUREAUX.includes(e.metier));
+  e.taille === "entreprise" || (e.taille === "equipe" && EN_EQUIPE.includes(e.metier));
+/** Un transporteur tient ses courses en fiches, même seul. */
+export const avecFiches = (e: Pick<Entreprise, "taille" | "metier">) => avecDemandes(e) || e.metier === "transport";
 /** Services et visiteurs : seulement au-delà de dix personnes. */
 export const grandeEntreprise = (e: Pick<Entreprise, "taille">) => e.taille === "entreprise";
 
 /** Les accès proposés sur une fiche : on ne parle de gardien qu'à une grande entreprise. */
 export function accesPour(e: Pick<Entreprise, "taille" | "metier">): Acces[] {
-  if (!avecDemandes(e)) return ["vendeur", "gerant"];
+  // Un chauffeur entre comme employé : il ne voit que ses courses.
+  if (!avecDemandes(e)) return e.metier === "transport" ? ["employe", "vendeur", "gerant"] : ["vendeur", "gerant"];
   return ["employe", "comptable", "gerant", "vendeur", ...(grandeEntreprise(e) ? (["gardien"] as const) : [])];
 }
 
@@ -258,7 +264,9 @@ export interface Bureau {
   demandes: Demande[];
   visites: Visite[];
   /** Ce qu'il y a dans chaque caisse, depuis le premier jour. */
-  soldes: { moyen: Moyen; nom: string; montant: number }[];
+  soldes: Solde[];
+  /** Vrai dès que quelqu'un a saisi un solde ou un mouvement : un écart de caisse n'en est pas un. */
+  soldesSaisis: boolean;
   fonds: { id: string; de: string | null; vers: string | null; montant: number; motif: string; le: number }[];
   avances: { id: string; nom: string; reste: number }[];
   /** Dépenses du mois passées par une demande, service par service. */
@@ -290,17 +298,6 @@ export async function lireBureau(base: Base, debutMois: number): Promise<Bureau>
     `SELECT id, nom, telephone, motif, hote_id, hote, arrivee_le AS arrivee, depart_le AS depart
      FROM visite WHERE nom IS NOT NULL ORDER BY (depart_le IS NULL) DESC, arrivee_le DESC LIMIT 200`,
   );
-  const soldes = new Map(
-    (
-      await base.lire<{ nom: string; montant: number }>(
-        `SELECT nom, sum(montant) AS montant FROM (
-           SELECT moyen AS nom, CASE genre WHEN 'depense' THEN -montant ELSE montant END AS montant FROM ecriture WHERE genre <> 'credit'
-           UNION ALL SELECT vers, montant FROM fonds WHERE vers IS NOT NULL
-           UNION ALL SELECT de, -montant FROM fonds WHERE de IS NOT NULL
-         ) GROUP BY nom`,
-      )
-    ).map((s) => [s.nom, s.montant]),
-  );
   return {
     demandes: demandes.map(({ demandeur_id, demandeur, projet, accord, annulee, ...d }) => ({
       ...d,
@@ -309,7 +306,8 @@ export async function lireBureau(base: Base, debutMois: number): Promise<Bureau>
       statut: annulee ? "annulee" : d.payeeLe !== null ? "payee" : accord === null ? "attente" : accord ? "validee" : "refusee",
     })),
     visites: visites.map(({ hote_id, hote, ...v }) => ({ ...v, hote: hote_id ? { id: hote_id, nom: hote! } : null })),
-    soldes: (Object.keys(MOYENS) as Moyen[]).map((m) => ({ moyen: m, nom: MOYENS[m], montant: soldes.get(MOYENS[m]) ?? 0 })),
+    soldes: await lireSoldes(base),
+    soldesSaisis: (await base.lire(`SELECT 1 FROM fonds WHERE motif <> ? LIMIT 1`, [ECART_CAISSE])).length > 0,
     fonds: await base.lire(`SELECT id, de, vers, montant, motif, le FROM fonds ORDER BY le DESC, id DESC LIMIT 100`),
     avances: await base.lire(
       `SELECT id, max(nom) AS nom, sum(montant) AS reste FROM (${AVANCES}) GROUP BY id HAVING sum(montant) > 0 ORDER BY 2 COLLATE NOCASE`,

@@ -118,7 +118,7 @@ function AjoutEmail({ fermer }: { fermer: () => void }) {
           <ChampEmail />
         </Formulaire>
       )}
-      <button className="lien" onClick={fermer}>
+      <button className="retour" onClick={fermer}>
         Retour
       </button>
     </>
@@ -161,7 +161,7 @@ function Ajout({ premiere, fermer, entrer }: { premiere: boolean; fermer: () => 
         {enCours ? "Création…" : "Ajouter"}
       </button>
       {!premiere && (
-        <button type="button" className="lien" onClick={fermer}>
+        <button type="button" className="retour" onClick={fermer}>
           Retour
         </button>
       )}

@@ -32,6 +32,7 @@ export function creerPlateau({ base, adresse, secret }: { base: Base; adresse: s
     adresse,
     secret,
     exemple: true,
+    stockEntier: true,
     // La démonstration vit en mémoire.
     quotaFichiers: 20 * 1024 * 1024,
     messager: { email: (a, _, t) => retenir(a, t), telephone: retenir },
@@ -42,7 +43,7 @@ export function creerPlateau({ base, adresse, secret }: { base: Base; adresse: s
     const r = await app.request(`/api${chemin}`, {
       method,
       headers: { cookie, "content-type": "application/json", origin: new URL(adresse).origin },
-      body: brut ? new Uint8Array(corps) : JSON.stringify(corps),
+      body: corps === undefined ? undefined : brut ? new Uint8Array(corps) : JSON.stringify(corps),
     });
     if (!r.ok) throw new Error(`${chemin} : ${r.status} ${await r.text()}`);
     return r;
@@ -69,6 +70,12 @@ export function creerPlateau({ base, adresse, secret }: { base: Base; adresse: s
       await appel("/auth/inscription/compte", { jeton, nom, email, motDePasse: MOT_DE_PASSE });
       await appel("/auth/phone-number/send-otp", { phoneNumber: telephone });
       await appel("/auth/phone-number/verify", { phoneNumber: telephone, code: codes.get(telephone), updatePhoneNumber: true });
+      return appel;
+    },
+    /** Reprend une session de patron, dans un autre exemple que le sien. */
+    async revenir(email: string): Promise<Appel> {
+      const appel = visiteur();
+      await appel("/auth/sign-in/email", { email, password: MOT_DE_PASSE });
       return appel;
     },
     async employe(telephone: string): Promise<Appel> {

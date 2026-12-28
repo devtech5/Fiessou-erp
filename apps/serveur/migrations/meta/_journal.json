@@ -43,6 +43,13 @@
       "when": 1798375544296,
       "tag": "0005_licence",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798450337345,
+      "tag": "0006_annuaire",
+      "breakpoints": true
     }
   ]
 }

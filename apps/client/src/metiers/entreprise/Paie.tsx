@@ -194,7 +194,7 @@ function Mois({ etat, depart }: { etat: Etat; depart: string }) {
           <Cotisations etat={etat} mois={mois} dus={{ cnps: totaux.cnps, impot: totaux.impot }} />
         </>
       )}
-      {equipe.length === 0 && <p>Ajoutez d’abord votre personnel, dans Personnel.</p>}
+      {equipe.length === 0 && <p>Ajoutez d’abord votre personnel, dans Employés.</p>}
       <ul className="liste liens">
         {e.role === "proprietaire" &&
           equipe
@@ -233,7 +233,7 @@ function Preparer({ etat, mois, personneId }: { etat: Etat; mois: string; person
     contrat && collegue && etat.paie!.reglages.verifie ? bulletinSimple(etat, mois, contrat, collegue.poste).avance! : 0,
   );
   const { enCours, erreur, lancer } = useAction();
-  const retour = <a href={`#paie-${mois}`}>Retour à la paie</a>;
+  const retour = <a className="retour" href={`#paie-${mois}`}>Retour à la paie</a>;
   if (!contrat || !collegue)
     return (
       <>
@@ -371,7 +371,7 @@ export function BulletinSeul({ etat, argument }: PropsEcran) {
     return (
       <>
         <p>Ce bulletin est introuvable sur cet appareil.</p>
-        <a href="#paie">Retour à la paie</a>
+        <a className="retour" href="#paie">Retour à la paie</a>
       </>
     );
   const agit =
@@ -444,7 +444,7 @@ export function BulletinSeul({ etat, argument }: PropsEcran) {
           </button>
         </form>
       )}
-      <a href={TIENT.includes(e.role) ? `#paie-${b.mois}` : "#paie"}>Retour à la paie</a>
+      <a className="retour" href={TIENT.includes(e.role) ? `#paie-${b.mois}` : "#paie"}>Retour à la paie</a>
       <BulletinImprime b={b} entreprise={e} />
     </>
   );
@@ -622,7 +622,7 @@ function Bareme({ reglages }: { reglages: ReglagesPaie }) {
       <button className="bouton large" disabled={enCours}>
         Confirmer le barème
       </button>
-      <a href="#paie">Retour à la paie</a>
+      <a className="retour" href="#paie">Retour à la paie</a>
     </form>
   );
 }
@@ -638,7 +638,7 @@ export function ContratSeul({ etat, argument }: PropsEcran) {
     return (
       <>
         <p>Cette personne n’est pas payée par cette entreprise.</p>
-        <a href="#paie">Retour à la paie</a>
+        <a className="retour" href="#paie">Retour à la paie</a>
       </>
     );
   return (
@@ -694,7 +694,7 @@ export function ContratSeul({ etat, argument }: PropsEcran) {
       <button className="bouton large" disabled={enCours}>
         Enregistrer le contrat
       </button>
-      <a href="#paie">Retour à la paie</a>
+      <a className="retour" href="#paie">Retour à la paie</a>
     </form>
   );
 }

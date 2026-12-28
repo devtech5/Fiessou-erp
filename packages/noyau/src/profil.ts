@@ -8,6 +8,7 @@ import type { AppareilEnAttente, Niveau } from "./securite.ts";
 
 export const METIERS = {
   boutique: "Boutique, magasin",
+  mobile: "Point mobile money",
   restaurant: "Maquis, restaurant",
   hotel: "Hôtel, résidence",
   medical: "Matériel médical",
@@ -78,6 +79,8 @@ export interface Entreprise {
   equipe: Collegue[];
   /** À qui l'on peut écrire : les personnes qui ont un accès. */
   annuaire?: Contact[];
+  /** Les demandes de devis reçues par l'annuaire, encore sans réponse. */
+  devisEnAttente?: number;
   /** Absente là où tout est ouvert : la démonstration. */
   licence?: LicenceActivite;
 }

@@ -9,9 +9,15 @@ describe("marque", () => {
       expect(contraste(couleur, texteSur(couleur))).toBeGreaterThanOrEqual(4.5);
       const lire = (v: string) => /light-dark\((#\w+), (#\w+)\)/.exec(v)!.slice(1);
       const [action, teinte] = [lire(p.action!), lire(p.teinte!)];
-      for (const [i, fond] of ["#ffffff", "#0b1d22"].entries()) {
+      for (const [i, fond] of ["#ffffff", "#16202b"].entries()) {
         expect(contraste(action[i]!, fond)).toBeGreaterThanOrEqual(4.5);
         expect(contraste(action[i]!, teinte[i]!)).toBeGreaterThanOrEqual(4.5);
+      }
+      // Le menu : son texte jusqu'en bas du dégradé, et ses titres dans la seconde couleur.
+      for (const accent of [null, "#f28c28", "#ffff00", "#0000ff", couleur]) {
+        const q = palette({ couleur, accent });
+        expect(contraste(q.nuit!, q["sur-ciel"]!)).toBeGreaterThanOrEqual(4.5);
+        for (const fond of [couleur, q.nuit!]) expect(contraste(q.or!, fond)).toBeGreaterThanOrEqual(4.5);
       }
     }
   });

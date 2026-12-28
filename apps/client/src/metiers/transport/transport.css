@@ -1,0 +1,12 @@
+/* Le trajet : un point de départ, un trait, un point d'arrivée. */
+.trajet { display: grid; gap: 6px; padding-left: 20px; position: relative; font-size: 15px; }
+.trajet::before { content: ""; position: absolute; left: 5px; top: 12px; bottom: 12px; border-left: 2px solid var(--champ); }
+.trajet span { position: relative; overflow-wrap: anywhere; }
+.trajet span::before { content: ""; position: absolute; left: -19px; top: 7px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--action); background: var(--carte); }
+.trajet span:last-child::before { background: var(--action); }
+canvas.signature { width: 100%; aspect-ratio: 5 / 2; border: 1px solid var(--champ); border-radius: 12px; touch-action: none; cursor: crosshair; }
+.disponibilites :is(th, td) { padding: 6px 3px; text-align: center; }
+.disponibilites :is(th, td):first-child { min-width: 120px; padding-right: 10px; }
+.disponibilites td > * { display: block; min-width: 24px; height: 30px; border-radius: 6px; background: var(--teinte); }
+.disponibilites td > .pris, .legende .loue::before { background: var(--plein); border-color: var(--plein); }
+.disponibilites td > .bloque, .legende .bloque::before { background: var(--orange); border-color: var(--orange); }

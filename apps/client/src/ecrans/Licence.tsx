@@ -97,9 +97,9 @@ export function Licence({ etat, vue }: PropsEcran) {
   }, [enAttente?.id]);
 
   if (vue.sessionFinie) return <Connexion />;
-  const retour = <a href="#parametres">Retour aux paramètres</a>;
+  const retour = <a className="retour" href="#parametres">Retour aux paramètres</a>;
   const annuler = (
-    <button className="lien" onClick={() => definirEtape("etat")}>
+    <button className="retour" onClick={() => definirEtape("etat")}>
       Retour
     </button>
   );

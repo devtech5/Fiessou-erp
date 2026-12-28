@@ -1,20 +1,10 @@
-import "@fontsource-variable/lexend";
-import "./style.css";
+import { preparerInstallation } from "./installation.ts";
+import { partieOuverte } from "./public/adresses.ts";
 
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { registerSW } from "virtual:pwa-register";
-
-import { App } from "./App.tsx";
-import { ESSAI } from "./demo.ts";
-import { BandeauEssai } from "./ecrans/Demo.tsx";
-import { demarrer } from "./magasin.ts";
-
-registerSW();
-createRoot(document.getElementById("racine")!).render(
-  <StrictMode>
-    {ESSAI && <BandeauEssai />}
-    <App />
-  </StrictMode>,
-);
-void demarrer();
+// Un visiteur ne charge que le site ; l'application et son stockage ne s'ouvrent que pour qui s'en sert.
+if (partieOuverte()) void import("./public/ouvrir.tsx");
+else {
+  // Sans attendre la suite : l'invitation du navigateur ne passe qu'une fois.
+  preparerInstallation();
+  void import("./application.tsx");
+}

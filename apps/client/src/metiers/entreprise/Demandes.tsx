@@ -33,7 +33,7 @@ export function Demandes({ etat, argument }: PropsEcran) {
       <>
         <h1>Demande de bon de caisse</h1>
         <Demander etat={etat} fait={fermer} />
-        <button className="lien" onClick={fermer}>
+        <button className="retour" onClick={fermer}>
           Retour
         </button>
       </>
@@ -70,7 +70,7 @@ export function Demander({ etat, fait }: { etat: Etat; fait: () => void }) {
   const [qui, definirQui] = useState<Collegue | null>(moi);
   const [genre, definirGenre] = useState<"achat" | "avance">("achat");
   const { enCours: occupe, erreur, lancer } = useAction();
-  if (!moi && equipe.length === 0) return <p>Ajoutez d’abord votre personnel, dans Personnel.</p>;
+  if (!moi && equipe.length === 0) return <p>Ajoutez d’abord votre personnel, dans Employés.</p>;
   return (
     <form
       className="pile"

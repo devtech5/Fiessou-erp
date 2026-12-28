@@ -1,10 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 
 import {
   alerteDe,
+  aEncaisser,
   aRegler,
+  avecLots,
+  avecNegoce,
   concernes,
   coutDe,
+  coutMoyen,
+  encaisseDe,
   estScellee,
   fichesLiees,
   formaterF,
@@ -29,13 +34,16 @@ import {
   type Fichier,
   type Ligne,
   type Point,
+  type Moyen,
   type Registre,
   type StatutRegistre,
   type Valeurs,
 } from "@fiessou/noyau";
 
+import { Moyens } from "../../ecrans/Clients.tsx";
+import { ChercherDans, Tableau, Tete, type Colonne } from "../../ecrans/Page.tsx";
 import { lirePhotoFiche, noter, noterTout } from "../../magasin.ts";
-import { date, entier, Erreur, heure, useAction, type PropsEcran } from "../../outils.tsx";
+import { date, entier, Erreur, heure, useAction, type PropsEcran, sansAccent } from "../../outils.tsx";
 import { preparerPhoto } from "../restaurant/Photo.tsx";
 import { affiche, champsOuverts, estOuvert, lien, rangerValeurs, Saisie, valeursDeDepart } from "./champs.tsx";
 import { aujourdhui, Champ, Exige, Feuille, Lignes, PasOuvert, PayerAvec, pluriel } from "./commun.tsx";
@@ -48,32 +56,54 @@ import { BoutonFichier, LienFichier } from "./Fichiers.tsx";
  *
  * Adresses : #projets, #projets-<fiche>, #projets-liste.<registre>,
  * #projets-nouveau.<registre>.<champ>.<fiche mère>, #projets-modifier.<fiche>.
+ *
+ * Un métier peut donner ses propres écrans à un registre (voir `EcransPropres`).
  */
-export function ecranRegistre(module: string) {
+export function ecranRegistre(module: string, propres: EcransPropres = {}) {
   return function EcranRegistre({ etat, argument = module }: PropsEcran) {
     const [geste, cle, champ, mere] = argument.split(".");
     const e = etat.entreprise!;
     if (!modulesPour(e).some((m) => m.cle === module)) return <PasOuvert />;
     const f = etat.fiches.find((x) => x.id === (geste === "modifier" ? cle : argument));
+    const propre = propres[(geste === "liste" || geste === "nouveau" ? cle : f?.registre) ?? registresDu(module)[0]![0]] ?? {};
+    const Saisir = propre.formulaire ?? Formulaire;
     if (geste === "nouveau" && registreDe(cle!)) {
       const parent = etat.fiches.find((x) => x.id === mere);
-      return <Formulaire etat={etat} cle={cle!} connues={parent ? { [champ!]: { id: parent.id, nom: nomDeFiche(parent) } } : {}} />;
+      return <Saisir etat={etat} cle={cle!} connues={parent ? { [champ!]: { id: parent.id, nom: nomDeFiche(parent) } } : {}} />;
     }
-    if (geste === "modifier" && f && peutModifier(f, acteur(e))) return <Formulaire etat={etat} cle={f.registre} fiche={f} />;
+    if (geste === "modifier" && f && peutModifier(f, acteur(e))) return <Saisir etat={etat} cle={f.registre} fiche={f} />;
+    const Montrer = propre.fiche ?? UneFiche;
     if (argument !== module && geste !== "liste")
       return f ? (
-        <UneFiche etat={etat} f={f} />
+        <Montrer etat={etat} f={f} />
       ) : (
         <>
           <p>Cette fiche est introuvable sur cet appareil.</p>
-          <a href={`#${module}`}>Retour à la liste</a>
+          <a className="retour" href={`#${module}`}>Retour à la liste</a>
         </>
       );
-    return <Liste etat={etat} module={module} choisi={geste === "liste" ? cle : undefined} />;
+    const Lister = propre.liste ?? Liste;
+    return <Lister etat={etat} module={module} choisi={geste === "liste" ? cle : undefined} />;
   };
 }
 
-const acteur = (e: Entreprise) => ({ role: e.role, personneId: e.moi?.id ?? null });
+export interface PropsFormulaire {
+  etat: Etat;
+  cle: string;
+  connues?: Valeurs;
+  fiche?: Fiche;
+}
+/** Les écrans d'un métier, par registre. Ce qui manque prend l'écran commun. */
+export type EcransPropres = Record<
+  string,
+  {
+    liste?: ComponentType<{ etat: Etat; module: string; choisi?: string }>;
+    formulaire?: ComponentType<PropsFormulaire>;
+    fiche?: ComponentType<{ etat: Etat; f: Fiche }>;
+  }
+>;
+
+export const acteur = (e: Entreprise) => ({ role: e.role, personneId: e.moi?.id ?? null });
 export const adresseDe = (f: Pick<Fiche, "id" | "registre">) => `#${registreDe(f.registre)!.module}-${f.id}`;
 
 export function EtatFiche({ f }: { f: Fiche }) {
@@ -119,14 +149,18 @@ export function LigneFiche({ f, etat, avecRegistre = false }: { f: Fiche; etat: 
   );
 }
 
-const sansAccent = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Les modules qui prolongent un registre, à une pastille de distance : la relation client passe du prospect au client. */
+const SUITES: Record<string, string[]> = { affaires: ["prospection", "clients"] };
 
 export function Liste({ etat, module, choisi }: { etat: Etat; module: string; choisi?: string }) {
   const e = etat.entreprise!;
   const [recherche, definirRecherche] = useState("");
   const onglets = registresDu(module).filter(([cle, r]) => peutCreer(r, e.role) || etat.fiches.some((f) => f.registre === cle));
   const [cle, r] = onglets.find(([c]) => c === choisi) ?? onglets[0] ?? registresDu(module)[0]!;
-  const nomModule = modulesPour(e).find((m) => m.cle === module)?.nom ?? r.nom;
+  const siens = modulesPour(e);
+  const nomModule = siens.find((m) => m.cle === module)?.nom ?? r.nom;
+  const suites = siens.filter((m) => SUITES[module]?.includes(m.cle));
   const toutes = etat.fiches.filter((f) => f.registre === cle);
   const cherche = sansAccent(recherche);
   const trouvees = toutes.filter(
@@ -138,23 +172,29 @@ export function Liste({ etat, module, choisi }: { etat: Etat; module: string; ch
   const groupes = Object.entries(r.statuts ?? {}).filter(([, s]) => !s.clos);
   return (
     <>
-      <h1>{nomModule}</h1>
+      <Tete titre={nomModule}>
+        {peutCreer(r, e.role) && (
+          <a className="bouton" href={`#${module}-nouveau.${cle}`}>
+            {r.nouveau}
+          </a>
+        )}
+      </Tete>
       <Exige entreprise={e} module={module} />
-      {onglets.length > 1 && (
+      {onglets.length + suites.length > 1 && (
         <nav className="pastilles" aria-label={nomModule}>
           {onglets.map(([c, x]) => (
             <a key={c} href={`#${module}-liste.${c}`} aria-current={c === cle ? "page" : undefined}>
               {x.nom}
             </a>
           ))}
+          {suites.map((m) => (
+            <a key={m.cle} href={`#${m.cle}`}>
+              {m.nom}
+            </a>
+          ))}
         </nav>
       )}
-      {peutCreer(r, e.role) && (
-        <a className="bouton large" href={`#${module}-nouveau.${cle}`}>
-          {r.nouveau}
-        </a>
-      )}
-      {toutes.length > 8 && <Champ titre="Rechercher" type="search" value={recherche} onChange={(x) => definirRecherche(x.target.value)} />}
+      {toutes.length > 8 && <ChercherDans titre="Rechercher" valeur={recherche} changer={definirRecherche} />}
       {trouvees.length === 0 && <p className="doux">{cherche ? "Aucune fiche ne correspond." : `« ${r.nom} » est vide pour le moment.`}</p>}
       {groupes.length > 1 ? (
         groupes.map(([statut, s]) => {
@@ -186,13 +226,55 @@ export function Liste({ etat, module, choisi }: { etat: Etat; module: string; ch
 export function ListeFiches({ fiches, etat, avecRegistre }: { fiches: Fiche[]; etat: Etat; avecRegistre?: boolean }) {
   const [combien, definirCombien] = useState(50);
   if (fiches.length === 0) return null;
+  const montrees = fiches.slice(0, combien);
+  const r = registreDe(fiches[0]!.registre)!;
+  const seul = !avecRegistre && fiches.every((f) => f.registre === fiches[0]!.registre);
+  const jour = aujourdhui();
+  // Une colonne qui serait vide partout ne s'affiche pas.
+  const si = (montrer: boolean, c: Colonne<Fiche>) => (montrer ? [c] : []);
   return (
     <>
-      <ul className="liste">
-        {fiches.slice(0, combien).map((f) => (
-          <LigneFiche key={f.id} f={f} etat={etat} avecRegistre={avecRegistre} />
-        ))}
-      </ul>
+      {seul ? (
+        <Tableau
+          lignes={montrees}
+          cle={(f) => f.id}
+          aller={adresseDe}
+          colonnes={[
+            { titre: "Nom", rendu: nomDeFiche },
+            ...(r.sous ?? [])
+              .map((cle) => r.champs.find((c) => c.cle === cle)!)
+              .flatMap((c) => si(montrees.some((f) => affiche(c, f.valeurs)), { titre: c.nom, rendu: (f) => affiche(c, f.valeurs) })),
+            ...si(!!r.montant, {
+              titre: "Montant",
+              rendu: (f) => typeof f.valeurs[r.montant!] === "number" && formaterF(f.valeurs[r.montant!] as number),
+              genre: "montant",
+            }),
+            ...si(!!r.solde, {
+              titre: "Stock",
+              rendu: (f) => {
+                const solde = soldeDe(f, etat.fiches);
+                return solde !== null && <span className={`etat ${solde <= Number(f.valeurs[r.solde!.seuil] ?? 0) ? "attente" : ""}`}>Reste {solde}</span>;
+              },
+              genre: "etat",
+            }),
+            ...si(montrees.some((f) => alerteDe(f, jour) !== null), {
+              titre: "Échéance",
+              rendu: (f) => {
+                const alerte = alerteDe(f, jour);
+                return alerte !== null && <span className={`etat ${alerte < 0 ? "retard" : "attente"}`}>{texteAlerte(alerte)}</span>;
+              },
+              genre: "etat",
+            }),
+            ...si(!!r.statuts, { titre: "État", rendu: (f) => <EtatFiche f={f} />, genre: "etat" }),
+          ]}
+        />
+      ) : (
+        <ul className="liste">
+          {montrees.map((f) => (
+            <LigneFiche key={f.id} f={f} etat={etat} avecRegistre={avecRegistre} />
+          ))}
+        </ul>
+      )}
       {fiches.length > combien && (
         <button className="lien" onClick={() => definirCombien(combien + 100)}>
           Afficher la suite
@@ -202,7 +284,37 @@ export function ListeFiches({ fiches, etat, avecRegistre }: { fiches: Fiche[]; e
   );
 }
 
-function Formulaire({ etat, cle, connues = {}, fiche }: { etat: Etat; cle: string; connues?: Valeurs; fiche?: Fiche }) {
+type Operations = Parameters<typeof noterTout>[0];
+/** Enregistre de nouvelles valeurs, et prévient la personne à qui la fiche n'est plus confiée. */
+export function operationsModifier(f: Fiche, valeurs: Valeurs): Operations {
+  const pour = destinataires(f.registre, valeurs, f.par);
+  const partis = f.pour.filter((p) => !pour.includes(p));
+  const lienFiche = { registre: f.registre, ficheId: f.id };
+  return [
+    {
+      type: "fiche.modifiee",
+      corps: {
+        ...lienFiche,
+        pour,
+        valeurs,
+        numero: f.numero,
+        statut: f.statut,
+        // Une personne ajoutée maintenant n'a pas reçu ce qui a été joint avant elle.
+        fichiers: f.fichiers.map(({ le: _, auteur: __, ...x }) => x),
+      },
+    },
+    ...(partis.length > 0 ? [{ type: "fiche.quittee" as const, corps: { ...lienFiche, pour: partis } }] : []),
+  ];
+}
+export function operationCreer(e: Entreprise, registre: string, ficheId: string, valeurs: Valeurs) {
+  const par = e.moi && { id: e.moi.id, nom: e.moi.nom };
+  return { type: "fiche.creee" as const, corps: { registre, ficheId, pour: destinataires(registre, valeurs, par), par, valeurs } };
+}
+const destinataires = (registre: string, v: Valeurs, par: { id: string } | null) => [
+  ...new Set([...concernes(registreDe(registre)!, v), ...(par ? [par.id] : [])]),
+];
+
+function Formulaire({ etat, cle, connues = {}, fiche }: PropsFormulaire) {
   const e = etat.entreprise!;
   const r = registreDe(cle)!;
   const champs = champsOuverts(e, r.champs);
@@ -220,25 +332,16 @@ function Formulaire({ etat, cle, connues = {}, fiche }: { etat: Etat; cle: strin
         void lancer(async () => {
           const v = { ...fiche?.valeurs, ...rangerValeurs(champs, valeurs) };
           if (r.calcul) v[r.calcul.cible] = montantCalcule(r, v);
-          const par = fiche ? fiche.par : e.moi && { id: e.moi.id, nom: e.moi.nom };
-          const pour = [...new Set([...concernes(r, v), ...(par ? [par.id] : [])])];
           const ficheId = fiche?.id ?? nouvelId();
-          if (fiche)
-            await noter("fiche.modifiee", {
-              registre: cle,
-              ficheId,
-              pour,
-              valeurs: v,
-              numero: fiche.numero,
-              statut: fiche.statut,
-              // Une personne ajoutée maintenant n'a pas reçu ce qui a été joint avant elle.
-              fichiers: fiche.fichiers.map(({ le: _, auteur: __, ...x }) => x),
-            });
-          else
+          if (fiche) await noterTout(operationsModifier(fiche, v));
+          else {
+            const creee = operationCreer(e, cle, ficheId, v);
+            const { pour } = creee.corps;
             await noterTout([
-              { type: "fiche.creee", corps: { registre: cle, ficheId, pour, par, valeurs: v } },
+              creee,
               ...fichiers.map((x) => ({ type: "fiche.fichier" as const, corps: { registre: cle, ficheId, pour, fichier: x } })),
             ]);
+          }
           location.hash = adresseDe({ id: ficheId, registre: cle });
         });
       }}
@@ -281,12 +384,29 @@ function Formulaire({ etat, cle, connues = {}, fiche }: { etat: Etat; cle: strin
       <button className="bouton large" disabled={enCours}>
         Enregistrer
       </button>
-      <a href={retour}>Annuler</a>
+      <a className="retour" href={retour}>Annuler</a>
     </form>
   );
 }
 
-function UneFiche({ etat, f }: { etat: Etat; f: Fiche }) {
+export function UneFiche({
+  etat,
+  f,
+  children,
+  papier,
+  deja = [],
+  legendes,
+}: {
+  etat: Etat;
+  f: Fiche;
+  /** Ce que le métier montre en premier. */
+  children?: ReactNode;
+  /** Remplace la feuille imprimée. */
+  papier?: ReactNode;
+  /** Les champs que `children` montre déjà. */
+  deja?: string[];
+  legendes?: string[];
+}) {
   const e = etat.entreprise!;
   const r = registreDe(f.registre)!;
   const lienFiche = { registre: f.registre, ficheId: f.id, pour: f.pour };
@@ -294,7 +414,9 @@ function UneFiche({ etat, f }: { etat: Etat; f: Fiche }) {
   const [retirer, definirRetirer] = useState(false);
   const alerte = alerteDe(f, aujourdhui());
   const suit = peutSuivre(f, acteur(e));
-  const courts = r.champs.filter((c) => !["long", "points", "lignes", "reponses"].includes(c.genre) && !vide(f.valeurs[c.cle]));
+  const courts = r.champs.filter(
+    (c) => !["long", "points", "lignes", "reponses"].includes(c.genre) && !vide(f.valeurs[c.cle]) && !deja.includes(c.cle),
+  );
   const solde = soldeDe(f, etat.fiches);
   return (
     <>
@@ -309,6 +431,8 @@ function UneFiche({ etat, f }: { etat: Etat; f: Fiche }) {
       {r.budget && <Budget etat={etat} f={f} budget={Number(f.valeurs[r.budget] ?? 0)} />}
       <Gestes etat={etat} f={f} />
       <Reglement etat={etat} f={f} />
+      <Encaisser etat={etat} f={f} />
+      {children}
       <Accuse etat={etat} f={f} />
       <ul className="somme carte">
         {courts.map((c) => {
@@ -376,7 +500,7 @@ function UneFiche({ etat, f }: { etat: Etat; f: Fiche }) {
       })}
       <Liees etat={etat} f={f} />
       {(r.photos || r.fichiers) && <Joints f={f} peut={suit} />}
-      {r.photos && <Photos f={f} peut={suit} />}
+      {r.photos && <Photos f={f} peut={suit} legendes={legendes} />}
       <Suivi f={f} titre={r.suivi ?? "Suivi"} peut={suit || Boolean(r.tous)} />
       <Erreur texte={erreur} />
       <div className="deux">
@@ -391,6 +515,7 @@ function UneFiche({ etat, f }: { etat: Etat; f: Fiche }) {
       </div>
       {peutModifier(f, acteur(e)) &&
         f.regle === 0 &&
+        encaisseDe(f) === 0 &&
         (retirer ? (
           <div className="message">
             <p>Supprimer cette fiche ? Elle disparaîtra pour tout le monde.</p>
@@ -415,35 +540,60 @@ function UneFiche({ etat, f }: { etat: Etat; f: Fiche }) {
             Supprimer la fiche
           </button>
         ))}
-      <a href={`#${r.module}-liste.${f.registre}`}>Retour à la liste</a>
-      <Imprime etat={etat} f={f} r={r} />
+      <a className="retour" href={`#${r.module}-liste.${f.registre}`}>Retour à la liste</a>
+      {papier ?? <Imprime etat={etat} f={f} r={r} />}
     </>
   );
 }
 
 /** Les décisions possibles pour cette personne. Une fin malheureuse demande un motif. */
-function Gestes({ etat, f }: { etat: Etat; f: Fiche }) {
+export function Gestes({ etat, f }: { etat: Etat; f: Fiche }) {
   const e = etat.entreprise!;
   const r = registreDe(f.registre)!;
   const [ouvert, definirOuvert] = useState<[string, StatutRegistre] | null>(null);
+  const [reception, definirReception] = useState<string | null>(null);
   const { enCours, erreur, lancer } = useAction();
-  const recus = (statut: string) =>
-    r.entreeStock?.statut === statut ? (f.valeurs[r.entreeStock.lignes] as Ligne[]).filter((l) => l.articleId) : [];
+  const recus = (statut: string) => {
+    const mouvement = [r.entreeStock, r.sortieStock].find((m) => m?.statut === statut);
+    return mouvement ? (f.valeurs[mouvement.lignes] as Ligne[]).filter((l) => l.articleId) : [];
+  };
+  const sort = (statut: string) => r.sortieStock?.statut === statut;
   const possibles = gestesPossibles(f, acteur(e)).filter(
     ([cle, s]) =>
       // Une fiche déjà réglée en partie ne s'annule plus, et seul qui tient le stock le fait bouger.
-      !(s.clos === "mal" && f.regle > 0) && (recus(cle).length === 0 || peutNoter(e.role, "stock.mouvement")),
+      !(s.clos === "mal" && f.regle + encaisseDe(f) > 0) && (recus(cle).length === 0 || peutNoter(e.role, "stock.mouvement")),
   );
   if (possibles.length === 0) return null;
-  const passer = (statut: string, note = "") =>
+  const passer = (statut: string, note = "", lots?: { numero: string; peremption: string | null }[]) =>
     void lancer(async () => {
       await noterTout([
         { type: "fiche.statut", corps: { registre: f.registre, ficheId: f.id, pour: f.pour, statut, note } },
-        ...recus(statut).map((l) => ({
-          type: "stock.mouvement" as const,
-          corps: { articleId: l.articleId!, ecart: l.quantite, motif: "entree" as const },
-        })),
+        ...recus(statut).flatMap((l, i): Operations => {
+          const lot = lots?.[i];
+          const a = etat.articles.find((x) => x.id === l.articleId);
+          if (sort(statut)) return [{ type: "stock.mouvement", corps: { articleId: l.articleId!, ecart: -l.quantite, motif: "retour" } }];
+          return [
+            lot?.numero
+              ? {
+                  type: "lot.recu",
+                  corps: {
+                    lotId: nouvelId(),
+                    articleId: l.articleId!,
+                    nom: l.nom,
+                    quantite: l.quantite,
+                    fournisseur: nomDeFiche(f).slice(0, 60),
+                    ...lot,
+                  },
+                }
+              : { type: "stock.mouvement", corps: { articleId: l.articleId!, ecart: l.quantite, motif: "entree" } },
+            // Le prix de la commande entre dans le coût moyen, là où le coût est suivi.
+            ...(a && l.prix > 0 && avecNegoce(e)
+              ? [{ type: "article.cout" as const, corps: { articleId: a.id, cout: coutMoyen(a.stock, a.cout, l.quantite, l.prix) } }]
+              : []),
+          ];
+        }),
       ]);
+      definirReception(null);
       definirOuvert(null);
     });
   if (ouvert)
@@ -465,6 +615,47 @@ function Gestes({ etat, f }: { etat: Etat; f: Fiche }) {
         </button>
       </form>
     );
+  if (reception)
+    return (
+      <form
+        className="carte pile"
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          const x = new FormData(ev.currentTarget);
+          passer(
+            reception,
+            "",
+            recus(reception).map((_, i) => ({
+              numero: String(x.get(`numero-${i}`)).trim(),
+              peremption: String(x.get(`peremption-${i}`)) || null,
+            })),
+          );
+        }}
+      >
+        <h2>Lots reçus</h2>
+        <p className="doux">Laissez vide pour un article sans numéro de lot.</p>
+        {recus(reception).map((l, i) => (
+          <fieldset key={i}>
+            <legend>
+              {l.quantite} × {l.nom}
+            </legend>
+            <div className="deux">
+              <Champ titre="Numéro de lot" name={`numero-${i}`} maxLength={60} />
+              <Champ titre="Péremption" name={`peremption-${i}`} type="date" />
+            </div>
+          </fieldset>
+        ))}
+        <Erreur texte={erreur} />
+        <button className="bouton" disabled={enCours}>
+          Entrer en stock
+        </button>
+        <button type="button" className="lien" onClick={() => definirReception(null)}>
+          Annuler
+        </button>
+      </form>
+    );
+  /** Là où l'on suit les lots, la réception demande leur numéro. */
+  const demanderLots = (cle: string) => avecLots(e) && r.entreeStock?.statut === cle && recus(cle).length > 0;
   return (
     <div className="serre">
       <div className="gestes-fiche">
@@ -473,13 +664,17 @@ function Gestes({ etat, f }: { etat: Etat; f: Fiche }) {
             key={cle}
             className={i === 0 && s.clos !== "mal" ? "bouton" : "bouton creux"}
             disabled={enCours}
-            onClick={() => (s.clos === "mal" ? definirOuvert([cle, s]) : passer(cle))}
+            onClick={() => (s.clos === "mal" ? definirOuvert([cle, s]) : demanderLots(cle) ? definirReception(cle) : passer(cle))}
           >
             {s.geste}
           </button>
         ))}
       </div>
-      {recus(possibles[0]![0]).length > 0 && <p className="doux">Les articles reçus entreront dans le stock.</p>}
+      {recus(possibles[0]![0]).length > 0 && (
+        <p className="doux">
+          {sort(possibles[0]![0]) ? "Les articles expédiés sortiront du stock." : "Les articles reçus entreront dans le stock."}
+        </p>
+      )}
       <Erreur texte={erreur} />
     </div>
   );
@@ -539,6 +734,77 @@ function Reglement({ etat, f }: { etat: Etat; f: Fiche }) {
         Annuler
       </button>
     </section>
+  );
+}
+
+/** Le client paie la fiche : comptant, par mobile money, ou sur son compte. Le reçu sort aussitôt. */
+export function Encaisser({ etat, f }: { etat: Etat; f: Fiche }) {
+  const e = etat.entreprise!;
+  const reste = aEncaisser(f);
+  const paye = encaisseDe(f);
+  const [ouvert, definirOuvert] = useState(false);
+  const { enCours, erreur, lancer } = useAction();
+  if (!registreDe(f.registre)!.encaissement) return null;
+  const tient = peutCreer(registreDe(f.registre)!, e.role);
+  const peut = tient || peutSuivre(f, acteur(e));
+  const client = lien(f.valeurs.client);
+  return (
+    <>
+      {reste === 0 && paye > 0 && <p className="message bien">Prix réglé : {formaterF(paye)}</p>}
+      {peut && reste > 0 && !ouvert && (
+        <button className="bouton creux large" onClick={() => definirOuvert(true)}>
+          Encaisser {formaterF(reste)}
+        </button>
+      )}
+      {ouvert && reste > 0 && (
+        <form
+          className="carte pile"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            const choix = (ev.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
+            const montant = entier(new FormData(ev.currentTarget).get("montant"));
+            void lancer(async () => {
+              if (montant === 0 || montant > reste) throw new Error(`Tapez un montant entre 1 F et ${formaterF(reste)}.`);
+              const id = await noter("fiche.encaissee", {
+                registre: f.registre,
+                ficheId: f.id,
+                pour: f.pour,
+                client,
+                montant,
+                libelle: [registreDe(f.registre)!.nom.replace(/s$/, ""), f.numero, nomDeFiche(f)].filter(Boolean).join(", ").slice(0, 160),
+                paiement: choix === "credit" ? { genre: "credit" } : { genre: "comptant", moyen: choix as Moyen },
+              });
+              location.hash = `#ticket-${id}`;
+            });
+          }}
+        >
+          <Champ titre="Montant reçu, en F" name="montant" inputMode="numeric" defaultValue={reste} required />
+          <Erreur texte={erreur} />
+          <Moyens occupe={enCours} />
+          {tient && client && (
+            <button className="bouton creux" value="credit" disabled={enCours}>
+              Mettre sur le compte de {client.nom}
+            </button>
+          )}
+          <button type="button" className="lien" onClick={() => definirOuvert(false)}>
+            Annuler
+          </button>
+        </form>
+      )}
+      {f.encaissements.length > 0 && (
+        <ul className="somme carte">
+          {f.encaissements.map((x) => (
+            <li key={x.id}>
+              <span className="doux">
+                {x.moyen ? "Encaissé" : "Mis sur son compte"} le {date(x.le)}
+                {x.auteur && `, ${x.auteur}`} <a href={`#ticket-${x.id}`}>Reçu</a>
+              </span>
+              <b>{formaterF(x.montant)}</b>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 
@@ -740,7 +1006,7 @@ function Joints({ f, peut }: { f: Fiche; peut: boolean }) {
   );
 }
 
-function Photos({ f, peut }: { f: Fiche; peut: boolean }) {
+function Photos({ f, peut, legendes = [""] }: { f: Fiche; peut: boolean; legendes?: string[] }) {
   const { enCours, erreur, lancer } = useAction();
   if (!peut && f.photos.length === 0) return null;
   return (
@@ -749,28 +1015,45 @@ function Photos({ f, peut }: { f: Fiche; peut: boolean }) {
       {f.photos.length > 0 && (
         <div className="photos">
           {f.photos.map((p) => (
-            <Vignette key={p.id} id={p.id} titre={`Photo du ${date(p.le)}`} />
+            <figure key={p.id}>
+              <Vignette id={p.id} titre={p.legende || `Photo du ${date(p.le)}`} />
+              {p.legende && (
+                <figcaption className="doux">
+                  {p.legende}, {date(p.le)} à {heure(p.le)}
+                </figcaption>
+              )}
+            </figure>
           ))}
         </div>
       )}
       {peut && (
-        <label className="bouton creux">
-          {enCours ? "Envoi…" : "Ajouter une photo"}
-          <input
-            className="cache"
-            type="file"
-            accept="image/*"
-            disabled={enCours}
-            onChange={(ev) => {
-              const fichier = ev.target.files?.[0];
-              ev.target.value = "";
-              if (fichier)
-                void lancer(async () =>
-                  noter("fiche.photo", { registre: f.registre, ficheId: f.id, pour: f.pour, image: await preparerPhoto(fichier, true) }),
-                );
-            }}
-          />
-        </label>
+        <div className="gestes-fiche">
+          {legendes.map((legende) => (
+            <label key={legende} className="bouton creux">
+              {enCours ? "Envoi…" : legende ? `Photo : ${legende.toLowerCase()}` : "Ajouter une photo"}
+              <input
+                className="cache"
+                type="file"
+                accept="image/*"
+                disabled={enCours}
+                onChange={(ev) => {
+                  const fichier = ev.target.files?.[0];
+                  ev.target.value = "";
+                  if (fichier)
+                    void lancer(async () =>
+                      noter("fiche.photo", {
+                        registre: f.registre,
+                        ficheId: f.id,
+                        pour: f.pour,
+                        legende,
+                        image: await preparerPhoto(fichier, true),
+                      }),
+                    );
+                }}
+              />
+            </label>
+          ))}
+        </div>
       )}
       <Erreur texte={erreur} />
     </section>

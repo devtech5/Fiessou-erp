@@ -54,7 +54,7 @@ async function chargerLogo({ id, marque }: Entreprise) {
 export function habiller(e: Pick<Enseigne, "nom" | "couleur" | "accent"> | null) {
   const racine = document.documentElement;
   const vars = palette(e ?? SANS_MARQUE);
-  for (const nom of ["ciel", "sur-ciel", "plein", "sur-plein", "accent", "sur-accent", "teinte", "action"]) {
+  for (const nom of ["ciel", "sur-ciel", "nuit", "or", "plein", "sur-plein", "accent", "sur-accent", "teinte", "action"]) {
     if (vars[nom]) racine.style.setProperty(`--${nom}`, vars[nom]);
     else racine.style.removeProperty(`--${nom}`);
   }

@@ -7,10 +7,10 @@ import { codes, compteVerifie, navigateur, type Application } from "./aide.ts";
 
 let suite = 0;
 /** Une société avec son patron, et un appareil par personne. */
-export async function societe(app: Application) {
+export async function societe(app: Application, { metier = "bureau", taille = "entreprise" } = {}) {
   const patron = await compteVerifie(app);
   const id = nouvelId();
-  await patron.appeler(`/entreprises/${id}`, { nom: "Lagune Services", metier: "bureau", taille: "entreprise" }, "PUT");
+  await patron.appeler(`/entreprises/${id}`, { nom: "Lagune Services", metier, taille }, "PUT");
   const depot = await Depot.ouvrir(baseMemoire());
   const synchro = () => synchroniser(depot, (x) => patron.synchro(id, x));
   await synchro();

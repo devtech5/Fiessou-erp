@@ -23,6 +23,7 @@ import {
   type schemaEnvoi,
 } from "@fiessou/noyau";
 
+import { devisEnAttente } from "./annuaire.ts";
 import type { Base } from "./base.ts";
 import { lireEquipe, quiNeVendPas, rolesDe, type Equipier, type Place } from "./droits.ts";
 import { verifierFichier } from "./fichiers.ts";
@@ -37,7 +38,14 @@ type Transaction = Parameters<Parameters<Base["transaction"]>[0]>[0];
 /** L'horloge d'un téléphone peut avancer : une opération n'est jamais datée du futur. */
 const jamaisFutur = (op: Operation, maintenant: number): Operation => ({ ...op, faiteLe: Math.min(op.faiteLe, maintenant) });
 
-export async function traiterEnvoi(base: Base, entrepriseId: string, qui: Personne, envoi: EnvoiRecu, licences: Licences): Promise<Reponse> {
+export async function traiterEnvoi(
+  base: Base,
+  entrepriseId: string,
+  qui: Personne,
+  envoi: EnvoiRecu,
+  licences: Licences,
+  stockEntier = false,
+): Promise<Reponse> {
   return base.transaction(async (tx) => {
     // Verrou : les envois d'une même entreprise passent l'un après l'autre.
     // Sans lui, un rang plus grand pourrait être visible avant un plus petit.
@@ -51,7 +59,7 @@ export async function traiterEnvoi(base: Base, entrepriseId: string, qui: Person
     );
     if (dernierRang !== e.dernierRang) await tx.update(entreprise).set({ dernierRang }).where(eq(entreprise.id, e.id));
     await mettreAJourStock(tx, e.id, nouvelles);
-    const { parts, tour, caisse } = await repartir(tx, e.id, qui, envoi, nouvelles);
+    const { parts, tour, caisse } = await repartir(tx, e.id, qui, envoi, nouvelles, stockEntier);
 
     const journal = await tx
       .select({ o: operation, auteur: user.name })
@@ -92,7 +100,7 @@ export async function traiterEnvoi(base: Base, entrepriseId: string, qui: Person
           .where(and(eq(appareil.entrepriseId, e.id), isNull(appareil.retireLe)))
           .orderBy(asc(appareil.nom))
       ).map((a) => ({ ...a, vuLe: a.vuLe.getTime() })),
-      entreprise: versEntreprise(e, qui, equipe, licences, periodes),
+      entreprise: versEntreprise(e, qui, equipe, licences, periodes, (await devisEnAttente(tx, [e.id])).get(e.id)),
     };
   });
 }
@@ -105,6 +113,7 @@ export function versEntreprise(
   equipe: Equipier[],
   licences: Licences,
   periodes: Periode[],
+  devisEnAttente = 0,
 ): Entreprise {
   const e = licences.appliquer(ligne, periodes);
   return {
@@ -128,6 +137,8 @@ export function versEntreprise(
       ]
     : [],
   licence: licences.pour(role, periodes),
+  // Seulement à qui peut y répondre.
+  ...(devisEnAttente > 0 && (role === "proprietaire" || role === "gerant" || role === "vendeur") && { devisEnAttente }),
   };
 }
 
@@ -271,6 +282,7 @@ async function repartir(
   { id: utilisateurId, role }: Personne,
   envoi: EnvoiRecu,
   nouvelles: Operation[],
+  stockEntier: boolean,
 ) {
   const moi = and(eq(appareil.entrepriseId, entrepriseId), eq(appareil.id, envoi.appareil.id));
   const [avant] = await tx.select().from(appareil).where(moi);
@@ -330,7 +342,7 @@ async function repartir(
       entrepriseId,
       appareilId: envoi.appareil.id,
       articleId: s.articleId,
-      proposee: partPour(s.quantite, autres),
+      proposee: partPour(s.quantite, stockEntier ? [] : autres),
       tenue: Math.max(0, crue + (ecarts.get(s.articleId) ?? 0)),
     };
   });

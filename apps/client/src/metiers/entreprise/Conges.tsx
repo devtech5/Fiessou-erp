@@ -179,7 +179,7 @@ function Nouvelle({ entreprise: e, rh }: { entreprise: Entreprise; rh: Rh }) {
   const [qui, definirQui] = useState<Collegue | null>(e.moi);
   const [genre, definirGenre] = useState<keyof typeof GENRES>("permission");
   const { enCours, erreur, lancer } = useAction();
-  const retour = <a href="#conges">Retour aux congés</a>;
+  const retour = <a className="retour" href="#conges">Retour aux congés</a>;
   if (!e.moi && !(pourAutrui && e.equipe.length > 0))
     return (
       <>

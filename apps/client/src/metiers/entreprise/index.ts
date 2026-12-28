@@ -1,7 +1,9 @@
-import { BUREAUX, type Entreprise } from "@fiessou/noyau";
+import { aTransport, BUREAUX, type Entreprise } from "@fiessou/noyau";
 
-import { BUREAU, GESTION, PATRON, TOUS, VENTE, type Ecran, type Ecrans } from "../ecran.ts";
+import { BUREAU, GESTION, PATRON, SERVICE, TOUS, VENTE, type Ecran, type Ecrans } from "../ecran.ts";
+import { AccueilChauffeur, AccueilTransport } from "../transport/Accueil.tsx";
 import { AccueilComptable, AccueilDirection, AccueilEmploye, AccueilGardien } from "./Accueil.tsx";
+import { Annuaire } from "./Annuaire.tsx";
 import { Avances } from "./Avances.tsx";
 import { BoiteMail } from "./BoiteMail.tsx";
 import { Calculs } from "./Calculs.tsx";
@@ -10,7 +12,7 @@ import { Conges } from "./Conges.tsx";
 import { Demarrage } from "./Demarrage.tsx";
 import { DemandeSeule, Demandes } from "./Demandes.tsx";
 import "./entreprise.css";
-import { Factures, PieceSeule } from "./Factures.tsx";
+import { Factures, PieceSeule, Ventes } from "./Factures.tsx";
 import { Fichiers } from "./Fichiers.tsx";
 import { Messagerie } from "./Messagerie.tsx";
 import { MessagesGroupes } from "./MessagesGroupes.tsx";
@@ -44,8 +46,10 @@ export const ECRANS_ENTREPRISE: Ecrans = {
   paie: { ecran: Paie, roles: TOUS },
   bulletin: { ecran: BulletinSeul, roles: TOUS, module: "paie" },
   contrat: { ecran: ContratSeul, roles: PATRON, module: "paie" },
+  ventes: { ecran: Ventes, roles: VENTE },
   factures: { ecran: Factures, roles: VENTE },
   piece: { ecran: PieceSeule, roles: VENTE, module: "factures" },
+  annuaire: { ecran: Annuaire, roles: SERVICE },
   visiteurs: { ecran: Visiteurs, roles: [...GESTION, "gardien"] },
 };
 
@@ -54,9 +58,11 @@ export const ECRANS_ENTREPRISE: Ecrans = {
  * caisse du jour, convient mieux (un commerce, même grand, vit de ses ventes).
  */
 export function accueilPour(e: Entreprise): Ecran["ecran"] | null {
+  if (aTransport(e) && e.role === "employe") return AccueilChauffeur;
+  if (aTransport(e) && e.role !== "comptable" && e.role !== "gardien") return AccueilTransport;
   if (e.role === "comptable") return AccueilComptable;
   if (e.role === "employe") return AccueilEmploye;
   if (e.role === "gardien") return AccueilGardien;
-  const sansComptoir = BUREAUX.includes(e.metier) || e.metier === "medical" || e.metier === "transport";
+  const sansComptoir = BUREAUX.includes(e.metier) || e.metier === "medical";
   return e.role !== "vendeur" && sansComptoir && e.taille !== "solo" ? AccueilDirection : null;
 }

@@ -1,5 +1,7 @@
 import { beforeAll, expect, it } from "vitest";
 
+import type { Resultat } from "@fiessou/noyau";
+
 import { creerDemo } from "../src/demo.ts";
 
 const ADRESSE = "https://demo.exemple.ci";
@@ -27,6 +29,13 @@ it("reste fermée sans le code", async () => {
   expect((await appeler("/demo/personnage", { cle: "awa-patron" })).status).toBe(401);
   expect((await appeler("/demo/remise-a-zero", {})).status).toBe(401);
   expect((await appeler("/compte")).status).toBe(401);
+  // Seuls les prix de la page publique se lisent sans le code.
+  expect(await (await appeler("/offre")).json()).toMatchObject({ formules: { solo: { inclus: 3 } } });
+  const annuaire = (await (await appeler("/annuaire")).json()) as Resultat;
+  expect(annuaire.total).toBeGreaterThan(12);
+  const fiche = await appeler(`/annuaire/${annuaire.cartes[0]!.id}`);
+  expect(await fiche.json()).toMatchObject({ acces: "ferme", details: null });
+  expect((await appeler(`/annuaire/${annuaire.cartes[0]!.id}/devis`, {})).status).toBe(401);
   expect((await appeler("/demo/code", { code: "mauvais" })).status).toBe(400);
   await expect(creerDemo({ adresse: ADRESSE, code: "court" })).rejects.toThrow("12 caractères");
 });

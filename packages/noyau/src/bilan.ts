@@ -12,7 +12,7 @@ export interface Bilan {
 }
 
 export function bilan(ecritures: readonly Ecriture[]): Bilan {
-  const entrees = ecritures.filter((e) => e.genre === "vente" || e.genre === "reglement");
+  const entrees = ecritures.filter((e) => e.genre === "vente" || e.genre === "reglement" || e.genre === "commission");
   const depenses = ecritures.filter((e) => e.genre === "depense");
   const [encaisse, depense] = [somme(entrees), somme(depenses)];
   return {
@@ -33,7 +33,7 @@ function grouper(liste: readonly Ecriture[], cle: (e: Ecriture) => string) {
   return [...totaux].map(([nom, montant]) => ({ nom, montant })).sort((a, b) => b.montant - a.montant);
 }
 
-const GENRES = { vente: "Vente", credit: "Vente à crédit", depense: "Dépense", reglement: "Crédit remboursé" } as const;
+const GENRES = { vente: "Vente", credit: "Vente à crédit", depense: "Dépense", reglement: "Crédit remboursé", commission: "Commission" } as const;
 
 /** Tableau pour Excel : point-virgule et marque d'encodage, comme l'attend un Excel français. */
 export function enCsv(lignes: readonly (readonly (string | number)[])[]): string {

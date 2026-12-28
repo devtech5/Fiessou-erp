@@ -1,0 +1,232 @@
+/* L'annuaire public. Un visiteur ne charge que style.css, public.css et ce fichier. */
+.ann { min-height: 100dvh; display: flex; flex-direction: column; padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+.ann main { max-width: none; width: 100%; padding: 0; margin: 0; flex: 1; }
+.ann .ann-large { width: 100%; max-width: 1240px; margin-inline: auto; padding-inline: 16px; }
+.ann h2 { font-size: 19px; letter-spacing: -.02em; }
+.ann h3 { margin: 0; font-size: 16px; line-height: 1.3; }
+.ann a.bouton, .ann-orange { justify-self: start; }
+.ann :is(select, textarea) { font: inherit; font-size: 16px; color: inherit; width: 100%; min-height: 48px; border: 1px solid var(--champ); border-radius: 10px; background: var(--carte); padding: 0 14px; }
+.ann textarea { padding-block: 12px; resize: vertical; }
+.ann-orange { min-height: 50px; padding: 0 24px; border: 0; border-radius: 14px; background: var(--accent); color: var(--sur-accent); font-weight: 700; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
+
+/* L'en-tête. Sur téléphone, les pages passent en bas, près du pouce. */
+.ann-entete { background: var(--nuit); color: #fff; padding-top: env(safe-area-inset-top, 0px); }
+.ann-entete .ann-large { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; min-height: 66px; }
+.ann-logo { display: flex; align-items: center; gap: 10px; min-height: 44px; color: #fff; font-size: 20px; font-weight: 800; letter-spacing: -.02em; text-decoration: none; }
+.ann-entete nav[aria-label="Annuaire"] { position: fixed; z-index: 7; inset: auto 12px calc(10px + env(safe-area-inset-bottom, 0px)); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 6px; border-radius: 22px; background: var(--carte); box-shadow: 0 6px 28px rgb(0 0 0 / .22); }
+.ann-entete nav[aria-label="Annuaire"] a { min-height: 52px; border-radius: 16px; display: grid; justify-items: center; align-content: center; gap: 3px; color: var(--doux); font-size: 11.5px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.ann-entete nav[aria-label="Annuaire"] a[aria-current] { background: var(--plein); color: var(--sur-plein); }
+.ann-moi span { max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
+
+/* L'accueil : la recherche, puis la rue. */
+.ann-haut { background: var(--ciel); color: #fff; overflow: hidden; }
+.ann-haut h1 { font-size: clamp(29px, 7.6vw, 58px); font-weight: 800; letter-spacing: -.04em; line-height: 1.08; max-width: 15em; padding: clamp(20px, 5vw, 62px) 0 clamp(18px, 2.6vw, 30px); }
+.ann-chercher { display: grid; padding: 8px; border-radius: 22px; background: var(--carte); color: var(--encre); }
+.ann-champ { display: flex; align-items: center; gap: 10px; padding-left: 12px; }
+.ann-champ + .ann-champ { border-top: 1px solid var(--trait); }
+.ann-champ .icone { flex: none; color: var(--action); }
+.ann .ann-champ :is(input, select) { min-height: 52px; padding: 0 8px 0 0; border: 0; background: none; text-overflow: ellipsis; }
+.ann .ann-champ option, .ann .ann-champ optgroup { background: var(--carte); color: var(--encre); }
+.ann .ann-champ :is(input, select):focus { box-shadow: none; }
+.ann-champ:focus-within { border-radius: 14px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 60%, transparent); }
+.ann-chercher .ann-orange { width: 100%; }
+.ann-rue { display: flex; gap: 10px; margin-top: 24px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; border-bottom: 14px solid light-dark(#c3ced0, #33454d); }
+.ann-rue li { flex: 1 0 104px; max-width: 150px; }
+.ann-rue li:first-child { margin-left: auto; }
+.ann-rue li:last-child { margin-right: auto; }
+.ann-rue a { display: grid; gap: 10px; color: #fff; font-size: 13.5px; font-weight: 600; text-align: center; text-decoration: none; }
+.ann-rue svg { display: block; width: 100%; overflow: visible; transform-origin: bottom; transition: transform .25s var(--ressort); }
+.ann-corps { display: grid; gap: 34px; align-content: start; grid-template-columns: minmax(0, 1fr); }
+.ann .ann-corps { padding-block: 26px 40px; }
+.ann-partie { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.ann-titre { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+.ann-suite { white-space: nowrap; font-weight: 600; padding: 10px 0; }
+.ann-secteurs { display: flex; flex-wrap: wrap; gap: 9px; }
+.ann-secteurs li { flex: none; }
+.ann-secteurs a { min-height: 44px; padding: 0 16px 0 12px; border-radius: 99px; border: 1px solid var(--trait); background: var(--carte); color: var(--encre); display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; text-decoration: none; }
+.ann-secteurs .icone { color: var(--action); }
+
+/* Une entreprise dans une liste : à plat sur téléphone, en hauteur ailleurs. */
+.ann-cartes { display: grid; gap: 12px; }
+.ann-carte { position: relative; display: grid; grid-template-columns: 120px minmax(0, 1fr); border-radius: 20px; overflow: hidden; background: var(--carte); box-shadow: var(--ombre); }
+.ann-carte > div { padding: 13px 15px; display: grid; gap: 5px; align-content: center; justify-items: start; }
+.ann-carte p { color: var(--doux); font-size: 13.5px; line-height: 1.4; }
+.ann-carte h3 a { color: var(--encre); text-decoration: none; }
+/* Le lien couvre toute la carte. */
+.ann-carte h3 a::after { content: ""; position: absolute; inset: 0; border-radius: 20px; }
+.ann-carte h3 a:focus-visible { outline: 0; }
+.ann-carte h3 a:focus-visible::after { outline: 3px solid var(--accent); outline-offset: -3px; }
+.ann-banniere { display: block; width: 100%; height: 100%; min-height: 112px; }
+.ann-heure { padding: 3px 10px; border-radius: 8px; background: var(--creux); color: var(--doux); font-size: 12.5px; font-weight: 600; }
+.ann-heure.ouvert { background: var(--ok-fond); color: var(--ok); }
+.ann-embleme { flex: none; width: 74px; height: 74px; border-radius: 20px; display: grid; place-items: center; object-fit: contain; background: #fff; color: #fff; font-size: 25px; font-weight: 800; }
+
+/* Le plan. */
+.ann-plan { position: relative; border-radius: 20px; overflow: hidden; background: light-dark(#b9dfe8, #17303a); }
+.ann-plan svg { display: block; width: 100%; max-height: 640px; }
+.ann-plan .terre { fill: light-dark(#eef0e2, #26343a); stroke: light-dark(#dde1cb, #33454d); stroke-width: 1.5; }
+.ann-plan .voisins { fill: light-dark(#e3e6de, #1c272c); }
+.ann-plan .mer { fill: light-dark(#b9dfe8, #17303a); }
+.ann-plan .pont { stroke: light-dark(#b5bba0, #56666c); stroke-width: 6; fill: none; }
+.ann-repere { cursor: pointer; }
+.ann-repere rect { fill: #10272d; stroke: #fff; stroke-width: 1.5; }
+.ann-repere text { fill: #fff; font-size: 14px; font-weight: 700; }
+.ann-repere .nom { fill: var(--encre); font-size: 14px; font-weight: 600; paint-order: stroke; stroke: light-dark(#eef0e2, #26343a); stroke-width: 3px; }
+.ann-repere.vide { opacity: .6; }
+.ann-repere.choisi { opacity: 1; }
+.ann-repere.choisi rect { fill: var(--accent); }
+.ann-repere.choisi text:not(.nom) { fill: var(--sur-accent); }
+.ann-repere:focus-visible { outline: 0; }
+.ann-repere:focus-visible rect { stroke: var(--accent); stroke-width: 4; }
+.ann-plan p { position: absolute; left: 12px; bottom: 12px; padding: 4px 10px; border-radius: 8px; background: var(--carte); font-size: 12.5px; }
+.ann-plan .bouton { position: absolute; right: 12px; top: 12px; background: var(--carte); }
+.ann-lieux { display: grid; gap: 14px; }
+.ann-lieux ul { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; align-content: start; }
+.ann-lieux li a { min-height: 52px; padding: 0 16px; border-radius: 14px; background: var(--carte); box-shadow: var(--ombre); color: var(--encre); display: flex; align-items: center; justify-content: space-between; font-weight: 600; text-decoration: none; }
+.ann-lieux li span { color: var(--doux); font-weight: 500; }
+.ann-inscrire { display: grid; gap: 18px; padding: 24px 22px; border-radius: 24px; background: var(--nuit); color: #fff; }
+.ann-inscrire p { margin-top: 6px; color: #d3e2e6; }
+
+/* La recherche. */
+.ann .ann-recherche { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); align-content: start; padding-block: 16px 90px; }
+.ann-recherche aside { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); align-content: start; }
+.ann-chercher.serree { grid-template-columns: 1fr 1fr; padding: 4px 8px; box-shadow: var(--ombre); }
+.ann-chercher.serree .ann-champ:first-child { grid-column: 1 / -1; }
+.ann-chercher.serree .ann-champ { padding-left: 6px; }
+.ann-heures { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
+.ann-heures button { flex: none; min-height: 44px; padding: 0 16px; border-radius: 99px; border: 1px solid var(--champ); background: var(--carte); font-weight: 600; font-size: 14px; }
+.ann-heures button[aria-pressed="true"] { background: var(--plein); border-color: var(--plein); color: var(--sur-plein); }
+.ann-liste-secteurs { display: none; }
+.ann-resultats { display: grid; gap: 18px; align-content: start; grid-template-columns: minmax(0, 1fr); }
+.ann-resultats h1 { font-size: 23px; }
+.ann-basculer { position: fixed; z-index: 6; left: 50%; translate: -50% 0; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); min-height: 48px; padding: 0 20px; border: 0; border-radius: 99px; background: var(--accent); color: var(--sur-accent); font-weight: 700; display: flex; align-items: center; gap: 9px; box-shadow: 0 6px 22px rgb(0 0 0 / .28); }
+.ann-vide { display: grid; gap: 10px; justify-items: start; padding: 26px 22px; border-radius: 20px; background: var(--carte); box-shadow: var(--ombre); }
+
+/* La page d'une entreprise. */
+.ann .ann-fiche { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); align-content: start; padding-bottom: 40px; }
+.ann-photo { position: relative; margin-inline: -16px; }
+.ann-photo .ann-banniere { height: 210px; border-radius: 0 0 24px 24px; }
+.ann-retour { position: absolute; left: 14px; top: 14px; min-height: 44px; padding: 0 18px 0 12px; border: 0; border-radius: 14px; background: #10272d; color: #fff; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.ann-retour .icone { rotate: 180deg; }
+.ann-fiche > header { display: flex; gap: 16px; align-items: center; }
+.ann-fiche > header > div { display: grid; gap: 4px; justify-items: start; }
+.ann-fiche > header h1 { font-size: clamp(23px, 3.4vw, 34px); overflow-wrap: anywhere; }
+.ann-fiche > header p { color: var(--doux); }
+.ann-principal, .ann-fiche .ann-cote { display: grid; gap: 16px; align-content: start; grid-template-columns: minmax(0, 1fr); }
+.ann-fiche .ann-cote > .ann-orange { width: 100%; }
+.ann-presentation { font-size: 17px; line-height: 1.55; white-space: pre-line; }
+.ann-bloc { display: grid; gap: 12px; padding: 20px; border-radius: 20px; background: var(--carte); box-shadow: var(--ombre); }
+.ann-bloc li:not(:first-child), .ann-bloc dl > div:not(:first-child) { border-top: 1px solid var(--trait); }
+.ann-bloc :is(li, dl > div) { padding: 11px 0; }
+.ann-bloc :is(li, dl > div):last-child { padding-bottom: 0; }
+.ann-bloc dl { margin: 0; }
+.ann-bloc dl > div { display: flex; justify-content: space-between; gap: 14px; }
+.ann-bloc dd { margin: 0; color: var(--doux); }
+.ann-contact { display: flex; gap: 14px; align-items: center; }
+.ann-contact .icone { flex: none; color: var(--action); }
+.ann-contact a { display: inline-block; padding-block: 3px; color: var(--encre); font-weight: 600; overflow-wrap: anywhere; text-decoration: none; }
+.ann-contact a:hover { text-decoration: underline; }
+.ann-inviter { justify-items: start; padding: 26px 22px; }
+.ann-inviter > .icone { color: var(--action); width: 30px; height: 30px; }
+
+/* Mes demandes. */
+.ann .ann-etroit { max-width: 820px; gap: 18px; }
+.ann-demandes { display: grid; gap: 14px; }
+.ann .ann-demandes li { padding: 18px 20px; border: 0; }
+.ann-demandes h2 a { color: inherit; text-decoration: none; }
+.ann-statut { padding: 3px 11px; border-radius: 8px; background: var(--creux); color: var(--doux); font-size: 13px; font-weight: 600; }
+.ann-statut.attente { background: var(--alerte-fond); color: var(--alerte); }
+.ann-statut:is(.acceptee, .terminee) { background: var(--ok-fond); color: var(--ok); }
+.ann-texte { white-space: pre-line; overflow-wrap: anywhere; }
+.ann-reponse { padding: 11px 14px; border-radius: 12px; background: var(--teinte); white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Personne ne doit croire à une vraie entreprise : la mention reste au-dessus de chaque page. */
+.ann-demo { margin: 0; padding: 9px 16px; background: #fdf0d9; color: #5c3b00; font-size: 14px; font-weight: 500; text-align: center; }
+.ann-pied { padding-block: 22px; border-top: 1px solid var(--trait); color: var(--doux); font-size: 13.5px; }
+.ann-pied .ann-large { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; }
+
+@media (max-width: 699px) {
+  /* On fait glisser les cartes de l'accueil d'un doigt ; la suivante dépasse un peu. */
+  .ann-cartes.glisse { grid-auto-flow: column; grid-auto-columns: min(270px, 74vw); margin-inline: -16px; padding: 2px 16px 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; scrollbar-width: none; }
+  .ann-cartes.glisse .ann-carte { scroll-snap-align: start; grid-template: 130px 1fr / 1fr; }
+  .ann-cartes.glisse .ann-carte > div { align-content: start; }
+  .ann-secteurs { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding-inline: 16px; scrollbar-width: none; }
+  .ann-secteurs a { white-space: nowrap; }
+  .ann-recherche > .ann-cote { display: none; }
+  .ann-recherche.avec-plan { > .ann-cote { display: block; order: 1; } > .ann-resultats { order: 2; } }
+  .ann-recherche .ann-plan svg { max-height: 56dvh; }
+  .ann-fiche .ann-cote { order: -1; }
+  .ann-fiche > :is(.ann-photo, header) { order: -2; }
+}
+@media (min-width: 700px) {
+  .ann { padding-bottom: 0; }
+  .ann .ann-large { padding-inline: 28px; }
+  .ann-entete .ann-large { min-height: 78px; justify-content: flex-start; }
+  .ann-entete nav[aria-label="Annuaire"] { position: static; margin-left: auto; display: flex; gap: 2px; padding: 0; background: none; box-shadow: none; }
+  .ann-entete nav[aria-label="Annuaire"] a { min-height: 44px; padding: 0 16px; border-radius: 99px; color: #e2edef; font-size: 15px; }
+  .ann-entete nav[aria-label="Annuaire"] a .icone { display: none; }
+  .ann-entete nav[aria-label="Annuaire"] a:hover { color: #fff; }
+  .ann-entete nav[aria-label="Annuaire"] a[aria-current] { background: rgb(255 255 255 / .16); color: #fff; }
+  .ann-entete nav[aria-label="Annuaire"] a.ann-moi { margin-left: 8px; background: var(--accent); color: var(--sur-accent); font-weight: 700; }
+  .ann-moi span { max-width: 140px; }
+  .ann-haut .ann-chercher { grid-template-columns: 1fr 1fr; gap: 0 8px; }
+  .ann-haut .ann-champ:first-child { grid-column: 1 / -1; }
+  .ann-haut .ann-champ:nth-child(3) { border-left: 1px solid var(--trait); }
+  .ann-haut .ann-orange { grid-column: 1 / -1; margin-top: 8px; }
+  .ann .ann-corps { padding-block: 40px 56px; }
+  .ann h2 { font-size: 22px; }
+  .ann :is(.ann-bloc, .ann-vide, .feuille) h2 { font-size: 18px; }
+  .ann-cartes { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px; }
+  .ann-carte { grid-template: 150px 1fr / 1fr; }
+  .ann-carte > div { align-content: start; padding: 15px 17px 18px; }
+  .ann-lieux { grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: 24px; }
+  .ann-inscrire { grid-template-columns: 1fr auto; align-items: center; padding: 34px 38px; }
+  .ann-inscrire .ann-orange { justify-self: end; }
+  /* Tablette : les filtres au-dessus, puis la liste à côté du plan. */
+  .ann .ann-recherche { grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; padding-block: 26px 56px; }
+  .ann-recherche aside { grid-column: 1 / -1; }
+  .ann-recherche .ann-chercher.serree { grid-template-columns: 1.2fr 1fr 1fr; }
+  .ann-recherche .ann-chercher.serree .ann-champ:first-child { grid-column: auto; }
+  .ann-recherche .ann-champ + .ann-champ { border-top: 0; border-left: 1px solid var(--trait); }
+  .ann-recherche .ann-cote { position: sticky; top: 20px; align-self: start; }
+  .ann-recherche .ann-cartes { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  .ann-basculer { display: none; }
+  .ann .ann-fiche { grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: 22px 26px; padding-block: 24px 56px; }
+  .ann-fiche > :is(.ann-photo, header, .ann-inviter) { grid-column: 1 / -1; }
+  .ann-photo { margin-inline: 0; }
+  .ann-photo .ann-banniere { height: clamp(230px, 24vw, 310px); border-radius: 26px; }
+  .ann-embleme { width: 92px; height: 92px; font-size: 32px; }
+}
+@media (min-width: 1100px) {
+  .ann-haut .ann-chercher { grid-template-columns: 1.5fr 1fr 1fr auto; align-items: center; }
+  .ann-haut .ann-champ:first-child, .ann-haut .ann-orange { grid-column: auto; margin: 0; }
+  .ann-haut .ann-champ + .ann-champ { border-top: 0; border-left: 1px solid var(--trait); }
+  .ann-rue { max-width: 1240px; margin: 42px auto 0; padding: 0 28px; gap: 8px; overflow: visible; border: 0; position: relative; }
+  .ann-rue li { flex-basis: 0; }
+  .ann-haut { border-bottom: 14px solid light-dark(#c3ced0, #33454d); overflow: visible; }
+  .ann-cartes { grid-template-columns: repeat(4, 1fr); }
+  .ann-lieux { grid-template-columns: 420px minmax(0, 1fr); }
+  /* Ordinateur : filtres, liste et plan côte à côte. */
+  .ann .ann-recherche { max-width: 1440px; grid-template-columns: 270px minmax(0, 1fr) 360px; }
+  .ann-recherche aside { grid-column: auto; }
+  .ann-recherche .ann-chercher.serree { grid-template-columns: 1fr; }
+  .ann-recherche .ann-champ + .ann-champ { border-left: 0; border-top: 1px solid var(--trait); }
+  .ann-recherche .ann-champ:has(option[value="btp"]) { display: none; }
+  .ann-heures { flex-wrap: wrap; margin: 0; padding: 0; }
+  .ann-liste-secteurs { display: grid; }
+  .ann-liste-secteurs button { width: 100%; min-height: 40px; padding: 6px 14px; border: 0; border-radius: 12px; background: none; display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; font-size: 14.5px; }
+  .ann-liste-secteurs li:nth-child(n + 2):has(+ li) button:hover { background: var(--creux); }
+  .ann-liste-secteurs :is(li:first-child, li:nth-child(2), li:nth-child(12)) button { font-weight: 700; }
+  .ann-liste-secteurs li:nth-child(12) { margin-top: 8px; }
+  .ann-liste-secteurs span { color: var(--doux); font-weight: 500; }
+  .ann-liste-secteurs button[aria-pressed="true"] { background: var(--plein) !important; color: var(--sur-plein); }
+  .ann-liste-secteurs button[aria-pressed="true"] span { color: inherit; }
+  .ann-recherche .ann-cartes { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+}
+@media (hover: hover) {
+  .ann-carte { transition: translate .2s; }
+  .ann-carte:hover { translate: 0 -3px; }
+  .ann-rue a:hover svg { transform: scale(1.06); }
+  .ann-secteurs a:hover, .ann-lieux li a:hover { background: var(--teinte); }
+}
+@media (prefers-reduced-motion: reduce) { .ann * { transition: none !important; } }

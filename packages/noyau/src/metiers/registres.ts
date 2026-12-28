@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { heure, id, jour, libelle, montant, moyen, numero, quelquun, schemaLigne, type Ligne } from "../champs.ts";
+import { heure, id, jour, libelle, montant, moyen, numero, quelquun, schemaLigne, type Ligne, type Moyen } from "../champs.ts";
 import type { Base } from "../depot.ts";
 import type { Role } from "../droits.ts";
 import { schemaFichier, type Fichier } from "../fichiers.ts";
@@ -59,6 +59,10 @@ export interface StatutRegistre {
   clos?: "bien" | "mal";
   /** Seule la direction prend cette décision. */
   direction?: boolean;
+  /** Seul qui tient le registre peut le poser, pas une personne simplement concernée. */
+  tenu?: boolean;
+  /** Seule la direction en fait sortir. */
+  verrou?: boolean;
   /** Les statuts d'où l'on peut y venir. Sans cela, tous les statuts ouverts. */
   depuis?: string[];
 }
@@ -82,6 +86,8 @@ export interface Registre {
   reglement?: string;
   /** Les seuls statuts où l'on peut régler. Sans cela, tous les statuts ouverts. */
   reglable?: string[];
+  /** Le champ qui porte ce que le client doit. Payer la fiche est une recette. */
+  encaissement?: string;
   /** Ce montant est un coût pour le projet auquel la fiche est liée. */
   cout?: boolean;
   /** Le champ qui porte le budget à suivre. */
@@ -113,6 +119,8 @@ export interface Registre {
   solde?: { registre: string; lien: string; quantite: string; sens: string; seuil: string };
   /** À la réception, les articles des lignes entrent en stock. */
   entreeStock?: { statut: string; lignes: string };
+  /** À l'expédition, ils en sortent. */
+  sortieStock?: { statut: string; lignes: string };
 }
 
 const point = z.object({ texte: libelle, fait: z.boolean() });
@@ -156,6 +164,22 @@ export const corpsRegistres = {
   "fiche.lue": z.object({ ...lien, personne: quelquun }),
   /** Reprend de quoi écrire la dépense sans aller chercher la fiche. */
   "fiche.reglee": z.object({ ...lien, montant: montant.min(1), moyen, motif: libelle, libelle }),
+  /** Le client paie la fiche, en une ou plusieurs fois. Porte un numéro de ticket, comme une vente. */
+  "fiche.encaissee": z
+    .object({
+      ...lien,
+      numero,
+      client: quelquun.nullable(),
+      montant: montant.min(1),
+      libelle,
+      paiement: z.discriminatedUnion("genre", [
+        z.object({ genre: z.literal("comptant"), moyen }),
+        z.object({ genre: z.literal("credit") }),
+      ]),
+    })
+    .refine((v) => v.paiement.genre !== "credit" || v.client, "Un crédit demande un client"),
+  /** Prévient les personnes qui ne sont plus concernées, sans rien leur dire de la suite. */
+  "fiche.quittee": z.object(lien),
   "fiche.photo": z.object({
     ...lien,
     legende: z.string().trim().max(160).default(""),
@@ -183,6 +207,7 @@ export const litTout = (r: Registre, role: Role) =>
     ? role === "proprietaire"
     : Boolean(r.tous) || BUREAU.includes(role) || (r.lire?.includes(role) ?? false) || ecrivains(r).includes(role);
 
+const idDe = (v: ValeurFiche | undefined) => (estQuelquun(v) ? v.id : null);
 const estQuelquun = (v: ValeurFiche | undefined): v is { id: string; nom: string } => typeof v === "object" && v !== null && "id" in v;
 /** Les personnes nommées dans les champs : responsable, participants, bénéficiaire. */
 export function concernes(r: Registre, v: Valeurs): string[] {
@@ -266,6 +291,8 @@ export interface Fiche {
   suivi: { id: string; le: number; auteur: string | null; statut: string | null; texte: string }[];
   lectures: { id: string; nom: string; le: number }[];
   regle: number;
+  /** Ce que le client a payé, ou mis à son compte. */
+  encaissements: { id: string; montant: number; moyen: Moyen | null; le: number; auteur: string | null }[];
   photos: { id: string; legende: string; le: number; auteur: string | null }[];
   fichiers: (Fichier & { le: number | null; auteur: string | null })[];
 }
@@ -275,7 +302,7 @@ type Ligne_ = { id: string; type: string; corps: unknown; faiteLe: number; auteu
  * Rejoue l'histoire des fiches. Une modification peut arriver sans sa création :
  * une personne nouvellement désignée ne reçoit que la suite, qui suffit.
  */
-export function rejouer(operations: readonly Ligne_[]): Fiche[] {
+export function rejouer(operations: readonly Ligne_[], qui?: Qui): Fiche[] {
   const fiches = new Map<string, Fiche & { retiree?: boolean }>();
   for (const { corps, ...l } of operations) {
     const op = { type: l.type, corps } as OperationFiche;
@@ -298,6 +325,7 @@ export function rejouer(operations: readonly Ligne_[]): Fiche[] {
         suivi: [],
         lectures: [],
         regle: 0,
+        encaissements: [],
         photos: [],
         fichiers: [],
       };
@@ -342,6 +370,18 @@ export function rejouer(operations: readonly Ligne_[]): Fiche[] {
         // Entièrement réglée : elle se classe d'elle-même.
         if (r.statuts?.reglee && f.regle >= montantDu(f)) f.statut = "reglee";
         break;
+      case "fiche.encaissee": {
+        const { montant, paiement } = op.corps;
+        f.encaissements.push({ ...trace, montant, moyen: paiement.genre === "comptant" ? paiement.moyen : null });
+        break;
+      }
+      case "fiche.quittee": {
+        const partis = op.corps.pour;
+        f.pour = f.pour.filter((p) => !partis.includes(p));
+        // Chez la personne qui part, la fiche s'en va ; elle reviendra en entier si on la lui confie de nouveau.
+        if (qui?.personneId && partis.includes(qui.personneId) && !litTout(r, qui.role)) fiches.delete(ficheId);
+        break;
+      }
       case "fiche.photo":
         f.photos.push({ ...trace, legende: op.corps.legende });
         break;
@@ -383,6 +423,8 @@ export function gestesPossibles(f: Fiche, qui: Acteur): [cle: string, statut: St
   const actuel = statutDe(f);
   return Object.entries(statuts).filter(([cle, s]) => {
     if (cle === f.statut) return false;
+    if (actuel?.verrou && !DIRECTION.includes(qui.role)) return false;
+    if (s.tenu && !ecrivains(registreDe(f.registre)!).includes(qui.role)) return false;
     if (s.direction && !DIRECTION.includes(qui.role)) return false;
     // On ne valide pas son propre travail, sauf le propriétaire.
     if (s.direction && qui.role !== "proprietaire" && qui.personneId !== null && f.par?.id === qui.personneId) return false;
@@ -400,6 +442,15 @@ export const aRegler = (f: Fiche) => {
   const { reglable } = registreDe(f.registre)!;
   return !reglable || reglable.includes(f.statut!) ? resteARegler(f) : 0;
 };
+
+/** Tout ce que le client a payé ou mis à son compte. */
+export const encaisseDe = (f: Pick<Fiche, "encaissements">) => f.encaissements.reduce((s, x) => s + x.montant, 0);
+export function aEncaisser(f: Fiche): number {
+  const champ = registreDe(f.registre)!.encaissement;
+  const prix = champ ? f.valeurs[champ] : 0;
+  return typeof prix === "number" && statutDe(f)?.clos !== "mal" ? Math.max(0, prix - encaisseDe(f)) : 0;
+}
+const PAIEMENT_RECU = "Le client a déjà payé, en tout ou en partie";
 
 function refusFiche(op: Operation, qui: Qui, passees: readonly Passee[]): string | null {
   if (!estFiche(op)) return null;
@@ -420,13 +471,33 @@ function refusFiche(op: Operation, qui: Qui, passees: readonly Passee[]): string
   const reserve = "Cette fiche est réservée à qui la tient";
   switch (op.type) {
     case "fiche.modifiee":
+      if (r.encaissement && encaisseDe(f) > 0) {
+        const { client } = op.corps.valeurs;
+        if (Number(op.corps.valeurs[r.encaissement]) < encaisseDe(f)) return "Le prix passerait sous ce que le client a déjà payé";
+        if (idDe(client) !== idDe(f.valeurs.client)) return PAIEMENT_RECU;
+      }
       if (r.reglement && f.regle > 0 && op.corps.valeurs[r.reglement] !== f.valeurs[r.reglement]) return "Un règlement a déjà été fait";
       return peutModifier(f, qui, op.faiteLe) ? (refusValeurs(r, op.corps.valeurs) ?? oublies(op.corps.valeurs)) : reserve;
     case "fiche.retiree":
       if (f.regle > 0) return "Un règlement a déjà été fait";
+      if (encaisseDe(f) > 0) return PAIEMENT_RECU;
       return peutModifier(f, qui, op.faiteLe) ? null : reserve;
+    case "fiche.quittee":
+      if (op.corps.pour.some((p) => f.pour.includes(p))) return "Cette personne est encore concernée";
+      return peutModifier(f, qui, op.faiteLe) ? null : reserve;
+    case "fiche.encaissee": {
+      if (!r.encaissement) return "Cette fiche ne s’encaisse pas";
+      const tient = ecrivains(r).includes(qui.role) || BUREAU.includes(qui.role);
+      if (!tient && !peutSuivre(f, qui, op.faiteLe)) return reserve;
+      if (op.corps.paiement.genre === "credit" && !tient) return "Seul le bureau peut accorder un crédit";
+      if (op.corps.client && op.corps.client.id !== idDe(f.valeurs.client)) return "Ce n’est pas le client de cette fiche";
+      return op.corps.montant > aEncaisser(f) ? "Le montant dépasse ce que le client doit encore" : null;
+    }
     case "fiche.statut":
-      if (f.regle > 0 && r.statuts?.[op.corps.statut]?.clos === "mal") return "Un règlement a déjà été fait";
+      if (r.statuts?.[op.corps.statut]?.clos === "mal") {
+        if (f.regle > 0) return "Un règlement a déjà été fait";
+        if (encaisseDe(f) > 0) return PAIEMENT_RECU;
+      }
       return gestesPossibles(f, qui).some(([cle]) => cle === op.corps.statut) ? null : "Ce changement n’est pas possible pour vous";
     case "fiche.reglee":
       if (!r.reglement || !BUREAU.includes(qui.role)) return "Votre accès ne permet pas de régler";
@@ -449,6 +520,8 @@ export const extensionRegistres: Extension = {
   suite: (op) => (estFiche(op) ? { prefixe: "fiche.", champs: [[["ficheId"], op.corps.ficheId]] } : null),
   controler: refusFiche,
   numeroter(op) {
+    // Le même compteur que les ventes : un ticket de caisse reste un ticket de caisse.
+    if (op.type === "fiche.encaissee") return ["compteur", ""];
     if (op.type !== "fiche.creee") return null;
     const prefixe = registreDe(op.corps.registre)?.prefixe;
     return prefixe ? [`compteur_${op.corps.registre}`, prefixe] : null;
@@ -461,13 +534,16 @@ export const voitFiche = (qui: Qui, corps: unknown) => {
   return Boolean(r) && (litTout(r!, qui.role) || (qui.personneId !== null && pour.includes(qui.personneId)));
 };
 
-export async function lireFiches(base: Base): Promise<Fiche[]> {
+export async function lireFiches(base: Base, qui: Qui): Promise<Fiche[]> {
   const lignes = await base.lire<{ id: string; type: string; corps: string; faiteLe: number; auteur: string | null }>(
     // L'image se lit à part, au moment de la montrer.
     `SELECT id, type, CASE type WHEN 'fiche.photo' THEN json_remove(corps, '$.image') ELSE corps END AS corps, faite_le AS faiteLe, auteur
      FROM operation WHERE type >= 'fiche.' AND type < 'fiche/' AND refus IS NULL ORDER BY faite_le, id`,
   );
-  return rejouer(lignes.map((l) => ({ ...l, corps: JSON.parse(l.corps) }))).sort((a, b) => b.le - a.le);
+  return rejouer(
+    lignes.map((l) => ({ ...l, corps: JSON.parse(l.corps) })),
+    qui,
+  ).sort((a, b) => b.le - a.le);
 }
 
 export const nomDeFiche = (f: Pick<Fiche, "registre" | "valeurs">): string => {

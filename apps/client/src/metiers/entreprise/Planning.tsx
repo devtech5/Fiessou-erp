@@ -110,14 +110,17 @@ export function Planning(props: PropsEcran) {
 }
 
 /** Ce que la personne doit faire, le plus pressé d'abord. */
-export function MonTravail({ etat }: { etat: Etat }) {
+/** Les tâches, missions et courriers confiés à cette personne, encore ouverts. */
+export function mesTravaux(etat: Etat) {
   const { moi } = etat.entreprise!;
-  if (!moi) return null;
   const AGIR = ["taches", "missions", "courrier_arrivee", "transmissions"];
-  const miennes = etat.fiches
+  if (!moi) return [];
+  return etat.fiches
     .filter((f) => AGIR.includes(f.registre) && !statutDe(f)?.clos && estOuvert(etat.entreprise!, f))
-    .filter((f) => ["responsable", "charge", "impute", "destinataire"].some((c) => (f.valeurs[c] as { id?: string } | null)?.id === moi.id))
-    .slice(0, 8);
+    .filter((f) => ["responsable", "charge", "impute", "destinataire"].some((c) => (f.valeurs[c] as { id?: string } | null)?.id === moi.id));
+}
+export function MonTravail({ etat }: { etat: Etat }) {
+  const miennes = mesTravaux(etat).slice(0, 8);
   if (miennes.length === 0) return null;
   return (
     <section className="pile">
