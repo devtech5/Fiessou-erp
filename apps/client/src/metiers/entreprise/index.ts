@@ -11,7 +11,7 @@ import { Conges } from "./Conges.tsx";
 import { Demarrage } from "./Demarrage.tsx";
 import { DemandeSeule, Demandes } from "./Demandes.tsx";
 import "./entreprise.css";
-import { Factures, PieceSeule } from "./Factures.tsx";
+import { Factures, PieceSeule, Ventes } from "./Factures.tsx";
 import { Fichiers } from "./Fichiers.tsx";
 import { Messagerie } from "./Messagerie.tsx";
 import { MessagesGroupes } from "./MessagesGroupes.tsx";
@@ -45,6 +45,7 @@ export const ECRANS_ENTREPRISE: Ecrans = {
   paie: { ecran: Paie, roles: TOUS },
   bulletin: { ecran: BulletinSeul, roles: TOUS, module: "paie" },
   contrat: { ecran: ContratSeul, roles: PATRON, module: "paie" },
+  ventes: { ecran: Ventes, roles: VENTE },
   factures: { ecran: Factures, roles: VENTE },
   piece: { ecran: PieceSeule, roles: VENTE, module: "factures" },
   visiteurs: { ecran: Visiteurs, roles: [...GESTION, "gardien"] },

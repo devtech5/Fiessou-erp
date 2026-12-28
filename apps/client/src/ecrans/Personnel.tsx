@@ -70,7 +70,7 @@ export function Personnel({ vue }: { vue: Vue }) {
   const groupes = parService(compte.personnel, ici);
   return (
     <>
-      <Tete titre="Personnel" sous="Une seule fiche par personne, même si elle travaille dans plusieurs activités.">
+      <Tete titre="Employés" sous="Une seule fiche par personne, même si elle travaille dans plusieurs activités.">
         <button
           className="bouton"
           onClick={() => {
@@ -78,7 +78,7 @@ export function Personnel({ vue }: { vue: Vue }) {
             definirChoix("nouvelle");
           }}
         >
-          Nouveau collaborateur
+          Nouvel employé
         </button>
       </Tete>
       {(compte.appareilsEnAttente ?? []).map((a) => (

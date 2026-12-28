@@ -2,17 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { modulesPour, parGroupe, type Etat, type Module } from "@fiessou/noyau";
 
-import { ICONES_PLEINES } from "../icones-pleines.ts";
 import { aSuivre, attentes } from "../metiers/entreprise/alertes.ts";
+import { TuileEmployes } from "../metiers/entreprise/TuileEmployes.tsx";
 import type { PropsEcran } from "../outils.tsx";
-import { choisir, garderTuiles, lireTuiles, TUILES } from "../tuiles.ts";
+import { choisir, garderTuiles, lireTuiles, TUILES, VEDETTE } from "../tuiles.ts";
 import { LignesASuivre, nombreux, Recherche } from "./Essentiel.tsx";
+import { IconePleine } from "./IconePleine.tsx";
 import { useAppareil } from "./Menu.tsx";
-
-/** Le dessin vient de l'application elle-même, jamais d'une saisie. */
-const IconePleine = ({ cle }: { cle: string }) => (
-  <svg viewBox="0 0 48 48" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONES_PLEINES[cle] ?? ICONES_PLEINES.dossiers! }} />
-);
 
 export interface Chiffre {
   nom: string;
@@ -49,11 +45,13 @@ export const chiffreASuivre = (etat: Etat): Chiffre => {
   return { nom: "À suivre", valeur: n, detail: n > 0 ? "Voir les échéances" : "Rien ne presse", adresse: "suivre" };
 };
 
-const Grille = ({ modules, etat }: { modules: Module[]; etat: Etat }) => {
+/** « tous » : combien de modules en tout. La grande tuile des employés laisse une case, que leur liste complète occupe. */
+const Grille = ({ modules, etat, tous }: { modules: Module[]; etat: Etat; tous?: number }) => {
   const nombres = attentes(etat);
   return (
     <nav className="tuiles" aria-label="Modules">
       {modules.map((m) => {
+        if (tous && m.cle === VEDETTE) return <TuileEmployes key={m.cle} etat={etat} nom={m.nom} />;
         const n = nombres[m.cle];
         return (
           <a key={m.cle} href={`#${m.cle}`}>
@@ -68,6 +66,12 @@ const Grille = ({ modules, etat }: { modules: Module[]; etat: Etat }) => {
           </a>
         );
       })}
+      {tous && (
+        <a href="#modules" className="tuile-tous">
+          <b>{tous}</b>
+          <span>Tous les modules</span>
+        </a>
+      )}
     </nav>
   );
 };
@@ -77,16 +81,20 @@ export function Tuiles({ etat, vue, children }: Pick<PropsEcran, "etat" | "vue">
   const e = etat.entreprise!;
   const siens = modulesPour(e);
   const grand = nombreux(e);
+  const choisis = grand ? choisir(lireTuiles(e.id, vue.compte!.id), siens) : siens;
+  const large = grand && !!etat.rh && choisis.some((m) => m.cle === VEDETTE);
   return (
     <>
-      <Grille etat={etat} modules={grand ? choisir(lireTuiles(e.id, vue.compte!.id), siens) : siens} />
+      <Grille etat={etat} modules={choisis} tous={large ? siens.length : undefined} />
       {(grand || children) && (
         <div className="pied-tuiles">
           {grand && (
             <>
-              <a className="bouton" href="#modules">
-                Tous les modules ({siens.length})
-              </a>
+              {!large && (
+                <a className="bouton" href="#modules">
+                  Tous les modules ({siens.length})
+                </a>
+              )}
               <a className="bouton creux" href="#tuiles">
                 Choisir mes tuiles
               </a>

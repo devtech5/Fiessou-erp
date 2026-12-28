@@ -316,6 +316,19 @@ body:has(.tuiles) { background: light-dark(color-mix(in srgb, var(--ciel) 9%, #f
 .tuiles a { position: relative; min-height: 136px; padding: 16px 8px 14px; border-radius: 20px; background: var(--carte); box-shadow: var(--ombre); display: grid; justify-items: center; align-content: center; gap: 11px; color: inherit; text-decoration: none; font-size: 15px; font-weight: 700; line-height: 1.25; letter-spacing: -.01em; text-align: center; overflow-wrap: anywhere; hyphens: auto; }
 .tuiles svg { width: 58px; height: 58px; }
 .tuiles i { position: absolute; right: 11px; top: 11px; min-width: 24px; padding: 0 7px; border-radius: 12px; background: #c0392b; color: #fff; font: 700 13px/24px Inter, sans-serif; }
+/* La tuile des employés : quatre cases sur ordinateur, toute la largeur sur téléphone. */
+.tuile-large { grid-column: span 2; border-radius: 20px; background: var(--carte); box-shadow: var(--ombre); padding: 8px; display: grid; align-content: space-between; gap: 6px; }
+.tuiles .tuile-large a { min-height: 0; box-shadow: none; background: none; border-radius: 14px; overflow-wrap: normal; hyphens: manual; }
+.tuiles .tuile-large > a { grid-template-columns: auto 1fr; column-gap: 14px; row-gap: 0; justify-items: start; padding: 10px; font-size: 20px; text-align: left; }
+.tuile-large > a svg { grid-row: span 2; }
+.tuile-large > a span { align-self: end; }
+.tuile-large small { font-size: 13px; font-weight: 400; color: var(--doux); align-self: start; letter-spacing: 0; }
+.tuile-large ul { list-style: none; margin: 0; padding: 0; }
+.tuiles .tuile-large li a { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 56px; padding: 8px 10px; border-top: 1px solid var(--trait); border-radius: 0; font-size: 14px; font-weight: 600; text-align: left; }
+.tuile-large li span { display: grid; }
+.tuile-large li b { font-size: 17px; font-weight: 700; letter-spacing: -.02em; text-align: right; white-space: nowrap; }
+.tuile-large li b.presse { color: var(--alerte); }
+.tuile-tous b { font-size: 34px; line-height: 58px; letter-spacing: -.03em; color: var(--action); }
 .pied-tuiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 .pied-tuiles .bouton { flex: 1 1 100%; }
 .pied-tuiles.colle .bouton { flex: 1 1 0; }
@@ -519,6 +532,11 @@ body:has(.tuiles) { background: light-dark(color-mix(in srgb, var(--ciel) 9%, #f
   .tuiles a { min-height: 172px; padding: 22px 12px 18px; gap: 16px; border-radius: 22px; font-size: 16px; }
   .tuiles svg { width: 74px; height: 74px; }
   .tuiles i { right: 16px; top: 16px; }
+  .tuile-large { grid-row: span 2; padding: 14px; border-radius: 22px; }
+  .tuiles .tuile-large > a { font-size: 24px; }
+  .tuiles .tuile-large li a { min-height: 72px; font-size: 15px; }
+  .tuile-large li b { font-size: 20px; }
+  .tuile-tous b { line-height: 74px; font-size: 42px; }
   .pied-tuiles .bouton { flex: none; }
   .puces { margin-inline: 0; padding-inline: 0; }
   .choix-tuiles { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }

@@ -97,8 +97,8 @@ function chiffres(etat: Etat, mois: string, ecritures: Ecriture[]): [string, str
     ["Comptabilité", "Recettes", formaterF(encaisse)],
     ["Comptabilité", "Dépenses", formaterF(depense)],
     ["Comptabilité", "Solde du mois", formaterF(encaisse - depense)],
-    ["Devis et factures", "Facturé TTC", formaterF(factures.reduce((s, p) => s + p.total, 0))],
-    ["Devis et factures", "Reste à encaisser", formaterF(factures.reduce((s, p) => s + p.reste, 0))],
+    ["Facturation", "Facturé TTC", formaterF(factures.reduce((s, p) => s + p.total, 0))],
+    ["Facturation", "Reste à encaisser", formaterF(factures.reduce((s, p) => s + p.reste, 0))],
     ["Paie", "Masse salariale, charges comprises", formaterF(paie.cout)],
     ["Congés et permissions", "Absences accordées", String(absents)],
   ];

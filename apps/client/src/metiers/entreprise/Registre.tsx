@@ -150,12 +150,17 @@ export function LigneFiche({ f, etat, avecRegistre = false }: { f: Fiche; etat: 
 }
 
 
+/** Les modules qui prolongent un registre, à une pastille de distance : la relation client passe du prospect au client. */
+const SUITES: Record<string, string[]> = { affaires: ["prospection", "clients"] };
+
 export function Liste({ etat, module, choisi }: { etat: Etat; module: string; choisi?: string }) {
   const e = etat.entreprise!;
   const [recherche, definirRecherche] = useState("");
   const onglets = registresDu(module).filter(([cle, r]) => peutCreer(r, e.role) || etat.fiches.some((f) => f.registre === cle));
   const [cle, r] = onglets.find(([c]) => c === choisi) ?? onglets[0] ?? registresDu(module)[0]!;
-  const nomModule = modulesPour(e).find((m) => m.cle === module)?.nom ?? r.nom;
+  const siens = modulesPour(e);
+  const nomModule = siens.find((m) => m.cle === module)?.nom ?? r.nom;
+  const suites = siens.filter((m) => SUITES[module]?.includes(m.cle));
   const toutes = etat.fiches.filter((f) => f.registre === cle);
   const cherche = sansAccent(recherche);
   const trouvees = toutes.filter(
@@ -175,11 +180,16 @@ export function Liste({ etat, module, choisi }: { etat: Etat; module: string; ch
         )}
       </Tete>
       <Exige entreprise={e} module={module} />
-      {onglets.length > 1 && (
+      {onglets.length + suites.length > 1 && (
         <nav className="pastilles" aria-label={nomModule}>
           {onglets.map(([c, x]) => (
             <a key={c} href={`#${module}-liste.${c}`} aria-current={c === cle ? "page" : undefined}>
               {x.nom}
+            </a>
+          ))}
+          {suites.map((m) => (
+            <a key={m.cle} href={`#${m.cle}`}>
+              {m.nom}
             </a>
           ))}
         </nav>
