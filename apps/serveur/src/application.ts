@@ -397,6 +397,8 @@ export function creerApplication({ base, adresse, secret, messager, exemple = fa
   });
   // Avant le reste : l'annuaire se lit sans compte.
   app.route("/api/annuaire", annuaire.publique);
+  /** Les prix de la page publique : ceux que l'administration vient de fixer. */
+  app.get("/api/offre", async (c) => c.json(await licences.lireOffre()));
   app.route("/api", api);
   app.onError((erreur, c) => {
     if (erreur instanceof APIError) return c.json(erreur.body ?? {}, erreur.statusCode as 400);

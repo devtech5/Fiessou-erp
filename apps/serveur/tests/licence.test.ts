@@ -180,6 +180,8 @@ test("espèces : l'administrateur seul valide, avec son double facteur, et chang
   expect(await (await admin.appeler("/administration/offre", offre, "PUT")).json()).toMatchObject({ code: "PREUVE" });
   vi.useRealTimers();
   expect((await admin.appeler("/administration/offre", offre, "PUT")).status).toBe(200);
+  // La page publique montre aussitôt le nouveau prix.
+  expect(await (await admin.appeler("/offre")).json()).toMatchObject({ formules: { solo: { parMois: 12_000 } } });
   expect((await commander(c, id, { genre: "licence", taille: "solo", mois: 1 }, 12_000)).status).toBe(200);
   await admin.appeler("/administration/offre", OFFRE_DE_DEPART, "PUT");
 });

@@ -29,7 +29,8 @@ it("cache les coûts et le prix de revient au vendeur, et refuse les siens", asy
   await s.synchro();
 
   const recu = await vendeur.envoyer({ appareil: { id: nouvelId(), nom: "Espion" }, depuis: 0, tour: null, operations: [] });
-  expect(JSON.stringify(recu)).not.toContain("14800");
+  // Le nombre entier : ces chiffres se suivent parfois dans un identifiant ou une date.
+  expect(JSON.stringify(recu)).not.toMatch(/\b14800\b/);
   await vendeur.synchro();
   await comptable.synchro();
   const vu = async (d: typeof s.depot) => (await d.etat(0)).articles.find((a) => a.id === articleId);

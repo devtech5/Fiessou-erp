@@ -14,3 +14,10 @@ export function normaliserTelephone(saisie: string): string | null {
 }
 
 export const schemaTelephone = z.string().refine((t) => normaliserTelephone(t) === t, "Numéro mobile mal écrit");
+
+/** Un numéro où appeler, fixe compris (21, 25 ou 27) : une société donne souvent sa ligne fixe. */
+export function normaliserLigne(saisie: string): string | null {
+  const [, fixe] = /^(?:\+225|00225)?(2[157]\d{8})$/.exec(saisie.replace(/[\s.()-]/g, "")) ?? [];
+  return fixe ? `+225${fixe}` : normaliserTelephone(saisie);
+}
+export const schemaNumero = z.string().refine((t) => normaliserLigne(t) === t, "Numéro de téléphone mal écrit");

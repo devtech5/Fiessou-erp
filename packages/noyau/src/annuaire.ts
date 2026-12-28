@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { Metier } from "./profil.ts";
-import { schemaTelephone } from "./telephone.ts";
+import { schemaNumero, schemaTelephone } from "./telephone.ts";
 
 /**
  * L'annuaire public : la page de chaque entreprise, la recherche par ville et
@@ -42,7 +42,7 @@ export const COMMERCES = {
 export type Commerce = keyof typeof COMMERCES;
 
 export type Rubrique = Secteur | Commerce;
-export const RUBRIQUES: Record<Rubrique, string> = { ...SECTEURS, ...COMMERCES };
+export const RUBRIQUES_ANNUAIRE: Record<Rubrique, string> = { ...SECTEURS, ...COMMERCES };
 export const estSecteur = (r: Rubrique): r is Secteur => r in SECTEURS;
 
 /** Ce que la première page propose, d'après le métier choisi à la création. */
@@ -182,12 +182,12 @@ const schemaSite = z
 export const schemaPage = z
   .object({
     publiee: z.boolean(),
-    rubrique: z.enum(Object.keys(RUBRIQUES) as [Rubrique, ...Rubrique[]]),
+    rubrique: z.enum(Object.keys(RUBRIQUES_ANNUAIRE) as [Rubrique, ...Rubrique[]]),
     ville: z.enum(Object.keys(VILLES) as [Ville, ...Ville[]]),
     commune: z.enum(COMMUNES).nullable(),
     presentation: z.string().trim().max(600),
     services: z.array(schemaService).max(SERVICES_MAX),
-    telephone: schemaTelephone.nullable(),
+    telephone: schemaNumero.nullable(),
     whatsapp: schemaTelephone.nullable(),
     email: z.email("Cette adresse e-mail n’est pas valable").max(160).nullable(),
     site: schemaSite,
@@ -254,7 +254,7 @@ export function lireFiltre(p: URLSearchParams): Filtre {
   const [rubrique, lieu, heure] = [p.get("secteur") ?? "", p.get("ville") ?? "", p.get("heure") ?? ""];
   return {
     q: (p.get("q") ?? "").trim().slice(0, 80),
-    rubrique: estGroupe(rubrique) || Object.hasOwn(RUBRIQUES, rubrique) ? (rubrique as Rubrique | Groupe) : null,
+    rubrique: estGroupe(rubrique) || Object.hasOwn(RUBRIQUES_ANNUAIRE, rubrique) ? (rubrique as Rubrique | Groupe) : null,
     lieu: estCommune(lieu) || Object.hasOwn(VILLES, lieu) ? (lieu as Lieu) : null,
     heure: HEURES.find((h) => h === heure) ?? null,
   };
@@ -287,7 +287,7 @@ export function chercher(fiches: readonly Cherchable[], f: Filtre, instant: numb
   const [parRubrique, parLieu]: [Resultat["parRubrique"], Resultat["parLieu"]] = [{}, {}];
   const cartes: Carte[] = [];
   for (const { mots: texte, ...c } of fiches) {
-    const foin = simple(`${c.nom} ${c.slogan ?? ""} ${RUBRIQUES[c.rubrique]} ${c.ville} ${c.commune ?? ""} ${texte}`);
+    const foin = simple(`${c.nom} ${c.slogan ?? ""} ${RUBRIQUES_ANNUAIRE[c.rubrique]} ${c.ville} ${c.commune ?? ""} ${texte}`);
     if (!mots.every((m) => foin.includes(m))) continue;
     if (f.heure === "nuit" ? !ouvreLaNuit(c.horaires) : f.heure && !ouverture(c.horaires, instant)?.ouvert) continue;
     const ici = !f.lieu || f.lieu === c.ville || f.lieu === c.commune;

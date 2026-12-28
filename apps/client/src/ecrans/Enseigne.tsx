@@ -3,7 +3,7 @@ import { renderSVG } from "uqr";
 
 import { SANS_MARQUE, type Enseigne } from "@fiessou/noyau";
 
-import { Logo } from "../App.tsx";
+import { Logo } from "./Logo.tsx";
 import { habiller, lienInvitation, preparerLogo } from "../marque.ts";
 import { regler } from "../magasin.ts";
 import { bouger } from "../mouvement.tsx";

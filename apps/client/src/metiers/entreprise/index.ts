@@ -1,8 +1,9 @@
 import { aTransport, BUREAUX, type Entreprise } from "@fiessou/noyau";
 
-import { BUREAU, GESTION, PATRON, TOUS, VENTE, type Ecran, type Ecrans } from "../ecran.ts";
+import { BUREAU, GESTION, PATRON, SERVICE, TOUS, VENTE, type Ecran, type Ecrans } from "../ecran.ts";
 import { AccueilChauffeur, AccueilTransport } from "../transport/Accueil.tsx";
 import { AccueilComptable, AccueilDirection, AccueilEmploye, AccueilGardien } from "./Accueil.tsx";
+import { Annuaire } from "./Annuaire.tsx";
 import { Avances } from "./Avances.tsx";
 import { BoiteMail } from "./BoiteMail.tsx";
 import { Calculs } from "./Calculs.tsx";
@@ -47,6 +48,7 @@ export const ECRANS_ENTREPRISE: Ecrans = {
   contrat: { ecran: ContratSeul, roles: PATRON, module: "paie" },
   factures: { ecran: Factures, roles: VENTE },
   piece: { ecran: PieceSeule, roles: VENTE, module: "factures" },
+  annuaire: { ecran: Annuaire, roles: SERVICE },
   visiteurs: { ecran: Visiteurs, roles: [...GESTION, "gardien"] },
 };
 

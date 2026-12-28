@@ -5,7 +5,7 @@ import { fermerEssai, ouvrirEssai } from "../demo.ts";
 import { actualiserCompte, quitterPersonnage, useVue } from "../magasin.ts";
 import { Icone } from "../icones.tsx";
 import { Erreur, grouper, useAction } from "../outils.tsx";
-import { Formulaire } from "./Acces.tsx";
+import { Formulaire, RetourAuSite } from "./Acces.tsx";
 import { Facade } from "./Enseigne.tsx";
 
 /** L'entrée de la démonstration : un code, puis la personne dont on prend la place. */
@@ -43,6 +43,7 @@ export function Demo() {
             </label>
           </Formulaire>
         )}
+        {personnages === null && <RetourAuSite />}
         <Erreur texte={erreur} />
         {personnages === undefined && erreur && (
           <button className="bouton" onClick={() => void lancer(lire)}>

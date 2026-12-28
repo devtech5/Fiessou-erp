@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { modulesPour, peutEntrer, type Enseigne, type Entreprise, type Groupe } from "@fiessou/noyau";
 
+import { prendreRetour } from "./annuaire/retour.ts";
 import { DEMO } from "./demo.ts";
 import { Acces } from "./ecrans/Acces.tsx";
 import { Activites } from "./ecrans/Activites.tsx";
@@ -85,9 +86,20 @@ export function App() {
   const [, redessiner] = useState(0);
   const { compte, etat } = vue;
 
+  // Une fois entré, l'adresse redevient celle de l'application.
+  useEffect(() => {
+    if (compte && location.pathname !== "/") history.replaceState(null, "", `/${location.hash}`);
+  }, [compte]);
+
   const entre = vue.phase === "pret" && !!compte && peutEntrer(compte);
   // La liste des activités est chez Fiessou ; tout le reste est chez l'entreprise.
   const chezFiessou = entre && !vue.verrouille && (!vue.courante || ecran === "activites");
+  // Venu de l'annuaire pour se connecter, on y retourne aussitôt.
+  const dedans = entre && !vue.verrouille;
+  useEffect(() => {
+    const retour = dedans && prendreRetour();
+    if (retour) location.replace(retour);
+  }, [dedans]);
   const enseigne = useEnseigne(entre ? (etat?.entreprise ?? null) : null, chezFiessou);
 
   if (vue.phase !== "pret") return <Attente phase={vue.phase} nom={enseigne?.nom} />;
@@ -291,12 +303,3 @@ function Attente({ phase, nom = "Fiessou" }: { phase: Vue["phase"]; nom?: string
     </main>
   );
 }
-
-export const Logo = () => (
-  <svg width="34" height="32" viewBox="0 0 34 32" aria-hidden="true">
-    <path d="M2 3h30v9H2z" fill="#fff" />
-    <path d="M2 12h7.5v5a3.75 3.75 0 0 1-7.5 0zM17 12h7.5v5a3.75 3.75 0 0 1-7.5 0z" fill="#fff" />
-    <path d="M9.5 12H17v5a3.75 3.75 0 0 1-7.5 0zM24.5 12H32v5a3.75 3.75 0 0 1-7.5 0z" fill="#f28c28" />
-    <path d="M5 22h24v8h-8v-6h-8v6H5z" fill="#fff" />
-  </svg>
-);

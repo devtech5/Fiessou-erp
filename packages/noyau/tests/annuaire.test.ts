@@ -6,6 +6,7 @@ import {
   lireFiltre,
   lirePlage,
   METIERS,
+  normaliserLigne,
   ouverture,
   ouvreLaNuit,
   plageDite,
@@ -151,4 +152,11 @@ describe("la page d'une entreprise", () => {
   it("part d'un secteur pour chaque métier", () => {
     expect(Object.keys(RUBRIQUE_DU_METIER).sort()).toEqual(Object.keys(METIERS).sort());
   });
+});
+
+it("un numéro de page accepte la ligne fixe, pas seulement le mobile", () => {
+  expect(normaliserLigne("27 22 40 00 00")).toBe("+2252722400000");
+  expect(normaliserLigne("+225 21 24 00 00 00")).toBe("+2252124000000");
+  expect(normaliserLigne("07 07 00 00 00")).toBe("+2250707000000");
+  expect(normaliserLigne("22 40 00 00")).toBeNull();
 });

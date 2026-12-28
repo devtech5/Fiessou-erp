@@ -38,6 +38,9 @@ function presse(etat: Etat): Record<string, [nombre: number, texte: string]> {
       : bientot > 0
         ? { lots: [bientot, `${bientot} à écouler vite`] as [number, string] }
         : {}),
+    ...(e.devisEnAttente
+      ? { annuaire: [e.devisEnAttente, `${pluriel(e.devisEnAttente, "demande")} de devis`] as [number, string] }
+      : {}),
     ...(nonLus(etat) > 0 ? { messagerie: [nonLus(etat), `${nonLus(etat)} à lire`] as [number, string] } : {}),
   };
 }

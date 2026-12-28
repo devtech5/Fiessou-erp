@@ -109,6 +109,11 @@ export async function creerDemo({ adresse, code }: { adresse: string; code: stri
     setCookie(c, CLE, jeton, COOKIE);
     return c.json({ ok: true });
   });
+  // La page publique s'ouvre avant le code.
+  app.get("/api/offre", (c) => courante.essai.fetch(c.req.raw));
+  // L'annuaire aussi se lit sans code : ses entreprises sont inventées. Y écrire demande d'être entré.
+  for (const chemin of ["/api/annuaire", "/api/annuaire/*"])
+    app.get(chemin, (c) => (getCookie(c, ESSAI) ? courante.essai : courante.app).fetch(c.req.raw));
   app.use("/api/*", async (c, suite) => {
     if (!pareil(getCookie(c, CLE) ?? "", jeton)) return c.json({ message: "Entrez le code de la démonstration" }, 401);
     await suite();

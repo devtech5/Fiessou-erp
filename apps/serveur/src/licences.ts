@@ -342,6 +342,7 @@ export function creerLicences({ base, messager, exemple, essai }: { base: Base; 
 
   return {
     essai,
+    lireOffre: () => lireOffre(),
     lirePeriodes,
     periodesDe,
     appliquer,

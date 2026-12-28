@@ -9,14 +9,19 @@ import { accueillirInvite, lireInvitation, oublierEnseigne, oublierInvitation, u
 import { Erreur, useAction } from "../outils.tsx";
 import { Facade, Signature } from "./Enseigne.tsx";
 import { Icone } from "../icones.tsx";
+import { CONNEXION, INSCRIPTION } from "../public/adresses.ts";
 import { Coche } from "../mouvement.tsx";
 import { Jauge, Suite } from "./Protection.tsx";
+
+/** La page publique mène droit à la bonne porte. */
+const demandee = (): Porte | null =>
+  location.pathname === INSCRIPTION ? "inscription" : location.pathname === CONNEXION ? "connexion" : null;
 
 type Porte = "inscription" | "connexion" | "oubli" | "employe";
 
 /** Comme Google : le compte se crée par e-mail, puis on y associe un numéro, puis on le protège. */
 export function Acces({ compte, securite }: { compte: Compte | null; securite: Securite | null }) {
-  const [voulue, definirPorte] = useState<Porte | null>(null);
+  const [voulue, definirPorte] = useState(demandee);
   const enseigne = useEnseigneRetenue();
   // Sur un appareil qui connaît déjà la maison, on se connecte : on ne crée pas de compte.
   const porte = voulue ?? (!enseigne ? "inscription" : enseigne.employe ? "employe" : "connexion");
@@ -102,10 +107,18 @@ export function Acces({ compte, securite }: { compte: Compte | null; securite: S
             <Signature />
           </>
         )}
+        {!enseigne && !compte && !securite && <RetourAuSite />}
       </main>
     </div>
   );
 }
+
+/** Le visiteur venu par la page publique peut y revenir. */
+export const RetourAuSite = () => (
+  <a className="lien" href="/pro">
+    Découvrir Fiessou
+  </a>
+);
 
 export function Formulaire({
   titre,
