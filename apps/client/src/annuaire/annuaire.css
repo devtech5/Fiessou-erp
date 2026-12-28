@@ -140,6 +140,8 @@
 .ann-texte { white-space: pre-line; overflow-wrap: anywhere; }
 .ann-reponse { padding: 11px 14px; border-radius: 12px; background: var(--teinte); white-space: pre-line; overflow-wrap: anywhere; }
 
+/* Personne ne doit croire à une vraie entreprise : la mention reste au-dessus de chaque page. */
+.ann-demo { margin: 0; padding: 9px 16px; background: #fdf0d9; color: #5c3b00; font-size: 14px; font-weight: 500; text-align: center; }
 .ann-pied { padding-block: 22px; border-top: 1px solid var(--trait); color: var(--doux); font-size: 13.5px; }
 .ann-pied .ann-large { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; }
 

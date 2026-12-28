@@ -3,6 +3,7 @@ import "./annuaire.css";
 import { useEffect } from "react";
 
 import { api } from "../api.ts";
+import { DEMONSTRATION } from "../demo.ts";
 import { Icone, type Trait } from "../icones.tsx";
 import { Logo } from "../ecrans/Logo.tsx";
 import { Bascule } from "../public/Bascule.tsx";
@@ -73,6 +74,7 @@ export function Annuaire() {
           </nav>
         </div>
       </header>
+      {DEMONSTRATION && <p className="ann-demo">Démonstration : toutes les entreprises de cet annuaire sont inventées.</p>}
       {page}
       <footer className="ann-pied">
         <div className="ann-large">
