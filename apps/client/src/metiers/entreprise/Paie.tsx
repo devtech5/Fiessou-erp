@@ -194,7 +194,7 @@ function Mois({ etat, depart }: { etat: Etat; depart: string }) {
           <Cotisations etat={etat} mois={mois} dus={{ cnps: totaux.cnps, impot: totaux.impot }} />
         </>
       )}
-      {equipe.length === 0 && <p>Ajoutez d’abord votre personnel, dans Personnel.</p>}
+      {equipe.length === 0 && <p>Ajoutez d’abord votre personnel, dans Employés.</p>}
       <ul className="liste liens">
         {e.role === "proprietaire" &&
           equipe

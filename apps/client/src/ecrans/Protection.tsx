@@ -56,7 +56,7 @@ function AccordDuPatron() {
     <>
       <div className="serre">
         <h1>En attente de votre patron</h1>
-        <p>Ce téléphone est nouveau. Votre patron doit l’accepter dans Fiessou, à la page Personnel.</p>
+        <p>Ce téléphone est nouveau. Votre patron doit l’accepter dans Fiessou, à la page Employés.</p>
         <p className="doux">Cette page s’ouvre toute seule dès qu’il a accepté.</p>
       </div>
       <Erreur texte={erreur} />

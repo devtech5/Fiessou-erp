@@ -14,7 +14,12 @@ describe("Les tuiles de l'accueil", () => {
   it("partent d'un choix utile, huit au plus", () => {
     const depart = cles(null);
     expect(depart).toHaveLength(TUILES);
-    expect(cles(null, MODULES.filter((m) => !m.pour)).slice(0, 2)).toEqual(["vendre", "clients"]);
+  });
+  it("mettent en avant les huit modules d'une entreprise, les employés d'abord", () => {
+    const metiers = ["Transport", "Restaurant", "Mobile money"];
+    expect(choisir(null, MODULES.filter((m) => !metiers.includes(m.groupe))).map((m) => m.nom)).toEqual([
+      "Employés", "CRM", "Ventes", "Facturation", "Comptabilité", "Inventaire", "Achats", "Point de vente",
+    ]);
   });
   it("ne montrent jamais un module que la personne n'a plus", () => {
     const permis = MODULES.filter((m) => m.cle !== "paie");
