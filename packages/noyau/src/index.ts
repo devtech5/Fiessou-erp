@@ -1,3 +1,12 @@
+export {
+  ABIDJAN, aLieu, chercher, COMMERCES, COMMUNES, ecrireFiltre, estCommune, estSecteur, GESTES_DEVIS, heureChamp, HEURES, JOUR_ENTIER, JOURS, lireFiltre, lirePlage,
+  nomLieu, ouverture, ouvreLaNuit, PAR_PAGE, plageDite, RUBRIQUE_DU_METIER, RUBRIQUES, SANS_FILTRE, schemaDemandeDevis, schemaPage, schemaReponseDevis,
+  SECTEURS, SERVICES_MAX, STATUTS_DEVIS, SUITE_DEVIS, VILLES,
+} from "./annuaire.ts";
+export type {
+  Acces as AccesAnnuaire, Carte, Cherchable, Commerce, Commune, DemandeEnvoyee, DemandeRecue, Details, FicheAnnuaire, Filtre, GesteDevis, Horaires, Lieu,
+  NouvelleDemandeDevis, Ouverture, Page as PageAnnuaire, Plage, Resultat, Rubrique, Secteur, Service, StatutDevis, Ville,
+} from "./annuaire.ts";
 export * from "./argent.ts";
 export { MOYENS, MOYENS_COMPTOIR, schemaLigne, type Ligne, type Moyen } from "./champs.ts";
 export * from "./calendrier.ts";

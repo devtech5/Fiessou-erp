@@ -14,7 +14,7 @@ import {
   customType,
 } from "drizzle-orm/pg-core";
 
-import type { Acces, Achat, Depassement, Duree, Metier, Offre, Paiement, StatutCommande, Taille, TypeEvenement } from "@fiessou/noyau";
+import type { Acces, Achat, Commune, Depassement, Duree, Horaires, Metier, Offre, Paiement, Rubrique, Service, StatutCommande, StatutDevis, Taille, TypeEvenement, Ville } from "@fiessou/noyau";
 
 const quand = (nom: string) => timestamp(nom, { withTimezone: true });
 const cree = () => quand("cree_le").notNull().defaultNow();
@@ -462,4 +462,53 @@ export const rappelLicence = pgTable(
     seuil: integer().notNull(),
   },
   (t) => [primaryKey({ columns: [t.entrepriseId, t.fin, t.seuil] })],
+);
+
+/** La page publique d'une entreprise dans l'annuaire. Son nom, son logo et ses couleurs viennent de l'entreprise. */
+export const pageAnnuaire = pgTable(
+  "page_annuaire",
+  {
+    entrepriseId: uuid("entreprise_id")
+      .primaryKey()
+      .references(() => entreprise.id),
+    publiee: boolean().notNull(),
+    rubrique: text().$type<Rubrique>().notNull(),
+    ville: text().$type<Ville>().notNull(),
+    commune: text().$type<Commune>(),
+    presentation: text().notNull(),
+    services: jsonb().$type<Service[]>().notNull(),
+    telephone: text(),
+    whatsapp: text(),
+    email: text(),
+    site: text(),
+    adresse: text(),
+    repere: text(),
+    position: jsonb().$type<{ latitude: number; longitude: number }>(),
+    horaires: jsonb().$type<Horaires>(),
+    modifieLe: modifie(),
+  },
+  (t) => [index().on(t.publiee)],
+);
+
+/** Une demande de devis envoyée depuis l'annuaire. Le nom et le numéro du client restent sur son compte. */
+export const demandeDevis = pgTable(
+  "demande_devis",
+  {
+    id: uuid().primaryKey(),
+    entrepriseId: uuid("entreprise_id")
+      .notNull()
+      .references(() => entreprise.id),
+    utilisateurId: text("utilisateur_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    service: text(),
+    besoin: text().notNull(),
+    statut: text().$type<StatutDevis>().notNull().default("attente"),
+    reponse: text().notNull().default(""),
+    /** Qui a répondu, dans l'entreprise. */
+    parUtilisateur: text("par_utilisateur").references(() => user.id, { onDelete: "set null" }),
+    creeLe: cree(),
+    reponduLe: quand("repondu_le"),
+  },
+  (t) => [index().on(t.entrepriseId, t.creeLe), index().on(t.utilisateurId, t.creeLe)],
 );

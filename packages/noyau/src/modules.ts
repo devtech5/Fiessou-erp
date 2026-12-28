@@ -237,6 +237,13 @@ export const MODULES: readonly Module[] = [
     pour: avecNegoce,
   },
   {
+    cle: "annuaire",
+    nom: "Annuaire",
+    definition: "Votre page publique, où de nouveaux clients vous trouvent, et les demandes de devis qu’ils vous envoient.",
+    groupe: "Commerce",
+    roles: SERVICE,
+  },
+  {
     cle: "prospection",
     nom: "Prospection",
     definition: "Les futurs clients à visiter ou à appeler. Un prospect devient client à sa première commande.",

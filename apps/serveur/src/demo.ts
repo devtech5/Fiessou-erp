@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { creerApplication } from "./application.ts";
 import { ouvrirBase } from "./base.ts";
+import { semerAnnuaire } from "./exemples/annuaire.ts";
 import { semerEntreprise } from "./exemples/entreprise.ts";
 import { semerMedical } from "./exemples/medical.ts";
 import { semerMobile } from "./exemples/mobile.ts";
@@ -65,6 +66,7 @@ export async function creerDemo({ adresse, code }: { adresse: string; code: stri
       ...(await semerMobile(plateau)),
       ...(await semerMedical(plateau)),
     ];
+    await semerAnnuaire(plateau);
     // Le parcours réel, avec toutes ses protections, dans la même base en mémoire.
     const essai = creerApplication({
       base,

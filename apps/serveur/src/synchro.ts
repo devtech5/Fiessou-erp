@@ -23,6 +23,7 @@ import {
   type schemaEnvoi,
 } from "@fiessou/noyau";
 
+import { devisEnAttente } from "./annuaire.ts";
 import type { Base } from "./base.ts";
 import { lireEquipe, quiNeVendPas, rolesDe, type Equipier, type Place } from "./droits.ts";
 import { verifierFichier } from "./fichiers.ts";
@@ -99,7 +100,7 @@ export async function traiterEnvoi(
           .where(and(eq(appareil.entrepriseId, e.id), isNull(appareil.retireLe)))
           .orderBy(asc(appareil.nom))
       ).map((a) => ({ ...a, vuLe: a.vuLe.getTime() })),
-      entreprise: versEntreprise(e, qui, equipe, licences, periodes),
+      entreprise: versEntreprise(e, qui, equipe, licences, periodes, (await devisEnAttente(tx, [e.id])).get(e.id)),
     };
   });
 }
@@ -112,6 +113,7 @@ export function versEntreprise(
   equipe: Equipier[],
   licences: Licences,
   periodes: Periode[],
+  devisEnAttente = 0,
 ): Entreprise {
   const e = licences.appliquer(ligne, periodes);
   return {
@@ -135,6 +137,8 @@ export function versEntreprise(
       ]
     : [],
   licence: licences.pour(role, periodes),
+  // Seulement à qui peut y répondre.
+  ...(devisEnAttente > 0 && (role === "proprietaire" || role === "gerant" || role === "vendeur") && { devisEnAttente }),
   };
 }
 
