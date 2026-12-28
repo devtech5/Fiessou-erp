@@ -191,7 +191,7 @@ export function usePreuve() {
           definir(null);
         }}
       />
-      <button className="lien" onClick={() => definir(null)}>
+      <button className="retour" onClick={() => definir(null)}>
         Annuler
       </button>
     </>
@@ -399,7 +399,7 @@ function Application({ fini, retour }: { fini: (s: Securite) => void; retour: ()
     return (
       <>
         <Erreur texte={erreur} />
-        <button className="lien" onClick={retour}>
+        <button className="retour" onClick={retour}>
           Retour
         </button>
       </>
@@ -434,7 +434,7 @@ function Application({ fini, retour }: { fini: (s: Securite) => void; retour: ()
         </details>
         <ChampCode />
       </Formulaire>
-      <button className="lien" onClick={retour}>
+      <button className="retour" onClick={retour}>
         Retour
       </button>
     </>
@@ -508,7 +508,7 @@ export function SecuriteDuCompte() {
     definirOuvert(null);
   };
   useEffect(() => void lancer(charger), []);
-  const retour = <a href="#parametres">Retour aux paramètres</a>;
+  const retour = <a className="retour" href="#parametres">Retour aux paramètres</a>;
   if (!s)
     return (
       <>

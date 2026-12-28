@@ -198,7 +198,7 @@ export function FormulaireChauffeur({ etat, cle, connues = {}, fiche }: PropsFor
       <button className="bouton large" disabled={enCours}>
         Enregistrer
       </button>
-      <a href={fiche ? adresseDe(fiche) : "#chauffeurs"}>Annuler</a>
+      <a className="retour" href={fiche ? adresseDe(fiche) : "#chauffeurs"}>Annuler</a>
     </form>
   );
 }

@@ -4,6 +4,7 @@ import { bilan, formaterF, versCsv, type Ecriture } from "@fiessou/noyau";
 
 import { lireJournal } from "../magasin.ts";
 import { date, heure, telechargerCsv, type PropsEcran } from "../outils.tsx";
+import { Indicateurs, Tete } from "./Page.tsx";
 
 const UNITES = { jour: "Jour", semaine: "Semaine", mois: "Mois" } as const;
 type Unite = keyof typeof UNITES;
@@ -79,14 +80,25 @@ export function Comptes({ etat }: PropsEcran) {
   };
   return (
     <>
-      <h1>Comptabilité</h1>
+      <Tete titre="Comptabilité" sous="Recettes et dépenses, lues dans la caisse">
+        {ecritures && ecritures.length > 0 && (
+          <button className="bouton creux" onClick={telecharger}>
+            Exporter vers Excel
+          </button>
+        )}
+      </Tete>
       <ChoixPeriode {...p} />
-      <section className="caisse">
-        <span>Solde de la période</span>
-        <b>{formaterF(b.reste)}</b>
-      </section>
-      <Tableau titre="Recettes" total={b.encaisse} lignes={b.parMoyen} vide="Aucune recette sur cette période." />
-      <Tableau titre="Dépenses" total={b.depense} lignes={b.parMotif} vide="Aucune dépense sur cette période." />
+      <Indicateurs
+        liste={[
+          { nom: "Solde de la période", valeur: formaterF(b.reste) },
+          { nom: "Recettes", valeur: formaterF(b.encaisse), ton: "bien" },
+          { nom: "Dépenses", valeur: formaterF(b.depense), ton: "alerte" },
+        ]}
+      />
+      <div className="cote-a-cote egales">
+        <Tableau titre="Recettes" total={b.encaisse} lignes={b.parMoyen} vide="Aucune recette sur cette période." />
+        <Tableau titre="Dépenses" total={b.depense} lignes={b.parMotif} vide="Aucune dépense sur cette période." />
+      </div>
       {(b.aCredit > 0 || du > 0) && (
         <section className="serre">
           <h2>Créances clients</h2>
@@ -99,10 +111,6 @@ export function Comptes({ etat }: PropsEcran) {
         </section>
       )}
       {ecritures && ecritures.length > 0 && (
-        <>
-          <button className="bouton creux large" onClick={telecharger}>
-            Exporter vers Excel
-          </button>
           <details>
             <summary>Voir les {ecritures.length} lignes</summary>
             <ul className="liste">
@@ -124,7 +132,6 @@ export function Comptes({ etat }: PropsEcran) {
             </ul>
             {ecritures.length > 300 && <p className="doux">Les 300 plus récentes. Le fichier Excel les contient toutes.</p>}
           </details>
-        </>
       )}
     </>
   );

@@ -1,7 +1,10 @@
 import { formaterF, modulesPour, registreDe, statutDe, type Bureau, type Etat } from "@fiessou/noyau";
 
-import { nombreux, Recherche } from "../../ecrans/Essentiel.tsx";
+import { ASuivre, Habitudes, nombreux, Raccourcis, Recherche } from "../../ecrans/Essentiel.tsx";
+import { useAppareil } from "../../ecrans/Menu.tsx";
 import { ListeModules } from "../../ecrans/Modules.tsx";
+import { TitreCarte } from "../../ecrans/Page.tsx";
+import { Icone } from "../../icones.tsx";
 import type { PropsEcran } from "../../outils.tsx";
 import { resumesNegoce } from "../negoce/resumes.ts";
 import { alertes, nonLus } from "./alertes.ts";
@@ -12,50 +15,69 @@ import { MonTravail } from "./Planning.tsx";
 import { MODULES_REGISTRES } from "./Registre.tsx";
 import { Arrivee, MonAvance, SurPlace, VisiteurAttend } from "./Visiteurs.tsx";
 
-export const Bonjour = ({ etat, vue }: PropsEcran) => {
-  const { moi } = etat.entreprise!;
+export function Bonjour({ etat, vue }: PropsEcran) {
+  const e = etat.entreprise!;
+  const telephone = useAppareil() === "telephone";
+  const jour = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const lire = nonLus(etat);
   return (
-    <div className="serre">
-      <h1>Bonjour {(moi?.nom ?? vue.compte!.nom).split(" ")[0]}</h1>
-      {moi && <p className="doux">{[moi.poste, moi.service].filter(Boolean).join(", ")}</p>}
-      {nonLus(etat) > 0 && (
+    <>
+      <div>
+        <h1>Bonjour {(e.moi?.nom ?? vue.compte!.nom).split(" ")[0]}</h1>
+        <p className="doux">
+          {jour[0]!.toUpperCase() + jour.slice(1)}
+          {[e.moi?.poste, e.moi?.service].filter(Boolean).map((x) => `, ${x}`)}
+        </p>
+      </div>
+      {/* Ailleurs que sur téléphone, la recherche et les messages sont déjà en haut de l'écran. */}
+      {telephone && nombreux(e) && <Recherche etat={etat} />}
+      {lire > 0 && telephone && (
         <p className="message">
-          {nonLus(etat) === 1 ? "Un collègue vous a écrit." : `${nonLus(etat)} messages à lire.`}{" "}
-          <a href="#messagerie">Ouvrir la messagerie</a>
+          {lire === 1 ? "Un collègue vous a écrit." : `${lire} messages à lire.`} <a href="#messagerie">Ouvrir la messagerie</a>
         </p>
       )}
-    </div>
+    </>
   );
-};
-
-/** Sous le bonjour, quand les modules sont trop nombreux pour s'afficher. */
-export const Chercher = ({ etat }: { etat: Etat }) => nombreux(etat.entreprise!) && <Recherche etat={etat} />;
+}
 
 const PasOuvert = () => (
   <p>Rien n’est ouvert pour vous dans cette entreprise en ce moment. Demandez à votre responsable de vérifier votre accès.</p>
 );
 
-function Argent({ bureau }: { bureau: Bureau }) {
+function Argent({ etat, bureau }: { etat: Etat; bureau: Bureau }) {
+  const siens = modulesPour(etat.entreprise!);
+  const raccourcis = [
+    { nom: "Facture", adresse: "factures-nouvelle", dessin: "facture" as const, module: "factures" },
+    { nom: "Bon de caisse", adresse: "demandes-nouvelle", dessin: "billet" as const, module: "demandes" },
+    { nom: "Vente", adresse: "vendre", dessin: "panier" as const, module: "vendre" },
+    { nom: "Trésorerie", adresse: "caisse", dessin: "banque" as const, module: "caisse" },
+    { nom: "Rapports", adresse: "rapports", dessin: "courbe" as const, module: "rapports" },
+    { nom: "Comptabilité", adresse: "comptes", dessin: "courbe" as const, module: "comptes" },
+  ];
   return (
     <section className="caisse">
-      <span>Trésorerie disponible</span>
+      <span>
+        <Icone nom="banque" />
+        Trésorerie disponible
+      </span>
       {departNote(bureau) ? (
         <>
           <b>{formaterF(somme(bureau.soldes))}</b>
-          <ul>
+          <p className="doux">
             {bureau.soldes
               .filter((s) => s.montant !== 0)
-              .map((s) => (
-                <li key={s.moyen}>
-                  {s.nom} <b>{formaterF(s.montant)}</b>
-                </li>
+              .map((s, i) => (
+                <span key={s.moyen}>
+                  {i > 0 && " · "}
+                  {s.nom} <strong>{formaterF(s.montant)}</strong>
+                </span>
               ))}
-          </ul>
-          <a href="#caisse">Voir la trésorerie</a>
+          </p>
         </>
       ) : (
         <a href="#caisse">Saisir les soldes de départ</a>
       )}
+      <Raccourcis nom="Accès rapide" liste={raccourcis.filter((r) => siens.some((m) => m.cle === r.module)).slice(0, 4)} />
     </section>
   );
 }
@@ -70,74 +92,86 @@ export const Modules = ({ etat, vue, sauf = [] }: PropsEcran & { sauf?: string[]
   />
 );
 
-/** Le directeur voit d'abord ce qui attend sa décision, puis où est l'argent. */
+/** Le directeur voit où est l'argent, ce qui attend sa décision et ce qui presse. */
 export function AccueilDirection({ etat, vue }: PropsEcran) {
   const { bureau, entreprise: e } = etat;
+  const telephone = useAppareil() === "telephone";
   if (!bureau || !e) return <PasOuvert />;
   const aValider = bureau.demandes.filter((d) => peutDecider(e, d));
   const aPayer = bureau.demandes.filter((d) => peutPayer(e, d));
   const presents = bureau.visites.filter((v) => v.depart === null).length;
   const avances = bureau.avances.reduce((s, a) => s + a.reste, 0);
-  const grande = modulesPour(e).some((m) => m.cle === "visiteurs");
+  const visiteurs = modulesPour(e).some((m) => m.cle === "visiteurs");
   const services = bureau.parService.some((s) => s.nom !== "Sans service") ? bureau.parService : [];
+  const grand = nombreux(e);
+  const suivre = grand ? <ASuivre etat={etat} sauf={["demandes"]} /> : <Modules etat={etat} vue={vue} />;
   return (
     <>
       <Bonjour etat={etat} vue={vue} />
-      <Chercher etat={etat} />
       <VisiteurAttend bureau={bureau} entreprise={e} />
       {e.equipe.length === 0 && e.role === "proprietaire" && (
         <p className="message">
           Commencez par ajouter votre personnel et ouvrir ses accès. <a href="#personnel">Ajouter une personne</a>
         </p>
       )}
-      <Argent bureau={bureau} />
-      <nav className="nombres moitie" aria-label="En bref">
-        <a href="#demandes" className={aValider.length > 0 ? "attend" : ""}>
-          <b>{aValider.length}</b>
-          <span className="doux">bons à approuver</span>
-        </a>
-        <a href="#demandes">
-          <b>{formaterF(somme(aPayer))}</b>
-          <span className="doux">à décaisser</span>
-        </a>
-        <a href="#comptes">
-          <b>{formaterF(bureau.depenseMois)}</b>
-          <span className="doux">dépenses du mois</span>
-        </a>
-        {grande ? (
-          <a href="#visiteurs">
-            <b>{presents}</b>
-            <span className="doux">{presents > 1 ? "visiteurs" : "visiteur"} sur place</span>
-          </a>
-        ) : (
-          <a href="#avances">
-            <b>{formaterF(avances)}</b>
-            <span className="doux">avances en cours</span>
-          </a>
-        )}
-      </nav>
-      <div className="cote-a-cote">
-        <section className="pile">
-          <h2>Bons à approuver</h2>
-          <ListeDemandes demandes={aValider} entreprise={e} bureau={bureau} vide="Aucun bon à approuver." />
+      <div className="colonnes">
+        <div className="colonne">
+          <Argent etat={etat} bureau={bureau} />
+          {!telephone && suivre}
+        </div>
+        <section className="carte pile">
+          <TitreCarte dessin="billet" titre="Bons à approuver">
+            {aValider.length > 0 && <span className="etat attente">{aValider.length}</span>}
+          </TitreCarte>
+          <ListeDemandes demandes={aValider.slice(0, 4)} entreprise={e} bureau={bureau} vide="Aucun bon à approuver." />
+          {aValider.length > 4 && (
+            <a className="bouton creux" href="#demandes">
+              Voir les {aValider.length} bons
+            </a>
+          )}
         </section>
-        {services.length > 0 && (
-          <section className="pile">
-            <h2>Dépenses du mois par service</h2>
-            <div>
-              {services.map((s) => (
-                <div key={s.nom} className="service">
-                  <div>
-                    {s.nom} <b>{formaterF(s.montant)}</b>
-                  </div>
-                  <i style={{ width: `${Math.round((100 * s.montant) / services[0]!.montant)}%` }} />
-                </div>
-              ))}
-            </div>
+        <div className="colonne">
+          <section className="carte duo">
+            <a href="#comptes">
+              <span className="doux">Dépenses du mois</span>
+              <b>{formaterF(bureau.depenseMois)}</b>
+            </a>
+            <a href="#demandes">
+              <span className="doux">À décaisser</span>
+              <b>{formaterF(somme(aPayer))}</b>
+            </a>
           </section>
-        )}
+          <section className="carte duo">
+            {visiteurs && (
+              <a href="#visiteurs">
+                <span className="doux">{presents > 1 ? "Visiteurs" : "Visiteur"} sur place</span>
+                <b>{presents}</b>
+              </a>
+            )}
+            <a href="#avances">
+              <span className="doux">Avances en cours</span>
+              <b>{formaterF(avances)}</b>
+            </a>
+          </section>
+          {services.length > 0 && (
+            <section className="carte pile">
+              <TitreCarte dessin="courbe" titre="Dépenses par service" />
+              <div>
+                {services.map((s) => (
+                  <div key={s.nom} className="service">
+                    <div>
+                      {s.nom} <b>{formaterF(s.montant)}</b>
+                    </div>
+                    <i style={{ width: `${Math.round((100 * s.montant) / services[0]!.montant)}%` }} />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+          {grand && <Habitudes etat={etat} compteId={vue.compte!.id} />}
+          {telephone && suivre}
+        </div>
       </div>
-      <Modules etat={etat} vue={vue} />
     </>
   );
 }
@@ -147,23 +181,30 @@ export function AccueilComptable({ etat, vue }: PropsEcran) {
   if (!bureau || !e) return <PasOuvert />;
   const aPayer = bureau.demandes.filter((d) => d.statut === "validee");
   const attend = bureau.demandes.filter((d) => d.statut === "attente").length;
+  const grand = nombreux(e);
   return (
     <>
       <Bonjour etat={etat} vue={vue} />
-      <Chercher etat={etat} />
       <VisiteurAttend bureau={bureau} entreprise={e} />
-      <Argent bureau={bureau} />
-      <section className="pile">
-        <h2>À décaisser{aPayer.length > 0 && ` : ${formaterF(somme(aPayer))}`}</h2>
-        <ListeDemandes
-          demandes={aPayer}
-          entreprise={e}
-          bureau={bureau}
-          vide="Aucun bon à décaisser. Un bon arrive ici dès son approbation."
-        />
-        {attend > 0 && <p className="doux">{pluriel(attend, "bon")} en attente d’approbation.</p>}
-      </section>
-      <Modules etat={etat} vue={vue} sauf={["caisse"]} />
+      <div className="colonnes">
+        <div className="colonne">
+          <Argent etat={etat} bureau={bureau} />
+          {grand && <Habitudes etat={etat} compteId={vue.compte!.id} />}
+        </div>
+        <section className="carte pile">
+          <TitreCarte dessin="billet" titre="À décaisser">
+            {aPayer.length > 0 && <strong>{formaterF(somme(aPayer))}</strong>}
+          </TitreCarte>
+          <ListeDemandes
+            demandes={aPayer}
+            entreprise={e}
+            bureau={bureau}
+            vide="Aucun bon à décaisser. Un bon arrive ici dès son approbation."
+          />
+          {attend > 0 && <p className="doux">{pluriel(attend, "bon")} en attente d’approbation.</p>}
+        </section>
+        {grand ? <ASuivre etat={etat} sauf={["demandes"]} /> : <Modules etat={etat} vue={vue} sauf={["caisse"]} />}
+      </div>
     </>
   );
 }
@@ -175,23 +216,26 @@ export function AccueilEmploye({ etat, vue }: PropsEcran) {
   return (
     <>
       <Bonjour etat={etat} vue={vue} />
-      <Chercher etat={etat} />
       <VisiteurAttend bureau={bureau} entreprise={e} />
-      <a className="bouton large" href="#demandes-nouvelle">
-        Demander un bon de caisse
-      </a>
-      <MonTravail etat={etat} />
-      <MonAvance bureau={bureau} entreprise={e} />
-      <section className="pile">
-        <h2>Mes bons de caisse</h2>
-        <ListeDemandes
-          demandes={[...miennes.filter(enCours), ...miennes.filter((d) => !enCours(d))].slice(0, 20)}
-          entreprise={e}
-          bureau={bureau}
-          vide="Vos bons de caisse s’afficheront ici."
-        />
-      </section>
-      <Modules etat={etat} vue={vue} sauf={["demandes"]} />
+      <div className="colonnes">
+        <div className="colonne">
+          <MonTravail etat={etat} />
+          <MonAvance bureau={bureau} entreprise={e} />
+          <Modules etat={etat} vue={vue} sauf={["demandes"]} />
+        </div>
+        <section className="carte pile">
+          <TitreCarte dessin="billet" titre="Mes bons de caisse" />
+          <a className="bouton" href="#demandes-nouvelle">
+            Demander un bon de caisse
+          </a>
+          <ListeDemandes
+            demandes={[...miennes.filter(enCours), ...miennes.filter((d) => !enCours(d))].slice(0, 20)}
+            entreprise={e}
+            bureau={bureau}
+            vide="Vos bons de caisse s’afficheront ici."
+          />
+        </section>
+      </div>
     </>
   );
 }
@@ -202,7 +246,6 @@ export function AccueilGardien({ etat, vue }: PropsEcran) {
   return (
     <>
       <Bonjour etat={etat} vue={vue} />
-      <Chercher etat={etat} />
       <SurPlace visites={bureau.visites} />
       <Arrivee entreprise={e} />
       <Modules etat={etat} vue={vue} />

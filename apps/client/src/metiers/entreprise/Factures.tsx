@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import {
   ajouterJours,
   formaterF,
+  jourDe,
   jourLong,
   MENTION_FACTURE,
   nomComplet,
@@ -21,8 +22,9 @@ import {
 
 import { noter, noterTout } from "../../magasin.ts";
 import { lireTelephone, Moyens } from "../../ecrans/Clients.tsx";
-import { date, entier, Erreur, useAction, type PropsEcran } from "../../outils.tsx";
-import { aujourdhui, Champ, Feuille, Lignes, PasOuvert } from "./commun.tsx";
+import { ChercherDans, Indicateurs, Tableau, Tete } from "../../ecrans/Page.tsx";
+import { date, entier, Erreur, sansAccent, useAction, type PropsEcran } from "../../outils.tsx";
+import { aujourdhui, Champ, Feuille, Lignes, PasOuvert, pluriel } from "./commun.tsx";
 
 const STATUTS: Record<Piece["statut"], [nom: string, classe: string]> = {
   attente: ["En attente de réponse", "attente"],
@@ -38,63 +40,80 @@ export const enRetard = (p: Piece) => p.statut === "due" && p.echeance !== null 
 const EtatPiece = ({ p }: { p: Piece }) => {
   const [nom, classe] = STATUTS[p.statut];
   return (
-    <span className={`etat ${classe}`}>{enRetard(p) ? "En retard" : p.genre === "devis" ? nom.replace("Annulée", "Annulé") : nom}</span>
+    <span className={`etat ${enRetard(p) ? "retard" : classe}`}>{enRetard(p) ? "En retard" : p.genre === "devis" ? nom.replace("Annulée", "Annulé") : nom}</span>
   );
 };
 
 export function Factures({ etat, argument }: PropsEcran) {
   const [genre, definirGenre] = useState<Piece["genre"]>(argument === "devis" ? "devis" : "facture");
+  const [recherche, definirRecherche] = useState("");
   const { entreprise: e, pieces } = etat;
   if (!e) return <PasOuvert />;
   if (argument === "nouveau") return <Nouvelle etat={etat} genre="devis" />;
   if (argument === "nouvelle") return <Nouvelle etat={etat} genre="facture" />;
   const siennes = pieces.filter((p) => p.genre === genre);
-  const du = pieces.reduce((s, p) => s + p.reste, 0);
-  const retard = pieces.filter(enRetard).reduce((s, p) => s + p.reste, 0);
+  const cherche = sansAccent(recherche.trim());
+  const trouvees = siennes.filter((p) => sansAccent([p.numero, p.client.nom, p.objet].join(" ")).includes(cherche));
+  const dues = pieces.filter((p) => p.reste > 0);
+  const tardives = pieces.filter(enRetard);
+  const devis = pieces.filter((p) => p.genre === "devis" && (p.statut === "attente" || p.statut === "accepte"));
+  const mois = aujourdhui().slice(0, 7);
+  const recus = pieces.flatMap((p) => (p.statut === "annulee" ? [] : p.reglements)).filter((r) => jourDe(r.le).startsWith(mois));
   return (
     <>
-      <h1>Devis et factures</h1>
-      <section className="caisse">
-        <span>Factures à encaisser</span>
-        <b>{formaterF(du)}</b>
-        {retard > 0 && <span>dont {formaterF(retard)} en retard</span>}
-      </section>
-      <div className="deux">
-        <a className="bouton" href="#factures-nouvelle">
-          Nouvelle facture
-        </a>
+      <Tete titre="Devis et factures" sous="Du devis à l’encaissement, sur un seul écran">
         <a className="bouton creux" href="#factures-nouveau">
           Nouveau devis
         </a>
+        <a className="bouton" href="#factures-nouvelle">
+          Nouvelle facture
+        </a>
+      </Tete>
+      <Indicateurs
+        liste={[
+          { nom: "À encaisser", valeur: formaterF(dues.reduce((s, p) => s + p.reste, 0)), detail: pluriel(dues.length, "facture") },
+          {
+            nom: "En retard",
+            valeur: formaterF(tardives.reduce((s, p) => s + p.reste, 0)),
+            detail: tardives.length > 0 ? `${tardives.length} à relancer` : "Aucun retard",
+            ton: tardives.length > 0 && "danger",
+          },
+          { nom: "Devis en cours", valeur: devis.length, detail: formaterF(devis.reduce((s, p) => s + p.total, 0)), ton: "alerte" },
+          {
+            nom: "Encaissé ce mois",
+            valeur: formaterF(recus.reduce((s, r) => s + r.montant, 0)),
+            detail: pluriel(recus.length, "règlement"),
+            ton: "bien",
+          },
+        ]}
+      />
+      <div className="entre">
+        <div className="onglets" role="group" aria-label="Type de pièce">
+          <button aria-pressed={genre === "facture"} onClick={() => definirGenre("facture")}>
+            Factures
+          </button>
+          <button aria-pressed={genre === "devis"} onClick={() => definirGenre("devis")}>
+            Devis
+          </button>
+        </div>
+        {siennes.length > 6 && <ChercherDans titre="Numéro, client ou objet" valeur={recherche} changer={definirRecherche} />}
       </div>
-      <div className="onglets" role="group" aria-label="Type de pièce">
-        <button aria-pressed={genre === "facture"} onClick={() => definirGenre("facture")}>
-          Factures
-        </button>
-        <button aria-pressed={genre === "devis"} onClick={() => definirGenre("devis")}>
-          Devis
-        </button>
-      </div>
-      {siennes.length === 0 ? (
-        <p className="doux">{genre === "devis" ? "Aucun devis." : "Aucune facture."}</p>
+      {trouvees.length === 0 ? (
+        <p className="doux">{cherche ? "Aucune pièce ne correspond." : genre === "devis" ? "Aucun devis." : "Aucune facture."}</p>
       ) : (
-        <ul className="liste">
-          {siennes.slice(0, 100).map((p) => (
-            <li key={p.id}>
-              <div className="pousse">
-                <a href={`#piece-${p.id}`}>{p.client.nom}</a>
-                <p className="doux">
-                  {[p.numero, p.objet].filter(Boolean).join(", ")}
-                  {(p.numero || p.objet) && ". "}Le {date(p.le)}
-                </p>
-              </div>
-              <div className="serre droite">
-                <b>{formaterF(p.total)}</b>
-                <EtatPiece p={p} />
-              </div>
-            </li>
-          ))}
-        </ul>
+        <Tableau
+          lignes={trouvees.slice(0, 100)}
+          cle={(p) => p.id}
+          aller={(p) => `#piece-${p.id}`}
+          colonnes={[
+            { titre: "Client", rendu: (p) => p.client.nom },
+            { titre: "Numéro", rendu: (p) => p.numero ?? "Sans numéro", genre: "court" },
+            { titre: "Objet", rendu: (p) => p.objet },
+            { titre: "Date", rendu: (p) => date(p.le), genre: "court" },
+            { titre: "Montant", rendu: (p) => formaterF(p.total), genre: "montant" },
+            { titre: "État", rendu: (p) => <EtatPiece p={p} />, genre: "etat" },
+          ]}
+        />
       )}
     </>
   );
@@ -291,7 +310,7 @@ function Nouvelle({ etat, genre }: { etat: Etat; genre: Piece["genre"] }) {
       <button className="bouton large" disabled={enCours}>
         {genre === "devis" ? "Émettre le devis" : "Émettre la facture"}
       </button>
-      <a href="#factures">Retour aux devis et factures</a>
+      <a className="retour" href="#factures">Retour aux devis et factures</a>
     </form>
   );
 }
@@ -335,7 +354,7 @@ export function PieceSeule({ etat, argument }: PropsEcran) {
     definirPapier(lequel);
     definirDemandes((n) => n + 1);
   };
-  const retour = <a href="#factures">Retour aux devis et factures</a>;
+  const retour = <a className="retour" href="#factures">Retour aux devis et factures</a>;
   if (!p || !e)
     return (
       <>
@@ -371,49 +390,52 @@ export function PieceSeule({ etat, argument }: PropsEcran) {
           </p>
         )}
       </div>
-      <ul className="liste">
-        {p.lignes.map((l, i) => (
-          <li key={i}>
-            <div className="pousse">
-              {l.nom}
-              <p className="doux">
-                {l.quantite} × {formaterF(l.prix)}
-              </p>
-            </div>
-            <b>{formaterF(l.prix * l.quantite)}</b>
-          </li>
-        ))}
-      </ul>
-      <section className="carte">
-        <Totaux {...totaux} remise={p.remise} />
-      </section>
-      {p.reglements.length > 0 && (
-        <section className="pile">
-          <h2>Règlements reçus</h2>
-          <ul className="liste">
-            {p.reglements.map((r, i) => (
-              <li key={i}>
-                <span className="pousse">
-                  Le {date(r.le)}, {r.moyen}
-                </span>
-                <b>{formaterF(r.montant)}</b>
-              </li>
-            ))}
-          </ul>
-          {p.reste > 0 && <p>Reste à encaisser : {formaterF(p.reste)}.</p>}
+      <div className="cote-a-cote">
+        <div className="pile">
+          <Tableau
+            lignes={p.lignes.map((l, i) => ({ ...l, i }))}
+            cle={(l) => String(l.i)}
+            colonnes={[
+              { titre: "Désignation", rendu: (l) => l.nom },
+              { titre: "Quantité", rendu: (l) => `${l.quantite} × ${formaterF(l.prix)}` },
+              { titre: "Montant", rendu: (l) => formaterF(l.prix * l.quantite), genre: "montant" },
+            ]}
+          />
+          <section className="carte">
+            <Totaux {...totaux} remise={p.remise} />
+          </section>
+          {p.reglements.length > 0 && (
+            <section className="pile">
+              <h2>Règlements reçus</h2>
+              <ul className="liste">
+                {p.reglements.map((r, i) => (
+                  <li key={i}>
+                    <span className="pousse">
+                      Le {date(r.le)}, {r.moyen}
+                    </span>
+                    <b>{formaterF(r.montant)}</b>
+                  </li>
+                ))}
+              </ul>
+              {p.reste > 0 && <p>Reste à encaisser : {formaterF(p.reste)}.</p>}
+            </section>
+          )}
+        </div>
+        <section className="carte pile">
+          <h2>Suite à donner</h2>
+          <Gestes p={p} entreprise={e} />
+          {p.genre === "facture" && p.statut !== "annulee" && <Livraisons p={p} imprimer={imprimer} />}
+          {suite && <a href={`#piece-${suite.id}`}>Voir la facture {suite.numero}</a>}
+          <button className="bouton creux" onClick={() => imprimer("piece")}>
+            Imprimer {p.genre === "devis" ? "le devis" : "la facture"}
+          </button>
+          {p.genre === "devis" && decrits.length > 0 && (
+            <button className="bouton creux" onClick={() => imprimer("offre")}>
+              Imprimer l’offre technique
+            </button>
+          )}
         </section>
-      )}
-      <Gestes p={p} entreprise={e} />
-      {p.genre === "facture" && p.statut !== "annulee" && <Livraisons p={p} imprimer={imprimer} />}
-      {suite && <a href={`#piece-${suite.id}`}>Voir la facture {suite.numero}</a>}
-      <button className="bouton creux large" onClick={() => imprimer("piece")}>
-        Imprimer {p.genre === "devis" ? "le devis" : "la facture"}
-      </button>
-      {p.genre === "devis" && decrits.length > 0 && (
-        <button className="bouton creux large" onClick={() => imprimer("offre")}>
-          Imprimer l’offre technique
-        </button>
-      )}
+      </div>
       {retour}
       {papier === "piece" ? (
         <Imprimee p={p} entreprise={e} client={etat.clients.find((c) => c.id === p.client.id)} />

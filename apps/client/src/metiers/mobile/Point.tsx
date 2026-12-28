@@ -13,6 +13,7 @@ import {
 } from "@fiessou/noyau";
 
 import { ChoixPeriode, usePeriode } from "../../ecrans/Comptes.tsx";
+import { ChercherDans } from "../../ecrans/Page.tsx";
 import { lireJournal, lireTransactions } from "../../magasin.ts";
 import { date, heure, telechargerCsv, type PropsEcran } from "../../outils.tsx";
 import { GESTION } from "../ecran.ts";
@@ -110,10 +111,7 @@ export function Point({ etat }: PropsEcran) {
           <p className="doux">Aucune transaction sur cette période.</p>
         ) : (
           <>
-            <label className="champ">
-              Chercher un numéro, un nom, une référence ou un montant
-              <input type="search" value={recherche} onChange={(e) => definirRecherche(e.target.value)} autoComplete="off" />
-            </label>
+            <ChercherDans titre="Numéro, nom, référence ou montant" valeur={recherche} changer={definirRecherche} />
             {trouvees.length === 0 ? (
               <p className="doux">Rien ne correspond.</p>
             ) : (

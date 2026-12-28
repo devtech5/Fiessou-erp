@@ -165,7 +165,7 @@ function Finie({
         {texteSuite}
       </button>
       <BoutonsTicket id={id} entreprise={etat.entreprise!} />
-      <a href="#">Retour à l’accueil</a>
+      <a className="lien" href="#">Retour à l’accueil</a>
     </>
   );
 }

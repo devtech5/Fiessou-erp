@@ -159,7 +159,7 @@ function Compter({ etat }: { etat: PropsEcran["etat"] }) {
         <b>{formaterF(total)}</b>
       </section>
       <button className="bouton large">J’ai tout compté</button>
-      <a href="#cloture">Annuler</a>
+      <a className="retour" href="#cloture">Annuler</a>
     </form>
   );
 }
@@ -192,7 +192,7 @@ function Ticket({ z, entreprise }: { z: Z; entreprise: Entreprise }) {
       <button className="bouton creux large" onClick={() => print()}>
         Imprimer la clôture
       </button>
-      <a href="#cloture">Retour à la caisse</a>
+      <a className="retour" href="#cloture">Retour à la caisse</a>
       <Feuille entreprise={entreprise} titre={`Clôture de caisse ${z.numero ?? ""}`}>
         <Lignes lignes={lignes} />
         <table>

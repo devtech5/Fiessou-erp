@@ -161,7 +161,7 @@ function Donner({ bureau, entreprise, fermer }: { bureau: Bureau; entreprise: En
           />
         </>
       )}
-      <button className="lien" onClick={fermer}>
+      <button className="retour" onClick={fermer}>
         Retour
       </button>
     </>

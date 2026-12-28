@@ -272,7 +272,7 @@ export function FormulaireLocation({ etat, cle, connues = {}, fiche }: PropsForm
       <button className="bouton large" disabled={enCours}>
         Enregistrer
       </button>
-      <a href={fiche ? adresseDe(fiche) : "#locations"}>Annuler</a>
+      <a className="retour" href={fiche ? adresseDe(fiche) : "#locations"}>Annuler</a>
     </form>
   );
 }

@@ -338,7 +338,7 @@ function OperationDiverse() {
       <button className="bouton large" disabled={enCours}>
         Passer l’écriture
       </button>
-      <a href="#ecritures">Annuler</a>
+      <a className="retour" href="#ecritures">Annuler</a>
     </form>
   );
 }

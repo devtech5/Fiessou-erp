@@ -15,6 +15,7 @@ import {
   type Peremption,
 } from "@fiessou/noyau";
 
+import { ChercherDans } from "../../ecrans/Page.tsx";
 import { noter, noterTout } from "../../magasin.ts";
 import { date, entier, Erreur, useAction, type PropsEcran } from "../../outils.tsx";
 import { aujourdhui, Champ, Choisir, pluriel } from "../entreprise/commun.tsx";
@@ -44,7 +45,7 @@ export function Lots({ etat, argument }: PropsEcran) {
         Réceptionner un lot
       </a>
       {etat.lots.length > 8 && (
-        <Champ titre="Article, numéro de lot ou fournisseur" type="search" value={recherche} onChange={(e) => definirRecherche(e.target.value)} />
+        <ChercherDans titre="Article, numéro de lot ou fournisseur" valeur={recherche} changer={definirRecherche} />
       )}
       {etat.lots.length === 0 && (
         <p className="doux">Aucun lot. Réceptionnez un arrivage avec son numéro et sa date de péremption : Fiessou vous prévient à temps.</p>
@@ -188,7 +189,7 @@ function UnLot({ etat, lot }: { etat: Etat; lot: Lot }) {
           Fiessou suppose que le lot qui périme le premier est vendu le premier. Servez vos clients dans cet ordre pour que ce suivi soit juste.
         </p>
       </section>
-      <a href="#lots">Retour aux lots</a>
+      <a className="retour" href="#lots">Retour aux lots</a>
     </>
   );
 }
@@ -258,7 +259,7 @@ function Reception({ etat }: { etat: Etat }) {
       <button className="bouton large" disabled={enCours}>
         Entrer en stock
       </button>
-      <a href="#lots">Annuler</a>
+      <a className="retour" href="#lots">Annuler</a>
     </form>
   );
 }

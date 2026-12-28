@@ -44,6 +44,18 @@ export const Erreur = ({ texte }: { texte: string | null }) =>
 
 export const sansAccent = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
+/** « Awa Kouadio » donne AK. */
+export const initiales = (nom: string) =>
+  nom
+    .split(/[\s-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((m) => m[0]!.toUpperCase())
+    .join("");
+
+/** « +2250700000011 » se lit +225 07 00 00 00 11. Un autre pays reste tel quel. */
+export const telephoneLisible = (t: string) => (/^\+225\d{10}$/.test(t) ? `+225 ${t.slice(4).match(/../g)!.join(" ")}` : t);
+
 /** Lit un nombre entier tapé avec ou sans espaces. */
 export const entier = (texte: FormDataEntryValue | null) => Number(String(texte ?? "").replace(/\D/g, "")) || 0;
 

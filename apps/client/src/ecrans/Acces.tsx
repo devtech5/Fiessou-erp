@@ -27,7 +27,7 @@ export function Acces({ compte, securite }: { compte: Compte | null; securite: S
   };
   const { enCours, erreur, lancer } = useAction();
   return (
-    <>
+    <div className="connexion">
       <Facade enseigne={enseigne} />
       <main className="pile">
         {securite ? (
@@ -103,7 +103,7 @@ export function Acces({ compte, securite }: { compte: Compte | null; securite: S
           </>
         )}
       </main>
-    </>
+    </div>
   );
 }
 

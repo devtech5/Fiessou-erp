@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { modulesPour, parGroupe, type Enseigne, type Entreprise, type Groupe, type Module } from "@fiessou/noyau";
 
+import { DEMO } from "../demo.ts";
 import { DESSINS, DESSINS_GROUPES, Icone } from "../icones.tsx";
 import { Feuille } from "../mouvement.tsx";
-import { Embleme, Signature } from "./Enseigne.tsx";
+import { ChangerDePersonnage } from "./Demo.tsx";
+import { Embleme } from "./Enseigne.tsx";
 
 /** Les mêmes bornes que dans style.css. */
 const TABLETTE = "(min-width: 700px)";
@@ -25,36 +27,44 @@ export function useAppareil() {
 
 interface Props {
   entreprise: Entreprise;
+  enseigne: Enseigne | null;
   /** La clé du module ouvert, vide sur l'accueil. */
   actif: string;
 }
 
+const REDUIT = "fiessou-menu-reduit";
+/** Le menu de l'ordinateur reste comme on l'a laissé sur cet appareil. */
+export const lireReduit = () => localStorage.getItem(REDUIT) === "oui";
+export const garderReduit = (reduit: boolean) => (reduit ? localStorage.setItem(REDUIT, "oui") : localStorage.removeItem(REDUIT));
+
 const Lien = ({ m, actif }: { m: Module; actif: string }) => (
-  <a href={`#${m.cle}`} aria-current={actif === m.cle ? "page" : undefined}>
+  <a className="entree" href={`#${m.cle}`} aria-current={actif === m.cle ? "page" : undefined}>
     <Icone nom={DESSINS[m.cle] ?? "dossier"} />
     <span>{m.nom}</span>
   </a>
 );
 const Accueil = ({ actif }: { actif: string }) => (
-  <a href="#" aria-current={actif === "" ? "page" : undefined}>
+  <a className="entree" href="#" aria-current={actif === "" ? "page" : undefined}>
     <Icone nom="maison" />
     <span>Accueil</span>
   </a>
 );
 
-/** L'accueil puis les modules. Nombreux, ils se rangent par familles qui se déplient. */
-function Liens({ entreprise, actif, ouverte }: Props & { ouverte?: Groupe }) {
+/** L'accueil puis les modules. Nombreux, ils se rangent par domaines qui se déplient. */
+function Liens({ entreprise, actif, ouverte }: Omit<Props, "enseigne"> & { ouverte?: Groupe }) {
   return (
     <>
       <Accueil actif={actif} />
-      {parGroupe(modulesPour(entreprise)).map(({ groupe, modules }) =>
-        // Une famille d'un seul module s'ouvre directement.
-        !groupe || modules.length === 1 ? (
-          modules.map((m) => <Lien key={m.cle} m={m} actif={actif} />)
-        ) : (
-          <details key={`${groupe} ${modules.some((m) => m.cle === actif)}`} open={groupe === ouverte || modules.some((m) => m.cle === actif)}>
+      {parGroupe(modulesPour(entreprise)).map(({ groupe, modules }) => {
+        // Un domaine d'un seul module s'ouvre directement.
+        if (!groupe || modules.length === 1) return modules.map((m) => <Lien key={m.cle} m={m} actif={actif} />);
+        const ici = modules.some((m) => m.cle === actif);
+        return (
+          <details key={`${groupe} ${ici}`} className={ici ? "ici" : ""} open={groupe === ouverte || ici}>
             <summary>
-              <Icone nom={DESSINS_GROUPES[groupe]} />
+              <span className="cube">
+                <Icone nom={DESSINS_GROUPES[groupe]} />
+              </span>
               <span>{groupe}</span>
               <small>{modules.length}</small>
               <Icone nom="chevron" />
@@ -65,23 +75,58 @@ function Liens({ entreprise, actif, ouverte }: Props & { ouverte?: Groupe }) {
               ))}
             </div>
           </details>
-        ),
-      )}
+        );
+      })}
     </>
   );
 }
 
-/** Sur ordinateur, le menu complet reste ouvert à gauche. */
-export const MenuComplet = (props: Props) => (
-  <nav className="cote menu" aria-label="Menu">
-    <Liens {...props} />
-    <Signature />
-  </nav>
+/** Le client est chez lui : son logo, son nom et son slogan en haut du menu. */
+const Maison = ({ entreprise, enseigne, children }: { entreprise: Entreprise; enseigne: Enseigne | null; children?: ReactNode }) => (
+  <div className="maison">
+    <Embleme enseigne={enseigne} />
+    <span>
+      <strong>{entreprise.nom}</strong>
+      {enseigne?.slogan && <small>{enseigne.slogan}</small>}
+    </span>
+    {children}
+  </div>
 );
 
-/** Sur tablette, une colonne étroite : une icône et un nom. Une famille ouvre le menu à sa page. */
-export const MenuEtroit = ({ entreprise, actif, ouvrir }: Props & { ouvrir: (groupe: Groupe) => void }) => (
+/** Sur ordinateur, le menu complet reste ouvert à gauche. */
+export function MenuComplet({ reduire, ...props }: Props & { reduire: () => void }) {
+  const ref = useRef<HTMLElement>(null);
+  // Un module ouvert depuis une recherche ou un lien se retrouve dans le menu.
+  useEffect(() => {
+    // Accolades voulues : scrollIntoView rend une promesse dans les navigateurs récents, et React la prendrait pour un nettoyage.
+    ref.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
+  }, [props.actif]);
+  return (
+  <nav ref={ref} className="cote menu" aria-label="Menu">
+    <Maison {...props} />
+    <div className="liens-menu">
+      <Liens {...props} />
+    </div>
+    <div className="pied-menu">
+      <button className="entree" onClick={reduire}>
+        <Icone nom="menu" />
+        Réduire le menu
+      </button>
+    </div>
+  </nav>
+  );
+}
+
+/** Sur tablette, une colonne étroite : une icône et un nom. Un domaine ouvre le menu à sa page. */
+export const MenuEtroit = ({
+  entreprise,
+  enseigne,
+  actif,
+  ouvrir,
+  agrandir,
+}: Props & { ouvrir: (groupe: Groupe) => void; agrandir?: () => void }) => (
   <nav className="cote etroite" aria-label="Menu">
+    <Embleme enseigne={enseigne} />
     <Accueil actif={actif} />
     {parGroupe(modulesPour(entreprise)).map(({ groupe, modules }) =>
       !groupe || modules.length === 1 ? (
@@ -98,38 +143,38 @@ export const MenuEtroit = ({ entreprise, actif, ouvrir }: Props & { ouvrir: (gro
         </button>
       ),
     )}
+    {agrandir && (
+      <button onClick={agrandir}>
+        <Icone nom="menu" />
+        Agrandir
+      </button>
+    )}
   </nav>
 );
 
 /** Sur téléphone, le menu glisse depuis la gauche. Suivre un lien le referme. */
-export const Tiroir = ({
-  entreprise,
-  enseigne,
-  actif,
-  ouverte,
-  fermer,
-}: Props & { enseigne: Enseigne | null; ouverte?: Groupe; fermer: () => void }) => (
+export const Tiroir = ({ entreprise, enseigne, actif, ouverte, fermer }: Props & { ouverte?: Groupe; fermer: () => void }) => (
   <Feuille titre="Menu" forme="tiroir" fermer={fermer}>
     <nav className="menu" aria-label="Menu" onClick={(e) => (e.target as Element).closest("a") && fermer()}>
-      <div className="maison">
-        <Embleme enseigne={enseigne} />
-        <strong>{entreprise.nom}</strong>
+      <Maison entreprise={entreprise} enseigne={enseigne}>
         <button aria-label="Fermer le menu" onClick={fermer}>
           <Icone nom="croix" />
         </button>
+      </Maison>
+      <div className="liens-menu">
+        <Liens entreprise={entreprise} actif={actif} ouverte={ouverte} />
       </div>
-      <Liens entreprise={entreprise} actif={actif} ouverte={ouverte} />
       <div className="pied-menu">
-        <a href="#compte">
+        <a className="entree" href="#compte">
           <Icone nom="personnes" />
           <span>Mon compte</span>
         </a>
-        <a href="#activites">
+        <a className="entree" href="#activites">
           <Icone nom="echange" />
           <span>Changer d’activité</span>
         </a>
+        {DEMO && <ChangerDePersonnage classe="entree" />}
       </div>
-      <Signature />
     </nav>
   </Feuille>
 );

@@ -27,6 +27,7 @@ import {
   type Valeurs,
 } from "@fiessou/noyau";
 
+import { ChercherDans } from "../../ecrans/Page.tsx";
 import { noter, noterTout } from "../../magasin.ts";
 import { Erreur, grouper, useAction, sansAccent } from "../../outils.tsx";
 import { lien, rangerValeurs, Saisie, valeursDeDepart } from "../entreprise/champs.tsx";
@@ -98,7 +99,7 @@ export function ListeDesTrajets({ etat, module }: { etat: Etat; module: string }
             </button>
           ))}
       </nav>
-      {toutes.length > 8 && <Champ titre="Rechercher" type="search" value={recherche} onChange={(x) => definirRecherche(x.target.value)} />}
+      {toutes.length > 8 && <ChercherDans titre="Rechercher" valeur={recherche} changer={definirRecherche} />}
       {tient && vue !== "finies" && trouvees.length > 1 && (
         <label className="option">
           <input type="checkbox" checked={parChauffeur} onChange={(x) => definirParChauffeur(x.target.checked)} />
@@ -503,7 +504,7 @@ export function FormulaireTrajet({ etat, cle, connues = {}, fiche }: PropsFormul
           Enregistrer et ajouter un destinataire
         </button>
       )}
-      <a href={fiche ? adresseDe(fiche) : `#${cle}`}>Annuler</a>
+      <a className="retour" href={fiche ? adresseDe(fiche) : `#${cle}`}>Annuler</a>
     </form>
   );
 }

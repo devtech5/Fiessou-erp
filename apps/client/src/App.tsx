@@ -9,9 +9,10 @@ import { Articles } from "./ecrans/Articles.tsx";
 import { Administration } from "./ecrans/Administration.tsx";
 import { Clients } from "./ecrans/Clients.tsx";
 import { Comptes } from "./ecrans/Comptes.tsx";
-import { ChangerDePersonnage, Demo } from "./ecrans/Demo.tsx";
-import { Embleme, MaMarque } from "./ecrans/Enseigne.tsx";
-import { MenuComplet, MenuEtroit, Tiroir, useAppareil } from "./ecrans/Menu.tsx";
+import { Demo } from "./ecrans/Demo.tsx";
+import { EnTete, Quai } from "./ecrans/Coque.tsx";
+import { MaMarque } from "./ecrans/Enseigne.tsx";
+import { garderReduit, lireReduit, MenuComplet, MenuEtroit, Tiroir, useAppareil } from "./ecrans/Menu.tsx";
 import { Definition } from "./ecrans/Modules.tsx";
 import { Depense, Jour } from "./ecrans/Jour.tsx";
 import { Activite, MonCompte, Parametres, Synchro } from "./ecrans/Parametres.tsx";
@@ -23,7 +24,6 @@ import { BoutonsTicket } from "./ecrans/Ticket.tsx";
 import { Vendre } from "./ecrans/Vendre.tsx";
 import { NouveauCode, Verrou } from "./ecrans/Verrou.tsx";
 import { noterOuverture } from "./habitudes.ts";
-import { DESSINS, Icone } from "./icones.tsx";
 import { actualiserCompte, continuerEntree, useVue, type Vue } from "./magasin.ts";
 import { useEnseigne } from "./marque.ts";
 import { BUREAU, GESTION, PATRON, TOUS, VENTE, type Ecrans } from "./metiers/ecran.ts";
@@ -210,7 +210,7 @@ export function App() {
         <>
           <h1>Ticket</h1>
           <BoutonsTicket id={ticket} entreprise={etat.entreprise} />
-          <a href="#">Retour à l’accueil</a>
+          <a className="retour" href="#">Retour à l’accueil</a>
         </>
       ) : (
         // La clé remet l'écran à zéro quand on change d'activité.
@@ -220,7 +220,7 @@ export function App() {
   );
 }
 
-/** En-tête, barre de connexion, et le menu : en tiroir sur téléphone, étroit sur tablette, complet sur ordinateur. */
+/** Le menu, l'en-tête et la page : en tiroir sur téléphone, étroit sur tablette, complet sur ordinateur. */
 function Cadre({
   vue,
   titre,
@@ -241,85 +241,43 @@ function Cadre({
   attente?: number;
   children: React.ReactNode;
 }) {
-  const barre = texteBarre(vue, attente);
   const appareil = useAppareil();
   const [tiroir, definirTiroir] = useState<{ ouverte?: Groupe } | null>(null);
-  const accueil = !!entreprise && actif === "";
-  const quai = accueil && appareil === "telephone";
+  const [reduit, definirReduit] = useState(lireReduit);
+  const telephone = appareil === "telephone";
+  // Ailleurs que sur téléphone, l'en-tête dit déjà si l'on est en ligne.
+  const barre = telephone || !entreprise ? texteBarre(vue, attente) : null;
+  const complet = appareil === "ordinateur" && !reduit;
+  const reduire = (r: boolean) => {
+    garderReduit(r);
+    definirReduit(r);
+  };
   return (
-    <div className={`${quai ? "avec-quai" : ""} ${barre ? "avec-barre" : ""} ${entreprise ? "avec-cote" : ""} ${accueil ? "accueil" : ""} ${large ? "large" : ""}`}>
-      <header className="entete">
-        <div>
-          {entreprise && appareil === "telephone" && (
-            <button className="ouvrir-menu" aria-label="Menu" aria-haspopup="dialog" onClick={() => definirTiroir({})}>
-              <Icone nom="menu" />
-            </button>
-          )}
-          <a className="logo" href="#" aria-label="Accueil">
-            <Embleme enseigne={enseigne} />
-          </a>
-          {entreprise ? (
-            <a className="titre" href="#activites" aria-label={`${titre}, changer d’activité`}>
-              <strong>{titre}</strong>
-            </a>
-          ) : (
-            <strong>{titre}</strong>
-          )}
-          {/* Hors ligne, l'étiquette du bas le dit déjà. */}
-          {attente > 0 && !barre && (
-            <a className="reglages" href="#synchro">
-              {attente} à envoyer
-            </a>
-          )}
-          {DEMO && <ChangerDePersonnage />}
-        </div>
-      </header>
-      {entreprise && appareil === "ordinateur" && <MenuComplet entreprise={entreprise} actif={actif} />}
-      {entreprise && appareil === "tablette" && (
-        <MenuEtroit entreprise={entreprise} actif={actif} ouvrir={(ouverte) => definirTiroir({ ouverte })} />
+    <div
+      className={`${entreprise && telephone ? "avec-quai" : ""} ${barre ? "avec-barre" : ""} ${entreprise ? "avec-cote" : ""} ${complet ? "deplie" : ""} ${large ? "large" : ""}`}
+    >
+      {entreprise && complet && <MenuComplet entreprise={entreprise} enseigne={enseigne} actif={actif} reduire={() => reduire(true)} />}
+      {entreprise && !telephone && !complet && (
+        <MenuEtroit
+          entreprise={entreprise}
+          enseigne={enseigne}
+          actif={actif}
+          ouvrir={(ouverte) => definirTiroir({ ouverte })}
+          agrandir={appareil === "ordinateur" ? () => reduire(false) : undefined}
+        />
       )}
+      <EnTete vue={vue} titre={titre} entreprise={entreprise} enseigne={enseigne} attente={attente} telephone={telephone} ouvrirMenu={() => definirTiroir({})} />
       <main className="pile">
         {children}
         {entreprise && <Definition module={modulesPour(entreprise).find((m) => m.cle === actif)} />}
       </main>
-      {quai && <Quai entreprise={entreprise} ouvrirMenu={() => definirTiroir({})} />}
+      {entreprise && !telephone && <footer className="signe">Propulsé par Fiessou</footer>}
+      {entreprise && telephone && <Quai entreprise={entreprise} actif={actif} ouvrirMenu={() => definirTiroir({})} />}
       {entreprise && tiroir && (
         <Tiroir entreprise={entreprise} enseigne={enseigne} actif={actif} ouverte={tiroir.ouverte} fermer={() => definirTiroir(null)} />
       )}
       <div role="status">{barre && <p className={vue.enLigne ? "barre verte" : "barre"}>{barre}</p>}</div>
     </div>
-  );
-}
-
-/** Le geste le plus fréquent de chacun, au milieu de la barre du bas. */
-function gestePrincipal(e: Entreprise) {
-  const modules = modulesPour(e);
-  if (accueilPour(e) === null) return { nom: modules[0]!.nom, adresse: modules[0]!.cle, dessin: DESSINS[modules[0]!.cle]! };
-  if (modules.some((m) => m.cle === "courses") && VENTE.includes(e.role)) return { nom: "Course", adresse: "courses-nouveau.courses", dessin: "plus" as const };
-  return modules.some((m) => m.cle === "demandes") ? { nom: "Bon de caisse", adresse: "demandes-nouvelle", dessin: "plus" as const } : null;
-}
-
-/** Sur l'accueil du téléphone, le geste principal et le menu restent sous le pouce. */
-function Quai({ entreprise, ouvrirMenu }: { entreprise: Entreprise; ouvrirMenu: () => void }) {
-  const geste = gestePrincipal(entreprise);
-  return (
-    <nav className="quai" aria-label="Navigation">
-      <a href="#" aria-current="page">
-        <Icone nom="maison" />
-        Accueil
-      </a>
-      {geste && (
-        <a className="geste" href={`#${geste.adresse}`}>
-          <Icone nom={geste.dessin} />
-          {geste.nom}
-        </a>
-      )}
-      <button aria-haspopup="dialog" onClick={ouvrirMenu}>
-        <Icone nom="menu" />
-        {/* Dans un restaurant, « Menu » est déjà la carte des plats. */}
-        {modulesPour(entreprise).some((m) => m.cle === "carte") ? "Modules" : "Menu"}
-      </button>
-    </nav>
   );
 }
 

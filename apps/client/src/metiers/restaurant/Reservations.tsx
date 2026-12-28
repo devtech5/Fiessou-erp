@@ -244,7 +244,7 @@ function Fiche({ reservation, etat, fermer }: { reservation: Reservation | null;
           </div>
         </>
       )}
-      <button type="button" className="lien" onClick={fermer}>
+      <button type="button" className="retour" onClick={fermer}>
         Retour
       </button>
     </form>

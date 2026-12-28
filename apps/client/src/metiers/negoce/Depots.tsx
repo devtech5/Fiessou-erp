@@ -152,7 +152,7 @@ function Transfert({ etat }: { etat: Etat }) {
       <button className="bouton large" disabled={enCours}>
         Transférer
       </button>
-      <a href="#depots">Annuler</a>
+      <a className="retour" href="#depots">Annuler</a>
     </form>
   );
 }

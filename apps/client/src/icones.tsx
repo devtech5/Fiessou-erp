@@ -46,10 +46,11 @@ const TRAITS = {
   croix: "M6 6l12 12M18 6L6 18",
   chevron: "M9 6l6 6-6 6",
   echange: "M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4",
+  cloche: "M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4",
   bouclier: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z",
   empreinte: "M5 13c-.5-6 3-9 7-9s7.5 3 7 9M8 19c.5-2 .5-4 .5-6 0-2.5 1.5-3.7 3.5-3.7s3.5 1.2 3.5 3.7c0 3-.3 5-1 7M12 13c0 3-.2 5.5-1 8",
 };
-type Trait = keyof typeof TRAITS;
+export type Trait = keyof typeof TRAITS;
 
 /** Le dessin de chaque module, par sa clé. */
 export const DESSINS: Record<string, Trait> = {
@@ -142,13 +143,22 @@ export const DESSINS_GROUPES: Record<Groupe, Trait> = {
   Administration: "reglages",
 };
 
+/** La teinte d'un module aide à le retrouver. Elle ne dit rien d'autre : son nom est toujours écrit. */
+const TONS: Partial<Record<Trait, string>> = {
+  table: "vert", marmite: "orange", calendrier: "bleu", couverts: "rouge", telephone: "violet", reseau: "sarcelle", courbe: "bleu",
+  voiture: "bleu", colis: "ambre", cle: "violet", volant: "sarcelle", etiquette: "rose", panier: "orange", facture: "bleu",
+  clients: "violet", depot: "ambre", camion: "ambre", calcul: "orange", cible: "rose", casque: "ciel", carte: "rose",
+  liste: "sarcelle", ecran: "violet", outil: "sarcelle", billet: "ciel", banque: "sarcelle", horloge: "vert", personnes: "rose",
+  gateau: "rose", lettre: "rouge", livre: "vert", bulle: "sarcelle", camera: "bleu", badge: "violet", depart: "rose", dossier: "ambre",
+};
+
 export const Icone = ({ nom }: { nom: Trait }) => (
   <svg className="icone" viewBox="0 0 24 24" aria-hidden="true">
     <path d={TRAITS[nom]} />
   </svg>
 );
 export const IconeModule = ({ cle }: { cle: string }) => (
-  <span className="pastille-icone">
+  <span className={`pastille-icone ton-${TONS[DESSINS[cle] ?? "dossier"] ?? "ardoise"}`}>
     <Icone nom={DESSINS[cle] ?? "dossier"} />
   </span>
 );

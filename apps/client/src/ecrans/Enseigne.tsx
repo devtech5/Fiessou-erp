@@ -38,27 +38,20 @@ export function Embleme({ enseigne }: { enseigne: Pick<Enseigne, "nom" | "logo" 
         {enseigne.nom.slice(0, 1).toUpperCase()}
       </span>
     );
-  return <Logo />;
+  return (
+    <span ref={ref} className="embleme fiessou" aria-hidden="true">
+      <Logo />
+    </span>
+  );
 }
 
 /** Le haut des écrans de connexion : le client est déjà chez lui. */
 export function Facade({ enseigne }: { enseigne: Enseigne | null }) {
-  if (!enseigne)
-    return (
-      <header className="entete">
-        <div>
-          <Logo />
-          <strong>Fiessou</strong>
-        </div>
-      </header>
-    );
   return (
-    <header className="entete facade">
-      <div>
-        <Embleme enseigne={enseigne} />
-        <strong>{enseigne.nom}</strong>
-        {enseigne.slogan && <p>{enseigne.slogan}</p>}
-      </div>
+    <header className="facade">
+      <Embleme enseigne={enseigne} />
+      <strong>{enseigne?.nom ?? "Fiessou"}</strong>
+      {enseigne ? enseigne.slogan && <p>{enseigne.slogan}</p> : <p>Votre commerce ou votre entreprise, même sans Internet</p>}
     </header>
   );
 }
@@ -178,7 +171,7 @@ export function MaMarque({ etat, enseigne }: PropsEcran) {
         )}
       </form>
       <Invitation id={e.id} nom={e.nom} />
-      <a href="#parametres">Retour aux paramètres</a>
+      <a className="retour" href="#parametres">Retour aux paramètres</a>
     </>
   );
 }

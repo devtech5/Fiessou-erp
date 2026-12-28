@@ -73,7 +73,7 @@ export function Feuille({
   children,
 }: {
   titre: string;
-  forme?: "feuille" | "tiroir";
+  forme?: "feuille" | "feuille panneau" | "tiroir";
   fermer: () => void;
   children: ReactNode;
 }) {

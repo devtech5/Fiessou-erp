@@ -2,10 +2,13 @@ import { useState } from "react";
 
 import { formaterF, nomComplet, totalLignes, trouverCode, type Ligne } from "@fiessou/noyau";
 
+import { Icone } from "../icones.tsx";
 import { chercherArticles, enRayons } from "../rayon.ts";
 import { Montant } from "../mouvement.tsx";
 import { Erreur, type PropsEcran } from "../outils.tsx";
 import { Encaisser } from "./Encaisser.tsx";
+import { useAppareil } from "./Menu.tsx";
+import { TitreCarte } from "./Page.tsx";
 
 export function Vendre({ etat }: PropsEcran) {
   const [lignes, definirLignes] = useState<Ligne[]>([]);
@@ -15,6 +18,7 @@ export function Vendre({ etat }: PropsEcran) {
   const [payee, definirPayee] = useState(false);
   const [modele, definirModele] = useState<string | null>(null);
   const [recherche, definirRecherche] = useState("");
+  const large = useAppareil() === "ordinateur";
   const [inconnu, definirInconnu] = useState<string | null>(null);
 
   const panier: Ligne[] = saisie > 0 ? [...lignes, { articleId: null, nom: "Vente", prix: saisie, quantite: 1 }] : lignes;
@@ -66,7 +70,8 @@ export function Vendre({ etat }: PropsEcran) {
     <>
       {paiement}
       {!payee && (
-        <>
+        <div className="vente">
+        <div className="pile">
           <h1>{clavier ? "Montant de la vente" : ouvert ? ouvert.nom : "Nouvelle vente"}</h1>
           {!clavier && ouvert && (
             <>
@@ -82,7 +87,7 @@ export function Vendre({ etat }: PropsEcran) {
                   />
                 ))}
               </ul>
-              <button className="lien" onClick={() => definirModele(null)}>
+              <button className="retour" onClick={() => definirModele(null)}>
                 Autres articles
               </button>
             </>
@@ -95,10 +100,12 @@ export function Vendre({ etat }: PropsEcran) {
                 valider();
               }}
             >
-              <label className="champ">
-                Nom, référence ou code-barres
+              <label className="recherche-liste">
+                <span className="muet">Nom, référence ou code-barres</span>
+                <Icone nom="loupe" />
                 <input
                   type="search"
+                  placeholder="Nom, référence ou code-barres"
                   value={recherche}
                   autoComplete="off"
                   autoFocus={matchMedia("(pointer: fine)").matches}
@@ -162,18 +169,59 @@ export function Vendre({ etat }: PropsEcran) {
               {clavier ? "Choisir un article" : "Montant libre"}
             </button>
           )}
-          <div className="colle">
-            <button className="bouton large encaisser" disabled={total === 0} onClick={() => definirPaie(true)}>
-              {nombre > 0 && (
-                <span key={nombre} className="nombre" aria-hidden="true">
-                  {nombre}
-                </span>
+          {!large && (
+            <div className="colle">
+              <button className="bouton large encaisser" disabled={total === 0} onClick={() => definirPaie(true)}>
+                {nombre > 0 && (
+                  <span key={nombre} className="nombre" aria-hidden="true">
+                    {nombre}
+                  </span>
+                )}
+                Encaisser
+                {total > 0 && <Montant valeur={total} />}
+              </button>
+            </div>
+          )}
+        </div>
+        {large && (
+          <section className="carte ticket">
+            <TitreCarte dessin="facture" titre="Ticket en cours">
+              {total > 0 && (
+                <button className="lien" onClick={recommencer}>
+                  Vider
+                </button>
               )}
+            </TitreCarte>
+            {panier.length === 0 ? (
+              <p className="doux">{clavier ? "Saisissez le montant de la vente." : "Touchez un article pour l’ajouter."}</p>
+            ) : (
+              <ul>
+                {panier.map((l) => (
+                  <li key={l.articleId ?? "libre"}>
+                    <div>
+                      <strong>{l.nom}</strong>
+                      <p className="doux">
+                        {l.quantite} × {formaterF(l.prix)}
+                      </p>
+                    </div>
+                    <b>{formaterF(l.prix * l.quantite)}</b>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="entre">
+              Total
+              <b className="total petit">
+                <Montant valeur={total} />
+              </b>
+            </p>
+            <button className="bouton large encaisser" disabled={total === 0} onClick={() => definirPaie(true)}>
               Encaisser
-              {total > 0 && <Montant valeur={total} />}
+              {total > 0 && <span>{formaterF(total)}</span>}
             </button>
-          </div>
-        </>
+          </section>
+        )}
+        </div>
       )}
     </>
   );

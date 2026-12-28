@@ -105,7 +105,7 @@ export function Installer({ etat }: PropsEcran) {
           )}
         </>
       )}
-      <a href="#parametres">Retour aux paramètres</a>
+      <a className="retour" href="#parametres">Retour aux paramètres</a>
     </>
   );
 }

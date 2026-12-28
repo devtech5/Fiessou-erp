@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, SessionFinie, type MessageEssai, type Personnage } from "../api.ts";
 import { fermerEssai, ouvrirEssai } from "../demo.ts";
 import { actualiserCompte, quitterPersonnage, useVue } from "../magasin.ts";
+import { Icone } from "../icones.tsx";
 import { Erreur, grouper, useAction } from "../outils.tsx";
 import { Formulaire } from "./Acces.tsx";
 import { Facade } from "./Enseigne.tsx";
@@ -23,7 +24,7 @@ export function Demo() {
   };
   useEffect(() => void lancer(lire), []);
   return (
-    <>
+    <div className={personnages ? "connexion vaste" : "connexion"}>
       <Facade enseigne={null} />
       <main className="pile">
         {personnages === null && (
@@ -123,12 +124,12 @@ export function Demo() {
           </>
         )}
       </main>
-    </>
+    </div>
   );
 }
 
 /** Dans l'en-tête : changer de personne sans chercher la déconnexion. */
-export function ChangerDePersonnage() {
+export function ChangerDePersonnage({ classe = "personnage" }: { classe?: string }) {
   const { sessionFinie } = useVue();
   const { enCours, lancer } = useAction();
   // Après une remise à zéro, cette session n'existe plus : on revient au choix.
@@ -136,7 +137,8 @@ export function ChangerDePersonnage() {
     if (sessionFinie) void quitterPersonnage();
   }, [sessionFinie]);
   return (
-    <button className="personnage" disabled={enCours} onClick={() => void lancer(quitterPersonnage)}>
+    <button className={classe} disabled={enCours} onClick={() => void lancer(quitterPersonnage)}>
+      {classe === "entree" && <Icone nom="echange" />}
       Changer de rôle
     </button>
   );

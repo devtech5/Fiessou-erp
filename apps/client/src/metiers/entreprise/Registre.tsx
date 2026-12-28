@@ -41,6 +41,7 @@ import {
 } from "@fiessou/noyau";
 
 import { Moyens } from "../../ecrans/Clients.tsx";
+import { ChercherDans, Tableau, Tete, type Colonne } from "../../ecrans/Page.tsx";
 import { lirePhotoFiche, noter, noterTout } from "../../magasin.ts";
 import { date, entier, Erreur, heure, useAction, type PropsEcran, sansAccent } from "../../outils.tsx";
 import { preparerPhoto } from "../restaurant/Photo.tsx";
@@ -78,7 +79,7 @@ export function ecranRegistre(module: string, propres: EcransPropres = {}) {
       ) : (
         <>
           <p>Cette fiche est introuvable sur cet appareil.</p>
-          <a href={`#${module}`}>Retour à la liste</a>
+          <a className="retour" href={`#${module}`}>Retour à la liste</a>
         </>
       );
     const Lister = propre.liste ?? Liste;
@@ -166,7 +167,13 @@ export function Liste({ etat, module, choisi }: { etat: Etat; module: string; ch
   const groupes = Object.entries(r.statuts ?? {}).filter(([, s]) => !s.clos);
   return (
     <>
-      <h1>{nomModule}</h1>
+      <Tete titre={nomModule}>
+        {peutCreer(r, e.role) && (
+          <a className="bouton" href={`#${module}-nouveau.${cle}`}>
+            {r.nouveau}
+          </a>
+        )}
+      </Tete>
       <Exige entreprise={e} module={module} />
       {onglets.length > 1 && (
         <nav className="pastilles" aria-label={nomModule}>
@@ -177,12 +184,7 @@ export function Liste({ etat, module, choisi }: { etat: Etat; module: string; ch
           ))}
         </nav>
       )}
-      {peutCreer(r, e.role) && (
-        <a className="bouton large" href={`#${module}-nouveau.${cle}`}>
-          {r.nouveau}
-        </a>
-      )}
-      {toutes.length > 8 && <Champ titre="Rechercher" type="search" value={recherche} onChange={(x) => definirRecherche(x.target.value)} />}
+      {toutes.length > 8 && <ChercherDans titre="Rechercher" valeur={recherche} changer={definirRecherche} />}
       {trouvees.length === 0 && <p className="doux">{cherche ? "Aucune fiche ne correspond." : `« ${r.nom} » est vide pour le moment.`}</p>}
       {groupes.length > 1 ? (
         groupes.map(([statut, s]) => {
@@ -214,13 +216,55 @@ export function Liste({ etat, module, choisi }: { etat: Etat; module: string; ch
 export function ListeFiches({ fiches, etat, avecRegistre }: { fiches: Fiche[]; etat: Etat; avecRegistre?: boolean }) {
   const [combien, definirCombien] = useState(50);
   if (fiches.length === 0) return null;
+  const montrees = fiches.slice(0, combien);
+  const r = registreDe(fiches[0]!.registre)!;
+  const seul = !avecRegistre && fiches.every((f) => f.registre === fiches[0]!.registre);
+  const jour = aujourdhui();
+  // Une colonne qui serait vide partout ne s'affiche pas.
+  const si = (montrer: boolean, c: Colonne<Fiche>) => (montrer ? [c] : []);
   return (
     <>
-      <ul className="liste">
-        {fiches.slice(0, combien).map((f) => (
-          <LigneFiche key={f.id} f={f} etat={etat} avecRegistre={avecRegistre} />
-        ))}
-      </ul>
+      {seul ? (
+        <Tableau
+          lignes={montrees}
+          cle={(f) => f.id}
+          aller={adresseDe}
+          colonnes={[
+            { titre: "Nom", rendu: nomDeFiche },
+            ...(r.sous ?? [])
+              .map((cle) => r.champs.find((c) => c.cle === cle)!)
+              .flatMap((c) => si(montrees.some((f) => affiche(c, f.valeurs)), { titre: c.nom, rendu: (f) => affiche(c, f.valeurs) })),
+            ...si(!!r.montant, {
+              titre: "Montant",
+              rendu: (f) => typeof f.valeurs[r.montant!] === "number" && formaterF(f.valeurs[r.montant!] as number),
+              genre: "montant",
+            }),
+            ...si(!!r.solde, {
+              titre: "Stock",
+              rendu: (f) => {
+                const solde = soldeDe(f, etat.fiches);
+                return solde !== null && <span className={`etat ${solde <= Number(f.valeurs[r.solde!.seuil] ?? 0) ? "attente" : ""}`}>Reste {solde}</span>;
+              },
+              genre: "etat",
+            }),
+            ...si(montrees.some((f) => alerteDe(f, jour) !== null), {
+              titre: "Échéance",
+              rendu: (f) => {
+                const alerte = alerteDe(f, jour);
+                return alerte !== null && <span className={`etat ${alerte < 0 ? "retard" : "attente"}`}>{texteAlerte(alerte)}</span>;
+              },
+              genre: "etat",
+            }),
+            ...si(!!r.statuts, { titre: "État", rendu: (f) => <EtatFiche f={f} />, genre: "etat" }),
+          ]}
+        />
+      ) : (
+        <ul className="liste">
+          {montrees.map((f) => (
+            <LigneFiche key={f.id} f={f} etat={etat} avecRegistre={avecRegistre} />
+          ))}
+        </ul>
+      )}
       {fiches.length > combien && (
         <button className="lien" onClick={() => definirCombien(combien + 100)}>
           Afficher la suite
@@ -330,7 +374,7 @@ function Formulaire({ etat, cle, connues = {}, fiche }: PropsFormulaire) {
       <button className="bouton large" disabled={enCours}>
         Enregistrer
       </button>
-      <a href={retour}>Annuler</a>
+      <a className="retour" href={retour}>Annuler</a>
     </form>
   );
 }
@@ -486,7 +530,7 @@ export function UneFiche({
             Supprimer la fiche
           </button>
         ))}
-      <a href={`#${r.module}-liste.${f.registre}`}>Retour à la liste</a>
+      <a className="retour" href={`#${r.module}-liste.${f.registre}`}>Retour à la liste</a>
       {papier ?? <Imprime etat={etat} f={f} r={r} />}
     </>
   );

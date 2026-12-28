@@ -53,7 +53,7 @@ function CalculDuMois({ etat }: { etat: Etat }) {
       <p className="doux">
         Le calcul porte sur les factures où ce commercial est indiqué, hors TVA. Une facture annulée par un avoir n’est pas comptée.
       </p>
-      <a href="#commercial">Retour aux commerciaux</a>
+      <a className="retour" href="#commercial">Retour aux commerciaux</a>
     </>
   );
 }

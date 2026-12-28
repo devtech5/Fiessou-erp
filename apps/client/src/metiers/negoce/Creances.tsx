@@ -169,7 +169,7 @@ function Releve({
       <p className="doux">
         Un règlement s’enregistre sur la facture, ou sur la fiche du client dans <a href="#clients">Clients</a>.
       </p>
-      <a href="#creances">Retour aux créances</a>
+      <a className="retour" href="#creances">Retour aux créances</a>
       <Feuille entreprise={etat.entreprise!} titre="Relevé de compte client">
         <p>
           <strong>{client.nom}</strong>, au {jourLong(aujourdhui())}

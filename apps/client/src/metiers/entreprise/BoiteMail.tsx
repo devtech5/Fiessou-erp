@@ -48,7 +48,7 @@ export function BoiteMail({ etat }: PropsEcran) {
             </p>
           </div>
           <p className="texte-long">{mail.texte}</p>
-          <button className="lien" onClick={() => ouvrir(null)}>
+          <button className="retour" onClick={() => ouvrir(null)}>
             Retour aux messages
           </button>
         </article>

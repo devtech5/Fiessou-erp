@@ -257,7 +257,7 @@ function Registre({ rh, entreprise: e, paie }: { rh: Rh; entreprise: Entreprise;
       <Feuille entreprise={e} titre={`Registre des présences, ${libelleMois(mois)}`}>
         {tableau}
       </Feuille>
-      <a href="#presences">Retour aux présences</a>
+      <a className="retour" href="#presences">Retour aux présences</a>
     </>
   );
 }
@@ -349,7 +349,7 @@ function Horaires({ reglages: r }: { reglages: ReglagesPresences }) {
       <button className="bouton large" disabled={enCours}>
         Enregistrer
       </button>
-      <a href="#presences">Retour aux présences</a>
+      <a className="retour" href="#presences">Retour aux présences</a>
     </form>
   );
 }

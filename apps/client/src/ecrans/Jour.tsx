@@ -2,78 +2,100 @@ import { useEffect, useState } from "react";
 
 import { bilan, formaterF, modulesPour, type Ecriture, type Moyen } from "@fiessou/noyau";
 
+import { DESSINS, Icone } from "../icones.tsx";
 import { lireJournal, noter } from "../magasin.ts";
 import { Montant } from "../mouvement.tsx";
 import { entier, Erreur, heure, useAction, type PropsEcran } from "../outils.tsx";
-import { resumesEntreprise } from "../metiers/entreprise/Accueil.tsx";
+import { Bonjour, resumesEntreprise } from "../metiers/entreprise/Accueil.tsx";
 import { resumesMobile } from "../metiers/mobile/resumes.ts";
 import { resumesRestaurant } from "../metiers/restaurant/resumes.ts";
 import { Moyens } from "./Clients.tsx";
-import { nombreux, Recherche } from "./Essentiel.tsx";
-import { ListeModules } from "./Modules.tsx";
+import { ASuivre, Habitudes, nombreux, Raccourcis } from "./Essentiel.tsx";
+import { EnCeMoment } from "./Modules.tsx";
+import { TitreCarte } from "./Page.tsx";
 
-/** L'accueil : la caisse du jour, puis les modules de base, chacun avec son chiffre utile. */
+/** L'accueil : la caisse du jour, la semaine, puis les modules, chacun avec son chiffre utile. */
 export function Jour({ etat, vue }: PropsEcran) {
   const { ecritures } = etat.jour;
-  const { encaisse, depense } = bilan(ecritures);
-  const role = etat.entreprise!.role;
+  const { encaisse, depense, aCredit, parMoyen } = bilan(ecritures);
+  const e = etat.entreprise!;
+  const { role } = e;
   const vendeur = role === "vendeur";
   const resume = resumes({ etat, vue });
-  const [premier, ...modules] = modulesPour(etat.entreprise!);
+  const siens = modulesPour(e);
+  const [premier, ...modules] = siens;
+  const grand = nombreux(e);
+  const raccourcis = [
+    { nom: premier!.cle === "vendre" ? "Vente" : premier!.nom, adresse: premier!.cle, dessin: DESSINS[premier!.cle] ?? ("panier" as const) },
+    ...(vendeur ? [] : [{ nom: "Dépense", adresse: "depense", dessin: "billet" as const }]),
+    ...["vendre", "salle", "factures", "clients", "articles"].flatMap((cle) => {
+      const m = siens.find((x) => x.cle === cle && x !== premier);
+      return m ? [{ nom: cle === "factures" ? "Factures" : cle === "vendre" ? "Vente" : m.nom, adresse: cle, dessin: DESSINS[cle]! }] : [];
+    }),
+  ].slice(0, 4);
   return (
     <>
-      <section className="caisse">
-        <span>{vendeur ? "Recette de ma caisse" : "Recette du jour"}</span>
-        <b>
-          <Montant valeur={encaisse} cle={`recette ${etat.entreprise!.id} ${role}`} />
-        </b>
-        {depense > 0 && <span>Dépenses : {formaterF(depense)}</span>}
-      </section>
-      {!vendeur && <Semaine etat={etat} />}
-      {nombreux(etat.entreprise!) && <Recherche etat={etat} />}
-      <nav className="gros" aria-label="Accès rapide">
-        {/* Sur téléphone, ce bouton est dans la barre du bas. */}
-        <a className={etat.mobile ? "premier" : "premier grand-ecran"} href={`#${premier!.cle}`}>
-          {premier!.nom}
-          {etat.mobile && <span className="doux">{resume.mobile}</span>}
-        </a>
-        {!vendeur && (
-          <a className="large" href="#depense">
-            Nouvelle dépense
-          </a>
-        )}
-      </nav>
-      <ListeModules etat={etat} compteId={vue.compte!.id} modules={modules} resume={resume} />
-      <section className="pile">
-        <h2>Aujourd’hui</h2>
-        {ecritures.length === 0 ? (
-          <p className="doux">{etat.mobile ? "Vos ventes, dépenses et commissions s’afficheront ici." : "Votre première vente s’affichera ici."}</p>
-        ) : (
-          <ul className="liste">
-            {ecritures.map((e) => (
-              <li key={e.id}>
-                <div className="pousse">
-                  {e.libelle}
-                  <p className="doux">
-                    {heure(e.le)}, {e.moyen}
-                    {e.auteur && e.auteur !== vue.compte!.nom && `, ${e.auteur}`}
-                    {e.attente && ", gardé ici"}
-                  </p>
-                </div>
-                <b>
-                  {e.genre === "depense" && "− "}
-                  {formaterF(e.montant)}
-                </b>
-                {(e.genre === "vente" || e.genre === "credit") && (
-                  <a className="lien" href={`#ticket-${e.id}`} aria-label={`Ticket de ${e.libelle}`}>
-                    Ticket
-                  </a>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <Bonjour etat={etat} vue={vue} />
+      <div className="colonnes">
+        <div className="colonne">
+          <section className="caisse">
+            <span>
+              <Icone nom="banque" />
+              {vendeur ? "Recette de ma caisse" : "Recette du jour"}
+            </span>
+            <b>
+              <Montant valeur={encaisse} cle={`recette ${e.id} ${role}`} />
+            </b>
+            <p className="doux">
+              {[...parMoyen.map((m) => [m.nom, m.montant] as const), ...(aCredit > 0 ? [["À crédit", aCredit] as const] : [])].map(([nom, montant], i) => (
+                <span key={nom}>
+                  {i > 0 && " · "}
+                  {nom} <strong>{formaterF(montant)}</strong>
+                </span>
+              ))}
+            </p>
+            {depense > 0 && <p className="doux">Dépenses : {formaterF(depense)}</p>}
+            <Raccourcis nom="Accès rapide" liste={raccourcis} />
+          </section>
+          {!vendeur && <Semaine etat={etat} />}
+          {grand && <Habitudes etat={etat} compteId={vue.compte!.id} />}
+        </div>
+        {grand ? <ASuivre etat={etat} /> : <EnCeMoment modules={modules} resume={etat.mobile ? { ...resume, [premier!.cle]: resume.mobile! } : resume} />}
+        <section className="colonne">
+          <h2>Aujourd’hui</h2>
+          {ecritures.length === 0 ? (
+            <p className="doux">{etat.mobile ? "Vos ventes, dépenses et commissions s’afficheront ici." : "Votre première vente s’affichera ici."}</p>
+          ) : (
+            <ul className="liste">
+              {ecritures.map((x) => {
+                const ticket = x.genre === "vente" || x.genre === "credit";
+                return (
+                  <li key={x.id}>
+                    <div className="pousse">
+                      {ticket ? (
+                        <a className="aller" href={`#ticket-${x.id}`} aria-label={`Ticket de ${x.libelle}`}>
+                          {x.libelle}
+                        </a>
+                      ) : (
+                        x.libelle
+                      )}
+                      <p className="doux">
+                        {heure(x.le)}, {x.moyen}
+                        {x.auteur && x.auteur !== vue.compte!.nom && `, ${x.auteur}`}
+                        {x.attente && ", gardé ici"}
+                      </p>
+                    </div>
+                    <b>
+                      {x.genre === "depense" && "− "}
+                      {formaterF(x.montant)}
+                    </b>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </div>
     </>
   );
 }
@@ -98,11 +120,10 @@ function Semaine({ etat }: Pick<PropsEcran, "etat">) {
   // Un seul jour ne se compare à rien.
   if (montants.filter((m) => m > 0).length < 2) return null;
   return (
-    <section className="carte moitie">
-      <div className="entre">
-        <h2>Cette semaine</h2>
+    <section className="carte">
+      <TitreCarte dessin="courbe" titre="Cette semaine">
         <span className="doux">{formaterF(montants.reduce((s, m) => s + m, 0))}</span>
-      </div>
+      </TitreCarte>
       <ul className="jours">
         {JOURS.map((jour, i) => (
           <li key={jour} className={i === rang ? "ce-jour" : ""}>
@@ -158,6 +179,9 @@ export function Depense() {
         });
       }}
     >
+      <a className="retour" href="#">
+        Retour
+      </a>
       <h1>Nouvelle dépense</h1>
       <label className="champ">
         Montant en F

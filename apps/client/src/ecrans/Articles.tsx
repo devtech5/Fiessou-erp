@@ -4,6 +4,7 @@ import { avecNegoce, comparerVariantes, formaterF, nouvelId, POINTURES, TAILLES_
 
 import { noterTout } from "../magasin.ts";
 import { entier, Erreur, useAction, type PropsEcran } from "../outils.tsx";
+import { ChercherDans, Tableau, Tete } from "./Page.tsx";
 import { Bareme, FicheDetaillee } from "../metiers/negoce/FicheDetaillee.tsx";
 import { chercherArticles, enRayons, sousSeuil, type Rayon } from "../rayon.ts";
 
@@ -20,16 +21,12 @@ export function Articles({ etat }: PropsEcran) {
   if (rayon) return <Fiche key={rayon.cle} rayon={rayon} fermer={fermer} />;
   return (
     <>
-      <h1>Stock</h1>
-      <button className="bouton large" onClick={() => definirChoix("nouveau")}>
-        Nouvel article
-      </button>
-      {etat.articles.length > 8 && (
-        <label className="champ">
-          Nom, référence ou code-barres
-          <input type="search" value={recherche} onChange={(e) => definirRecherche(e.target.value)} autoComplete="off" />
-        </label>
-      )}
+      <Tete titre="Stock" sous="Articles, prix et quantités">
+        <button className="bouton" onClick={() => definirChoix("nouveau")}>
+          Nouvel article
+        </button>
+      </Tete>
+      {etat.articles.length > 8 && <ChercherDans titre="Nom, référence ou code-barres" valeur={recherche} changer={definirRecherche} />}
       {bas.length > 0 && (
         <button className="lien" aria-pressed={aRacheter} onClick={() => definirARacheter(!aRacheter)}>
           {aRacheter ? "Voir tous les articles" : `Voir les articles à racheter (${bas.length})`}
@@ -39,23 +36,30 @@ export function Articles({ etat }: PropsEcran) {
       {rayons.length === 0 ? (
         <p className="doux">Vous pouvez aussi vendre sans article, en tapant juste le montant.</p>
       ) : (
-        <ul className="liste">
-          {montres.map((r) => (
-            <li key={r.cle}>
-              <div className="pousse">
-                {r.nom}
-                <p className="doux">
-                  {[r.articles[0]!.detail?.reference, r.articles[0]!.detail?.marque, formaterF(r.prix), resumeStock(r)].filter(Boolean).join(", ")}
-                </p>
-                {r.articles.some((a) => a.perime > 0) && <span className="etat attente">Périmé en stock</span>}
-                {r.articles.some(sousSeuil) && <span className="etat attente">À racheter</span>}
-              </div>
-              <button className="bouton creux" aria-label={`Ouvrir ${r.nom}`} onClick={() => definirChoix(r.cle)}>
-                Ouvrir
-              </button>
-            </li>
-          ))}
-        </ul>
+        <Tableau
+          lignes={montres}
+          cle={(r) => r.cle}
+          aller={(r) => () => definirChoix(r.cle)}
+          colonnes={[
+            { titre: "Article", rendu: (r) => r.nom },
+            {
+              titre: "Référence",
+              rendu: (r) => [r.articles[0]!.detail?.reference, r.articles[0]!.detail?.marque].filter(Boolean).join(", "),
+            },
+            { titre: "Stock", rendu: resumeStock },
+            { titre: "Prix", rendu: (r) => formaterF(r.prix), genre: "montant" },
+            {
+              titre: "État",
+              rendu: (r) =>
+                r.articles.some((a) => a.perime > 0) ? (
+                  <span className="etat retard">Périmé en stock</span>
+                ) : (
+                  r.articles.some(sousSeuil) && <span className="etat attente">À racheter</span>
+                ),
+              genre: "etat",
+            },
+          ]}
+        />
       )}
       {rayons.length > 0 && avecNegoce(etat.entreprise!) && <Bareme etat={etat} />}
     </>
@@ -160,7 +164,7 @@ function Nouveau({ fermer }: { fermer: () => void }) {
       <button className="bouton large" disabled={enCours}>
         Enregistrer
       </button>
-      <button type="button" className="lien" onClick={fermer}>
+      <button type="button" className="retour" onClick={fermer}>
         Retour
       </button>
     </form>
@@ -318,7 +322,7 @@ function Fiche({ rayon, fermer }: { rayon: Rayon; fermer: () => void }) {
       </form>
       <FicheDetaillee rayon={rayon} />
       <div className="rang">
-        <button className="lien" onClick={fermer}>
+        <button className="retour" onClick={fermer}>
           Retour
         </button>
         <button className="lien" disabled={enCours} onClick={() => void enregistrer(rayon.nom, rayon.prix, true)}>

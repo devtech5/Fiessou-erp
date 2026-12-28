@@ -195,7 +195,7 @@ function Nouveau({ etat }: { etat: Etat }) {
       <button className="bouton large" disabled={enCours}>
         Enregistrer le calcul
       </button>
-      <a href="#revient">Annuler</a>
+      <a className="retour" href="#revient">Annuler</a>
     </form>
   );
 }
@@ -327,7 +327,7 @@ function UnCalcul({ etat, r }: { etat: Etat; r: Calcul }) {
       <button className="bouton creux large" onClick={() => print()}>
         Imprimer le calcul
       </button>
-      <a href="#revient">Retour aux calculs</a>
+      <a className="retour" href="#revient">Retour aux calculs</a>
       <Feuille entreprise={etat.entreprise!} titre={`Prix de revient ${r.numero ?? ""}`}>
         <Lignes
           lignes={[

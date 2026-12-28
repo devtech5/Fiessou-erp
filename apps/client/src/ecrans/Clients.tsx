@@ -3,7 +3,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { formaterF, MOYENS, MOYENS_COMPTOIR, normaliserTelephone, nouvelId, type Client, type Ecriture, type Moyen } from "@fiessou/noyau";
 
 import { lireJournal, noter } from "../magasin.ts";
-import { date, entier, Erreur, sansAccent, useAction, type PropsEcran } from "../outils.tsx";
+import { date, entier, Erreur, initiales, sansAccent, telephoneLisible, useAction, type PropsEcran } from "../outils.tsx";
+import { ChercherDans, Indicateurs, Tableau, Tete } from "./Page.tsx";
 
 const chercher = (clients: Client[], texte: string) => {
   const mots = sansAccent(texte.trim());
@@ -28,42 +29,46 @@ export function Clients({ etat, argument }: PropsEcran) {
   if (client) return <Fiche key={client.id} client={client} entreprise={etat.entreprise!.nom} fermer={fermer} />;
 
   const du = etat.clients.reduce((s, c) => s + c.du, 0);
+  const doivent = etat.clients.filter((c) => c.du > 0).length;
   // Ceux qui doivent de l'argent d'abord, depuis le plus longtemps.
   const ranges = chercher(etat.clients, recherche).sort((a, b) => (a.depuis ?? Infinity) - (b.depuis ?? Infinity) || 0);
   return (
     <>
-      <div className="serre">
-        <h1>Clients</h1>
-        {du > 0 && <p>Créances en cours : {formaterF(du)}</p>}
-      </div>
-      <button className="bouton large" onClick={() => definirChoix("nouveau")}>
-        Ajouter un client
-      </button>
-      {etat.clients.length > 6 && (
-        <label className="champ">
-          Chercher
-          <input type="search" value={recherche} onChange={(e) => definirRecherche(e.target.value)} autoComplete="off" />
-        </label>
+      <Tete titre="Clients" sous="Fiches, achats et créances">
+        <button className="bouton" onClick={() => definirChoix("nouveau")}>
+          Ajouter un client
+        </button>
+      </Tete>
+      {etat.clients.length > 0 && (
+        <Indicateurs
+          liste={[
+            { nom: "Clients", valeur: etat.clients.length },
+            {
+              nom: "Créances en cours",
+              valeur: formaterF(du),
+              detail: doivent > 0 ? `${doivent} ${doivent > 1 ? "clients doivent" : "client doit"}` : "Rien à recouvrer",
+              ton: du > 0 ? "alerte" : "bien",
+            },
+          ]}
+        />
       )}
+      {etat.clients.length > 6 && <ChercherDans titre="Nom ou téléphone" valeur={recherche} changer={definirRecherche} />}
       {etat.clients.length === 0 ? (
         <p className="doux">Ajoutez ici les clients qui achètent souvent, ou à crédit.</p>
       ) : ranges.length === 0 ? (
         <p className="doux">Aucun client ne porte ce nom.</p>
       ) : (
-        <ul className="liste">
-          {ranges.map((c) => (
-            <li key={c.id}>
-              <div className="pousse">
-                {c.nom}
-                <p className="doux">{c.depuis ? `Créance depuis le ${date(c.depuis)}` : (c.telephone ?? "Aucune créance")}</p>
-              </div>
-              {c.du > 0 && <b>{formaterF(c.du)}</b>}
-              <button className="bouton creux" aria-label={`Ouvrir ${c.nom}`} onClick={() => definirChoix(c.id)}>
-                Ouvrir
-              </button>
-            </li>
-          ))}
-        </ul>
+        <Tableau
+          lignes={ranges}
+          cle={(c) => c.id}
+          aller={(c) => () => definirChoix(c.id)}
+          colonnes={[
+            { titre: "Client", rendu: (c) => c.nom },
+            { titre: "Téléphone", rendu: (c) => c.telephone && telephoneLisible(c.telephone), genre: "court" },
+            { titre: "Créance", rendu: (c) => c.depuis && `Depuis le ${date(c.depuis)}` },
+            { titre: "Doit", rendu: (c) => c.du > 0 && formaterF(c.du), genre: "montant" },
+          ]}
+        />
       )}
     </>
   );
@@ -80,54 +85,72 @@ function Fiche({ client, entreprise, fermer }: { client: Client; entreprise: str
   if (modifie) return <Formulaire client={client} fermer={() => definirModifie(false)} />;
 
   const rappel = `Bonjour ${client.nom}, petit rappel de ${entreprise} : il reste ${formaterF(client.du)} à payer. Merci.`;
+  const achats = historique.filter((e) => e.genre === "vente" || e.genre === "credit");
   return (
     <>
-      <div className="serre">
-        <h1>{client.nom}</h1>
-        {client.telephone && <a href={`tel:${client.telephone}`}>{client.telephone}</a>}
-      </div>
-      {client.du > 0 && (
-        <>
-          <Paiement key={client.du} client={client} />
+      <button className="retour" onClick={fermer}>
+        Retour
+      </button>
+      <div className="tete-page">
+        <div className="rang">
+          <span className="rond carre" aria-hidden="true">
+            {initiales(client.nom)}
+          </span>
+          <div>
+            <h1>{client.nom}</h1>
+            <p className="doux">{client.telephone ? telephoneLisible(client.telephone) : "Sans numéro"}</p>
+          </div>
+        </div>
+        <div className="gestes-page">
+          <button className="bouton creux" onClick={() => definirModifie(true)}>
+            Modifier
+          </button>
           {client.telephone && (
-            <a
-              className="bouton creux"
-              href={`https://wa.me/${client.telephone.slice(1)}?text=${encodeURIComponent(rappel)}`}
-              target="_blank"
-              rel="noreferrer"
-            >
+            <a className="bouton creux" href={`tel:${client.telephone}`}>
+              Appeler
+            </a>
+          )}
+          {client.telephone && client.du > 0 && (
+            <a className="bouton creux" href={`https://wa.me/${client.telephone.slice(1)}?text=${encodeURIComponent(rappel)}`} target="_blank" rel="noreferrer">
               Relancer sur WhatsApp
             </a>
           )}
-        </>
-      )}
-      <section className="pile">
-        <h2>Historique des achats</h2>
-        {historique.length === 0 ? (
-          <p className="doux">Aucun achat à son nom.</p>
-        ) : (
-          <ul className="liste">
-            {historique.slice(0, 50).map((e) => (
-              <li key={e.id}>
-                <div className="pousse">
-                  {e.libelle}
-                  <p className="doux">
-                    {date(e.le)}, {e.genre === "credit" ? "à crédit" : e.moyen}
-                  </p>
-                </div>
-                <b>{formaterF(e.montant)}</b>
-              </li>
-            ))}
-          </ul>
+        </div>
+      </div>
+      <Indicateurs
+        liste={[
+          {
+            nom: "Doit",
+            valeur: formaterF(client.du),
+            detail: client.depuis ? `Depuis le ${date(client.depuis)}` : "À jour",
+            ton: client.du > 0 ? "danger" : "bien",
+          },
+          { nom: "Achats", valeur: formaterF(achats.reduce((s, e) => s + e.montant, 0)), detail: `${achats.length} au total` },
+        ]}
+      />
+      <div className="cote-a-cote">
+        <section className="pile">
+          <h2>Historique des achats</h2>
+          {historique.length === 0 ? (
+            <p className="doux">Aucun achat à son nom.</p>
+          ) : (
+            <Tableau
+              lignes={historique.slice(0, 50)}
+              cle={(e) => e.id}
+              colonnes={[
+                { titre: "Opération", rendu: (e) => e.libelle },
+                { titre: "Date", rendu: (e) => date(e.le), genre: "court" },
+                { titre: "Règlement", rendu: (e) => (e.genre === "credit" ? "à crédit" : e.moyen) },
+                { titre: "Montant", rendu: (e) => formaterF(e.montant), genre: "montant" },
+              ]}
+            />
+          )}
+        </section>
+        {client.du > 0 && (
+          <section className="carte">
+            <Paiement key={client.du} client={client} />
+          </section>
         )}
-      </section>
-      <div className="rang">
-        <button className="lien" onClick={fermer}>
-          Retour
-        </button>
-        <button className="lien" onClick={() => definirModifie(true)}>
-          Modifier la fiche
-        </button>
       </div>
     </>
   );
@@ -149,7 +172,7 @@ function Paiement({ client }: { client: Client }) {
         });
       }}
     >
-      <h2>Solde dû : {formaterF(client.du)}. Nouveau règlement</h2>
+      <h2>Nouveau règlement</h2>
       <label className="champ">
         Montant en F
         <input className="montant" name="montant" inputMode="numeric" autoComplete="off" defaultValue={client.du} required />
@@ -189,22 +212,20 @@ function Formulaire({ client, fermer }: { client: Client | null; fermer: () => v
   };
   return (
     <form className="pile" onSubmit={enregistrer}>
+      <button type="button" className="retour" onClick={fermer}>
+        Retour
+      </button>
       <h1>{client?.nom ?? "Nouveau client"}</h1>
       <ChampsClient client={client} />
       <Erreur texte={erreur} />
       <button className="bouton large" disabled={enCours}>
         Enregistrer
       </button>
-      <div className="rang">
-        <button type="button" className="lien" onClick={fermer}>
-          Retour
+      {client && client.du === 0 && (
+        <button className="lien" value="retirer" disabled={enCours}>
+          Retirer ce client
         </button>
-        {client && client.du === 0 && (
-          <button className="lien" value="retirer" disabled={enCours}>
-            Retirer ce client
-          </button>
-        )}
-      </div>
+      )}
     </form>
   );
 }
@@ -269,10 +290,7 @@ export function ChoixClient({
         Nouveau client
       </button>
       {clients.length > 6 && (
-        <label className="champ">
-          Chercher
-          <input type="search" value={recherche} onChange={(e) => definirRecherche(e.target.value)} autoComplete="off" />
-        </label>
+        <ChercherDans titre="Nom ou téléphone" valeur={recherche} changer={definirRecherche} />
       )}
       <div className="choix un">
         {chercher(clients, recherche).map((c) => (

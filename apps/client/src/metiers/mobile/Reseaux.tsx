@@ -110,7 +110,7 @@ function Commission({ mobile, fermer }: { mobile: EtatMobile; fermer: () => void
       <button className="bouton large" disabled={enCours}>
         Enregistrer
       </button>
-      <button type="button" className="lien" onClick={fermer}>
+      <button type="button" className="retour" onClick={fermer}>
         Retour
       </button>
     </form>
@@ -179,7 +179,7 @@ function Reglages({ mobile, fermer }: { mobile: EtatMobile; fermer: () => void }
       <button className="bouton large" disabled={enCours}>
         Enregistrer
       </button>
-      <button type="button" className="lien" onClick={fermer}>
+      <button type="button" className="retour" onClick={fermer}>
         Retour
       </button>
     </form>

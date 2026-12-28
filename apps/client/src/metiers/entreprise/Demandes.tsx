@@ -33,7 +33,7 @@ export function Demandes({ etat, argument }: PropsEcran) {
       <>
         <h1>Demande de bon de caisse</h1>
         <Demander etat={etat} fait={fermer} />
-        <button className="lien" onClick={fermer}>
+        <button className="retour" onClick={fermer}>
           Retour
         </button>
       </>

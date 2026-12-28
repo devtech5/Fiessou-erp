@@ -60,7 +60,7 @@ export function Commande({ etat, argument }: PropsEcran) {
       return (
         <>
           <h1>Cette table n’est plus sur le plan</h1>
-          <a href="#salle">Retour à la salle</a>
+          <a className="retour" href="#salle">Retour à la salle</a>
         </>
       );
 
@@ -159,7 +159,7 @@ export function Commande({ etat, argument }: PropsEcran) {
             ))}
           </div>
           {libres.length === 0 && <p>Aucune table n’est libre.</p>}
-          <button className="lien" onClick={() => definirEtape("suivi")}>
+          <button className="retour" onClick={() => definirEtape("suivi")}>
             Retour
           </button>
         </div>
@@ -202,7 +202,7 @@ function Suivi({
   const bons = grouper(lignes, (l) => l.bonId);
   return (
     <div className="etroit pile">
-      <a href="#salle">Retour à la salle</a>
+      <a className="retour" href="#salle">Retour à la salle</a>
       <div className="entre">
         <div className="serre">
           <h1>{titre}</h1>
@@ -375,7 +375,7 @@ function Menu({
     <>
       <div className="entre">
         <h1>{titre}</h1>
-        <button className="lien" onClick={annuler}>
+        <button className="retour" onClick={annuler}>
           Retour
         </button>
       </div>
@@ -478,7 +478,7 @@ function Addition({
       <button className="bouton creux large" disabled={choisies.length === 0} onClick={() => print()}>
         Imprimer l’addition
       </button>
-      <button className="lien" onClick={retour}>
+      <button className="retour" onClick={retour}>
         Retour à la commande
       </button>
       {createPortal(

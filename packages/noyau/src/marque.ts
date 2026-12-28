@@ -53,7 +53,7 @@ const BLANC = "#ffffff";
 export const texteSur = (fond: string) => (contraste(fond, BLANC) >= 4.5 ? BLANC : contraste(fond, "#10272d") >= 4.5 ? "#10272d" : NOIR);
 /** Fonce ou éclaircit une couleur jusqu'à ce qu'on la lise bien sur ces fonds. */
 function lisible(couleur: string, ...fonds: string[]) {
-  const vers = luminance(fonds[0]!) > 0.5 ? NOIR : BLANC;
+  const vers = texteSur(fonds[0]!) === BLANC ? BLANC : NOIR;
   for (let part = 0; part < 1; part += 0.05) {
     const essai = melanger(couleur, vers, part);
     if (fonds.every((f) => contraste(essai, f) >= 4.5)) return essai;
@@ -61,7 +61,7 @@ function lisible(couleur: string, ...fonds: string[]) {
   return vers;
 }
 
-const FOND = { clair: "#ffffff", sombre: "#0b1d22" };
+const FOND = { clair: "#ffffff", sombre: "#16202b" };
 /** Les couleurs de l'interface, déduites d'une ou deux couleurs. Quel que soit le choix, chaque texte reste lisible. */
 export function palette({ couleur, accent }: Pick<Marque, "couleur" | "accent">): Record<string, string> {
   if (!couleur) return {};
@@ -70,6 +70,10 @@ export function palette({ couleur, accent }: Pick<Marque, "couleur" | "accent">)
   return {
     ciel: couleur,
     "sur-ciel": texteSur(couleur),
+    // Le bas du menu : plus sombre, sauf si son texte est déjà sombre.
+    nuit: texteSur(couleur) === BLANC ? melanger(couleur, "#050a12", 0.28) : couleur,
+    // Les titres du menu : la seconde couleur, éclaircie ou foncée pour se lire dessus.
+    or: lisible(second, couleur),
     plein: couleur,
     "sur-plein": texteSur(couleur),
     accent: second,

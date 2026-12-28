@@ -16,8 +16,11 @@ import {
   type Fiche,
 } from "@fiessou/noyau";
 
+import { Raccourcis } from "../../ecrans/Essentiel.tsx";
+import { Indicateurs } from "../../ecrans/Page.tsx";
+import { Icone } from "../../icones.tsx";
 import type { PropsEcran } from "../../outils.tsx";
-import { AccueilEmploye, Bonjour, Chercher, Modules } from "../entreprise/Accueil.tsx";
+import { AccueilEmploye, Bonjour, Modules } from "../entreprise/Accueil.tsx";
 import { aujourdhui, peutDecider, Periode, pluriel } from "../entreprise/commun.tsx";
 import { acteur, adresseDe, Encaisser, EtatFiche, Gestes } from "../entreprise/Registre.tsx";
 import { LigneTrajet, ListeTrajets, moment, monChauffeur, parHeure, texte } from "./commun.tsx";
@@ -39,7 +42,6 @@ export function AccueilTransport({ etat, vue }: PropsEcran) {
   return (
     <>
       <Bonjour etat={etat} vue={vue} />
-      <Chercher etat={etat} />
       {!chauffeurs && (
         <p className="message">
           Commencez par vos chauffeurs, puis vos prix. <a href="#chauffeurs-nouveau.chauffeurs">Ajouter un chauffeur</a>{" "}
@@ -51,36 +53,38 @@ export function AccueilTransport({ etat, vue }: PropsEcran) {
           <a href="#demandes">{pluriel(bons, "bon")} de caisse à approuver</a>
         </p>
       )}
-      <section className="caisse">
-        <span>{e.role === "vendeur" ? "Recette de ma caisse" : "Recette du jour"}</span>
-        <b>{formaterF(bilan(etat.jour.ecritures).encaisse)}</b>
-        <a href="#bilan">Bilan du mois</a>
-      </section>
-      <nav className="gros" aria-label="Accès rapide">
-        <a href="#courses-nouveau.courses">Nouvelle course</a>
-        <a href="#livraisons-nouveau.livraisons">Nouvelle livraison</a>
-        <a className="large" href="#locations-nouveau.locations">
-          Nouvelle location
-        </a>
-      </nav>
-      <nav className="nombres" aria-label="En bref">
-        <a href="#courses" className={aAffecter.length > 0 ? "attend" : ""}>
-          <b>{aAffecter.length}</b>
-          <span className="doux">à affecter</span>
-        </a>
-        <a href="#chauffeurs">
-          <b>{roulent.length}</b>
-          <span className="doux">en chemin</span>
-        </a>
-        <a href="#locations" className={enRetard.length > 0 ? "attend" : ""}>
-          <b>{louees.length}</b>
-          <span className="doux">{enRetard.length > 0 ? `loués, ${enRetard.length} en retard` : "véhicules loués"}</span>
-        </a>
-        <a href="#courses">
-          <b>{formaterF(dus.reduce((s, f) => s + aEncaisser(f), 0))}</b>
-          <span className="doux">à encaisser</span>
-        </a>
-      </nav>
+      <div className="cote-a-cote">
+        <section className="caisse">
+          <span>
+            <Icone nom="banque" />
+            {e.role === "vendeur" ? "Recette de ma caisse" : "Recette du jour"}
+          </span>
+          <b>{formaterF(bilan(etat.jour.ecritures).encaisse)}</b>
+          <a href="#bilan">Bilan du mois</a>
+          <Raccourcis
+            nom="Accès rapide"
+            liste={[
+              { nom: "Course", adresse: "courses-nouveau.courses", dessin: "voiture" },
+              { nom: "Livraison", adresse: "livraisons-nouveau.livraisons", dessin: "colis" },
+              { nom: "Location", adresse: "locations-nouveau.locations", dessin: "cle" },
+            ]}
+          />
+        </section>
+        <Indicateurs
+          liste={[
+            { nom: "À affecter", valeur: aAffecter.length, adresse: "#courses", ton: aAffecter.length > 0 && "alerte" },
+            { nom: "En chemin", valeur: roulent.length, adresse: "#chauffeurs" },
+            {
+              nom: "Véhicules loués",
+              valeur: louees.length,
+              detail: enRetard.length > 0 && `${enRetard.length} en retard`,
+              adresse: "#locations",
+              ton: enRetard.length > 0 && "danger",
+            },
+            { nom: "À encaisser", valeur: formaterF(dus.reduce((s, f) => s + aEncaisser(f), 0)), adresse: "#courses" },
+          ]}
+        />
+      </div>
       <Section titre="À affecter" fiches={aAffecter} etat={etat} />
       <Section titre="En chemin" fiches={roulent} etat={etat} />
       <Section titre="Suite de la journée" fiches={suite} etat={etat} />
@@ -119,7 +123,6 @@ export function AccueilChauffeur({ etat, vue }: PropsEcran) {
   return (
     <>
       <Bonjour etat={etat} vue={vue} />
-      <Chercher etat={etat} />
       {actuel ? (
         <section className="carte pile">
           <div className="entre">
@@ -142,16 +145,12 @@ export function AccueilChauffeur({ etat, vue }: PropsEcran) {
       )}
       <Section titre="Ensuite" fiches={autres} etat={etat} />
       <Section titre="Terminé, à encaisser" fiches={aRegler} etat={etat} />
-      <section className="nombres">
-        <a href="#courses">
-          <b>{faits.length}</b>
-          <span className="doux">{faits.length > 1 ? "trajets faits" : "trajet fait"} aujourd’hui</span>
-        </a>
-        <a href="#livraisons">
-          <b>{formaterF(especes)}</b>
-          <span className="doux">espèces à remettre</span>
-        </a>
-      </section>
+      <Indicateurs
+        liste={[
+          { nom: faits.length > 1 ? "Trajets faits aujourd’hui" : "Trajet fait aujourd’hui", valeur: faits.length, adresse: "#courses" },
+          { nom: "Espèces à remettre", valeur: formaterF(especes), adresse: "#livraisons" },
+        ]}
+      />
       {moi && gestesPossibles(moi, acteur(e)).length > 0 && (
         <section className="pile">
           <h2>Ma disponibilité</h2>

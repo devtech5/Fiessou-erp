@@ -1,4 +1,3 @@
-import "@fontsource-variable/lexend";
 import "./style.css";
 
 import { StrictMode } from "react";
