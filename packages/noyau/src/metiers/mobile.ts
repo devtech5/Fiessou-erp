@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { id, libelle, montant, MOYENS, numero, type Moyen } from "../champs.ts";
 import type { Base } from "../depot.ts";
-import type { Entreprise } from "../profil.ts";
+import type { Entreprise, Metier } from "../profil.ts";
 import { normaliserTelephone } from "../telephone.ts";
 import { ECART_CAISSE } from "./cloture.ts";
 import { ecrireFiche, MAJ, type Extension, type Passee } from "./extension.ts";
@@ -16,7 +16,10 @@ import { lireSoldes, type Solde } from "./soldes.ts";
  * d'un dépôt ou d'un retrait appartient au client. Il change donc la caisse et
  * le solde du réseau, jamais les recettes. Seule la commission est une recette.
  */
-export const avecMobile = (e: Pick<Entreprise, "metier">) => e.metier === "mobile";
+export const avecMobile = (e: Pick<Entreprise, "metier" | "guichet">) => e.metier === "mobile" || (peutOuvrirGuichet(e.metier) && !!e.guichet);
+
+/** Une boutique tient souvent un guichet à côté de ses ventes : elle l'ouvre dans ses paramètres, sans deuxième activité. */
+export const peutOuvrirGuichet = (metier: Metier) => metier === "boutique";
 
 export const RESEAUX = ["wave", "orange", "mtn", "moov"] as const satisfies readonly Moyen[];
 export type Reseau = (typeof RESEAUX)[number];

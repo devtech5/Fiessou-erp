@@ -138,7 +138,7 @@ function chiffres(etat: Etat): Chiffre[] {
       adresse: "clients",
     },
     siens.has("articles") && { nom: "Stocks à zéro", valeur: finis, detail: "Voir le stock", adresse: "articles", presse: finis > 0 },
-    { nom: "Ventes", valeur: etat.jour.ecritures.filter((x) => x.genre !== "depense").length, detail: "Aujourd’hui" },
+    { nom: "Ventes", valeur: etat.jour.ecritures.filter((x) => x.genre === "vente" || x.genre === "credit").length, detail: "Aujourd’hui" },
   ];
   return [
     {
