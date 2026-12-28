@@ -107,7 +107,7 @@ export function Accueil() {
         <section className="ann-inscrire">
           <div>
             <h2>Votre entreprise n’y est pas encore ?</h2>
-            <p>Créez votre compte, remplissez votre page et recevez des demandes de devis.</p>
+            <p>Votre page est gratuite. Créez votre compte, remplissez-la et recevez des demandes de devis.</p>
           </div>
           <a className="ann-orange" href={INSCRIPTION}>
             Inscrire mon entreprise

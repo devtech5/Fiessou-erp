@@ -74,7 +74,7 @@ export function Annuaire({ etat, argument }: PropsEcran) {
       {!page?.publiee && (
         <p className="message">
           {patron
-            ? "Votre entreprise n’est pas encore dans l’annuaire. Créez et publiez votre page pour recevoir des demandes de devis."
+            ? "Votre entreprise n’est pas encore dans l’annuaire. Votre page est gratuite : publiez-la pour recevoir des demandes de devis."
             : "L’entreprise n’est pas encore dans l’annuaire. Le propriétaire doit publier sa page."}
         </p>
       )}

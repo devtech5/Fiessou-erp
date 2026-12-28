@@ -79,7 +79,7 @@ la bonne porte. Les prix viennent de `GET /api/offre`. Les contacts et les menti
 (`apps/client/src/annuaire/`, règles dans `packages/noyau/src/annuaire.ts`, serveur dans `apps/serveur/src/annuaire.ts`).
 Sans compte, on voit la bannière, le logo, le nom, le secteur, le lieu et les horaires ; c'est le serveur qui retient les
 coordonnées et les services. L'entreprise remplit sa page et répond aux demandes dans le module « Annuaire ». Le numéro du
-client ne lui est donné qu'une fois la demande acceptée. Tout se lit en ligne, rien ne se garde sur l'appareil.
+client ne lui est donné qu'une fois la demande acceptée. La page est gratuite : elle ne demande aucune licence. Tout se lit en ligne, rien ne se garde sur l'appareil.
 
 ## Transport
 
